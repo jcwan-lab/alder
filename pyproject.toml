@@ -1,0 +1,15 @@
+[project]
+name = "alder"
+version = "1.0.0"
+description = "ALDER - Agentic Local Document Execution & Rollback"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
