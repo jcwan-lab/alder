@@ -5,7 +5,7 @@
 
 ## 结论先行
 
-1. **运行形态采用 Local-First Web App**：后端与数据全部运行在用户本机，用户自填 LLM API Key，浏览器访问 `localhost` 完成交互、Diff 审批与 Trace 回放；不做公网多租户 SaaS。
+1. **运行形态采用 Local-First Web App**：后端、状态库与文件治理均运行在用户本机；用户自填云端 OpenAI 兼容 API Key（配合本地最小片段裁剪与 PII 脱敏），或直接指向本机 Ollama/vLLM 端点实现物理零外发；浏览器访问 `localhost` 完成引导配置、Diff 审批与 Trace 回放，不做公网多租户 SaaS。
 2. **权限模型采用架构级读写硬隔离**：Agent Runtime 仅持有只读工具，只能产出结构化 `ChangePlan`；一切磁盘写操作必须经由 `Checkpoint` 挂起与人工审批后，交由不含 LLM 调用的确定性 `Sandbox Executor` 预写 `UndoLog` 并原子提交。
 
 ## 背景
@@ -27,7 +27,7 @@ ALDER 要治理的是用户个人电脑上高敏感的发票、合同、扫描�
 
 ## 最终选择理由
 
-- **Local-First Web App** 兼顾数据隐私、零外部账号摩擦、天然适配本地 `stdio` MCP Server，同时用本地 Web 界面把 HITL Diff 审批与 Trace 可观测性做到生产级体验。
+- **Local-First Web App** 兼顾文件主权（不经第三方平台托管）、零外部账号摩擦、天然适配本地工具与本机模型；通过**本地 PII 脱敏 + Trace 透明审计**把云端推理的数据暴露压到最低，同时用本地 Web 界面把 HITL Diff 审批与可观测性做到生产级体验。
 - **读写硬隔离 + Plan-as-Data** 把安全边界从“提示词祈祷”下沉到“代码与类型边界”：即便 Agent 被恶意 PDF 完全注入，它最多生成一份荒谬的 `ChangePlan` 并在审批界面被人工与路径校验器当场拦截，永远无法静默动磁盘。
 - **确定性执行器 + `UndoLog`** 让每次提交可预演、可校验哈希、可一键回滚，也为确定性沙箱 Eval 提供了清晰的状态边界。
 

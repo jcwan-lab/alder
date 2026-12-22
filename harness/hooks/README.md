@@ -5,6 +5,8 @@
 | 检查项 | 触发位置 | 命令 | 失败含义 |
 | --- | --- | --- | --- |
 | 文档路由与相对链接校验 | 本地手动（后续接入 GitHub Actions） | `pytest -v tests/test_agent_links.py` | `AGENTS.md` 漏登记 `harness/` 一级目录，或存在断链 |
+| AST 架构依赖红线校验 | 本地手动（后续接入 GitHub Actions） | `pytest -v tests/test_architecture_boundaries.py` | `runtime` 导入 `executor.engine`、`executor` 导入 LLM/runtime 或 `routers` 直连 ORM |
+| Python / TS 枚举同步校验 | 本地手动（后续接入 GitHub Actions） | `pytest -v tests/test_enum_sync.py` | `packages/contracts/enums.py` 与 `apps/web/src/core/enums/index.ts` 不一致 |
 
 ## 登记新的 Hook
 

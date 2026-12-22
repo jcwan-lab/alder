@@ -1,6 +1,6 @@
 # 接口与交换格式契约地图
 
-修改任一共享字段前，先确认生产者、消费者、历史持久化数据和评测夹具。**当前状态**：ALDER 处于 Phase 0 规划期，下列核心契约将在 `1.0.0` 首阶段优先以强类型 Pydantic / TypeScript 模型落地至 `packages/contracts/`。
+修改任一共享字段前，先确认生产者、消费者、历史持久化数据和评测夹具。**当前状态**：ALDER 处于 Phase 0 规划期，`1.0.0` 的详细字段定义与状态机见 [release_1.0.0/contracts.md](../plan/release_1.0.0/contracts.md)，将在首阶段落地至 `packages/contracts/`。
 
 ## 待冻结的核心契约清单
 

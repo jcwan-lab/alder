@@ -1,6 +1,6 @@
 # 架构蓝图与代码地图
 
-**当前状态说明**：ALDER 正处于 Phase 0（文档与 Harness 建制阶段），业务源码目录尚未初始化。本页给出 `1.0.0` 的目标模块化单体分层与依赖边界；每落地一个实际模块时，同步在此补充具体源码入口链接。
+**当前状态说明**：ALDER 已落地符合 [1.0.0 代码骨架](../plan/release_1.0.0/skeleton.md) 的模块目录、规范枚举（Python + TS 同步）、接口 Protocol、最小 `/api/health` 入口以及自动化架构边界校验；各模块核心业务逻辑将按 [开发路线图](../plan/release_1.0.0/roadmap.md) M1～M6 顺序逐步实现。
 
 ## 一、总体执行流（读写硬隔离）
 
@@ -12,7 +12,7 @@
         ├──► [Agent Runtime (Read-Only)] ──► [Local Read Tools / MCP Client] ──► SandboxRoot (只读)
         │           │
         │           ▼ 产出 ChangePlan，持久化 Checkpoint 并挂起
-        │    [PostgreSQL: runs / traces / file_cards / change_plans / undo_logs]
+        │    [Local DB (SQLite WAL / PostgreSQL): runs / traces / file_cards / change_plans / undo_logs]
         │           ▲
         │           │ 人工审批确认（Approve / Edit / Reject）
         └──► [Deterministic Sandbox Executor] ──► 校验边界 + 写 UndoLog ──► SandboxRoot (原子写入)
@@ -56,6 +56,13 @@ alder/
 
 | 要查什么 | 位置 |
 | --- | --- |
-| 文档路由与链接自动校验 | [test_agent_links.py](../../tests/test_agent_links.py) |
+| 文档路由、架构边界与枚举同步门禁 | [test_agent_links.py](../../tests/test_agent_links.py) · [test_architecture_boundaries.py](../../tests/test_architecture_boundaries.py) · [test_enum_sync.py](../../tests/test_enum_sync.py) |
+| 共享强类型枚举与前后端对齐 | [packages/contracts/enums.py](../../packages/contracts/enums.py) · [apps/web/src/core/enums/index.ts](../../apps/web/src/core/enums/index.ts) |
+| 沙箱执行与 Runtime 接口骨架 | [packages/executor/engine.py](../../packages/executor/engine.py) · [packages/runtime/llm_client.py](../../packages/runtime/llm_client.py) |
+| 本地后端入口与开发脚本 | [apps/api/main.py](../../apps/api/main.py) · [dev/README.md](../../dev/README.md) |
 | 首份架构决策（Local-First 与读写隔离） | [ADR-0001](../decisions/0001-local-first-and-read-write-isolation.md) |
-| 1.0.0 范围与验收标准 | [1.0.0 版本计划](../plan/release_1.0.0/README.md) |
+| 1.0.0 详细开发计划与里程碑 | [1.0.0 版本计划](../plan/release_1.0.0/README.md) · [开发路线图](../plan/release_1.0.0/roadmap.md) |
+| 代码骨架、表结构与接口清单 | [1.0.0 代码骨架](../plan/release_1.0.0/skeleton.md) |
+| 核心数据契约与状态机 | [1.0.0 数据契约](../plan/release_1.0.0/contracts.md) |
+| Agent Runtime 与沙箱执行设计 | [Runtime 与安全设计](../plan/release_1.0.0/runtime-and-safety.md) |
+| 本地工作台 UX 与沙箱 Eval | [前端与 Eval 设计](../plan/release_1.0.0/ui-and-eval.md) |

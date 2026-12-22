@@ -15,7 +15,7 @@
 | Letter | Meaning | Core Capability |
 | --- | --- | --- |
 | **A** | **Agentic · Autonomous Loop** | Controlled Plan / Inspect / Verify loop with bounded steps, loop detection, error recovery, and full trace replay |
-| **L** | **Local · Local-First & Sandboxed** | Runs locally with your own LLM API key; strict root-directory sandboxing and local MCP Client orchestration |
+| **L** | **Local · Local-First & Sandboxed** | Files stay on your machine; local PII redaction before cloud API calls, or switch to local Ollama/vLLM for zero-egress |
 | **D** | **Document · Progressive Inspection** | Context-engineered inspection of PDFs, invoices, contracts, and mixed files without blowing up token budgets |
 | **E** | **Execution · Transactional HITL** | Read/write isolation: Agent proposes a structured `ChangePlan`, pauses at a checkpoint for Diff review, then commits atomically |
 | **R** | **Rollback · Recovery & Eval** | Write-Ahead Undo Log (`UndoLog`) for one-click rollback, plus a deterministic sandbox Eval harness for regression testing |
@@ -31,7 +31,7 @@
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | **Phase 0 · Foundation** | Project background, domain model, `AGENTS.md`, `harness/` governance, ADR-0001, and automated doc-link tests | In Progress |
-| **Release 1.0.0 · MVP** | Local-first FastAPI + PostgreSQL + React workbench, read-only inspection runtime, HITL Diff approval, atomic commit & rollback, baseline sandbox Eval | Planned |
+| **Release 1.0.0 · MVP** | Local-first FastAPI + SQLite/PostgreSQL + React workbench, read-only inspection runtime with local PII redaction, HITL Diff approval, atomic commit & rollback, baseline sandbox Eval | Planned |
 | **Release 1.1.0 · Deep Agent Engineering** | Multi-MCP Client orchestration, long-term user rule memory, context-compaction ablations, indirect prompt-injection Eval suite | Planned |
 
 ---

@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+:root {
+  --alder-bg: #faf9f6;
+  --alder-surface: #ffffff;
+  --alder-border: #e6e3dc;
+  --alder-ink: #1c1b18;
+  --alder-muted: #6b675e;
+  --alder-accent: #2f5d50;
+}
