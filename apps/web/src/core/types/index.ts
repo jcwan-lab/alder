@@ -1,7 +1,7 @@
-// Core API contract types aligned with /openapi.json (expanded in M4/M5).
+export type * from "./organizing";
 
 export interface HealthResponse {
-  status: string;
+  status: "ok";
   version: string;
-  database_backend: string;
+  database_backend: "sqlite";
 }

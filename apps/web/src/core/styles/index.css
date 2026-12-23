@@ -1,10 +1,27 @@
 @import "tailwindcss";
 
-:root {
-  --alder-bg: #faf9f6;
-  --alder-surface: #ffffff;
-  --alder-border: #e6e3dc;
-  --alder-ink: #1c1b18;
-  --alder-muted: #6b675e;
-  --alder-accent: #2f5d50;
+@theme {
+  --color-canvas: #faf9fc;
+  --color-ink: #1e1b2e;
+  --color-muted: #64607a;
+  --color-line: #e7e5f0;
+  --color-soft: #f6f4fb;
+  --color-brand: #6366f1;
+  --color-action: #4f46e5;
+  --color-selected: #eef2ff;
 }
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+button:enabled { cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+button { transition: color .15s, background-color .15s; }
+button[aria-pressed="true"], button[aria-current="page"] {
+  background: var(--color-selected);
+  color: var(--color-action);
+}
+button[aria-current="page"] { box-shadow: inset 0 0 0 1px rgb(99 102 241 / .16); }

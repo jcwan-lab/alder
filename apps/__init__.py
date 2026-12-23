@@ -1,1 +1,1 @@
-"""ALDER applications (local FastAPI control plane and React Web workbench)."""
+"""ALDER desktop application and Python sidecar."""

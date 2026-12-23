@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ALDER",
+  "version": "1.0.0",
+  "identifier": "com.jcwanlab.alder",
+  "build": {
+    "beforeDevCommand": "npm run prepare:dev",
+    "beforeBuildCommand": "npm run prepare:bundle",
+    "devUrl": "http://127.0.0.1:5173",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      { "title": "ALDER", "width": 920, "height": 640, "minWidth": 500, "minHeight": 440 }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "macOS": { "minimumSystemVersion": "12.0" },
+    "externalBin": ["binaries/alder-sidecar"],
+    "icon": ["icons/icon.png", "icons/icon.icns"]
+  }
+}

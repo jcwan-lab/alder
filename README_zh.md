@@ -1,50 +1,42 @@
-<h1 align="center">ALDER</h1>
+# ALDER
 
-<p align="center">
-  <strong>A</strong>gentic <strong>L</strong>ocal <strong>D</strong>ocument <strong>E</strong>xecution &amp; <strong>R</strong>ollback
-</p>
+[English](README.md) · 简体中文
 
-<p align="center">
-  <a href="README.md">English</a> | 简体中文
-</p>
-
----
-
-**ALDER** 是一个本地优先（Local-First）的垂域 Agent 工作台，专注于安全治理个人电脑中杂乱无章的本地文件——如 `Downloads/`、电子发票、合同、扫描件、技术 PDF 与截图。ALDER 不允许大模型直接修改磁盘，而是将**只读 Agent 巡检规划**与**人工审批后的确定性事务执行及一键回滚**彻底解耦。
-
-| 字母 | 含义 | 对应的核心能力 |
-| --- | --- | --- |
-| **A** | **Agentic · 受控执行循环** | 自研轻量 Agent Runtime：有限步规划、工具调用、死循环检测、失败恢复与全链路 Trace 回放 |
-| **L** | **Local · 本地优先与隐私脱敏** | 原始文件留在本地；调用云端 API 前先做最小片段裁剪与本地 PII 脱敏，或切换本机 Ollama/vLLM 实现物理零外发 |
-| **D** | **Document · 渐进式文档抽读** | 面向大目录与长文档的上下文工程：按需读取元数据与片段，提炼结构化 `FileCard` 并裁剪原始文本 |
-| **E** | **Execution · 事务化 HITL 执行** | 读写严格隔离：Agent 仅产出结构化 `ChangePlan`，经断点挂起与前端 Diff 审批后由确定性执行器原子提交 |
-| **R** | **Rollback · 一键回滚与沙箱评测** | 写入前落盘 `UndoLog` 支持一键回滚；配套类 SWE-bench 的确定性沙箱 Eval 基准量化每次改动收益 |
-
-> **当前阶段**　背景定义与 Harness 建制中 · [1.0.0 版本计划](harness/plan/release_1.0.0/README.md) · [项目背景说明](harness/plan/release_1.0.0/background.md) · [Agent 工作指南](AGENTS.md)
->
-> **使用提示**　ALDER 目前处于初始立项与架构文档阶段，业务代码尚未开始实现。所有设计以 `harness/` 下文档为准。
-
----
+**ALDER 是一款开发中的本地优先个人桌面智能助手。** 设计从自由会话开始。你可以直接提问，无需先选技能或目录。第一个应用场景是本机文件整理，助手会用示例、建议和预览帮你决定下一步。
 
 ## 开发进度与当前能力
 
-| 阶段 | 范围 | 状态 |
-| --- | --- | --- |
-| **Phase 0 · 立项与 Harness 基建** | 项目背景、核心术语、架构蓝图、首份 ADR、`AGENTS.md`、风险分级与文档路由校验测试 | 进行中 |
-| **Release 1.0.0 · 本地 MVP 闭环** | 本地 FastAPI + SQLite/PostgreSQL + React 工作台、带本地 PII 脱敏的只读巡检 Runtime、Checkpoint HITL Diff 审批、原子执行与一键回滚、基础沙箱 Eval | 规划中 |
-| **Release 1.1.0 · 进阶 Agent 工程** | 多本地 MCP Server 编排、长期归档规则记忆、上下文裁剪消融对比、间接提示词注入安全 Eval 套件 | 规划中 |
+**ALDER 已可在 macOS 打开桌面窗口。** Tauri 自动启动随包的 Python Sidecar，通过私有管道检查连接。界面默认英文，可在侧栏底部切换为简体中文，本机记住选择。运行打包后的应用无需单独安装 Python、部署服务或配置数据库。
 
----
+[1.0.0 M1](harness/plan/release_1.0.0/m1.md) 已在临时目录验证移动、改名与撤销。[M2 的 Python 工具](harness/plan/release_1.0.0/m2.md)已在合成目录验证文件列表、精确去重和脱敏抽读。桌面当前只接通运行时健康检查，自由会话、文件整理和模型接入仍在开发中。[构建与启动](dev/README.md) · [桌面架构](harness/architecture/README.md)
 
-## 为什么做 ALDER？
+| 计划版本 | 你可以完成的任务 |
+| --- | --- |
+| [1.0.0 · 自由会话与文件整理](harness/plan/release_1.0.0/README.md) | 先讨论，按需选择目录。可以只看清单，也能预览、逐项批准并撤销 |
+| [1.1.0 · 个人记忆](harness/plan/release_1.1.0/README.md) | 记住指定目录的归档偏好，随时查看、修改或删除 |
+| [1.2.0 · Skills 与 MCP](harness/plan/release_1.2.0/README.md) | 发现、选用或跳过查重和报销核对方法，按需连接已授权的只读工具 |
+| [1.3.0 · macOS 系统集成](harness/plan/release_1.3.0/README.md) | 从 macOS 菜单栏或快捷键唤起助手，在通知中打开待审计划 |
+| [1.4.0 · 主动建议](harness/plan/release_1.4.0/README.md) | 选择监听目录或提醒时间，合并重复提示，随时暂停 |
+| [1.5.0 · 工作上下文](harness/plan/release_1.5.0/README.md) | 查找上次的资料，核对来源，选择要继续的任务或保存常用步骤 |
 
-几乎每个人电脑里都有失控的下载目录、电子发票、合同扫描件和未命名 PDF：
+1.0.0 计划使用 LangChain 对接模型和工具，使用 LangGraph 编排巡检、审批暂停与恢复。ALDER 负责权限校验和文件执行。详见[运行时设计](harness/plan/release_1.0.0/runtime-and-safety.md)。
 
-1. **固定脚本解决不了**：按后缀名或日期归档毫无语义，脚本分不清一份 PDF 是“高铁报销发票”“租房合同”还是“技术论文”，也无法结合已有目录习惯和文件内容冲突动态调整方案。
-2. **裸奔调大模型太危险**：直接把大目录和不可信 PDF 塞进上下文，既会引发上下文膨胀（Context Rot）和 Token 浪费，又可能因幻觉或文档内藏的间接提示词注入导致误删、错移文件。
-3. **ALDER 的工程解法**：
-   - **本地优先、最小外发**：原始文件与目录不托管到任何第三方 SaaS；连云端模型 API 时仅发送经截断与本地 PII 脱敏的最小片段，且 Trace 全程透明可审计；切换至本机 Ollama/vLLM 端点即可实现物理零外发。
-   - **架构级读写隔离**：Agent 运行时仅持只读工具，产出结构化 `ChangePlan` 后持久化状态并挂起；只有经你在本地 Web 界面逐条审阅 Diff 并批准的操作，才会交由确定性事务引擎原子落地并记录 `UndoLog`。
-   - **确定性沙箱 Eval 驱动迭代**：每次优化 Prompt、上下文策略或工具链路，都在隔离沙箱目录上跑自动化状态树断言与安全测试，用客观指标证明改动确实变好。
+## 从一句话开始
 
-更完整的立项背景、非目标边界与分阶段验收标准，见 [项目背景与问题边界](harness/plan/release_1.0.0/background.md) 和 [1.0.0 版本计划](harness/plan/release_1.0.0/README.md)。
+「每次报销都找不到票」就能开始讨论。助手先给例子。你想核对实际文件时再选择文件夹。遇到影响结果的取舍时，助手会解释选项和后果。选择方案后仍需单独批准文件变更。[查看完整对话设计](harness/architecture/guided-conversation.md)
+
+> 帮我把下载目录中的发票按月份归档，重复件和看不清的先留在原处。
+
+在 1.0.0 的设计中，你先选定允许访问的目录。助手按需查看目录、比对重复内容、抽读文档，给出原路径、目标路径和理由。你可以改名、取消勾选，也可以驳回整个计划。只有通过检查且已批准的操作才会交给执行器。执行器会记录撤销信息，回滚遇到外部修改时停止并提示冲突。
+
+## 你控制哪些数据可以使用
+
+- **文件**只在授权目录内处理。模型使用只读工具。记忆、技能和提醒都不能代替本次审批。
+- **模型**可以选择本机端点。选择云端模型时，任务描述和必要的文件信息会发往所选端点。计划在发送前截断并脱敏，提供可核对的发送记录。
+- **后台活动**由你选择开启。关闭某个来源后，助手应停止读取和使用该来源。
+
+## 参与开发
+
+[分版本开发与学习路线](harness/plan/README.md)按阶段配对开发任务和动手实验。[第一项练习](harness/plan/release_1.0.0/learning.md)用临时目录验证路径边界，无需模型账号。
+
+从[本地开发](dev/README.md)启动开发环境。查看[版本计划](harness/plan/README.md)了解交付顺序，查看[架构与源码入口](harness/architecture/README.md)了解职责和权限边界。开发约定见 [AGENTS.md](AGENTS.md)。

@@ -1,1 +1,1 @@
-"""submit_change_plan terminal planning tool (M2/M3 target)."""
+"""submit_change_plan terminal planning tool (M3 target)."""

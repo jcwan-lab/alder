@@ -3,6 +3,8 @@
 **状态**：已采纳 · 2026-12-22  
 **影响范围**：整体运行形态、Agent Runtime 权限边界、HITL 审批流与执行器拆分
 
+> 历史记录。下文的运行形态已被 [ADR-0004](0004-desktop-sidecar.md) 取代。只读工具和人工审批仍然有效。
+
 ## 结论先行
 
 1. **运行形态采用 Local-First Web App**：后端、状态库与文件治理均运行在用户本机；用户自填云端 OpenAI 兼容 API Key（配合本地最小片段裁剪与 PII 脱敏），或直接指向本机 Ollama/vLLM 端点实现物理零外发；浏览器访问 `localhost` 完成引导配置、Diff 审批与 Trace 回放，不做公网多租户 SaaS。
@@ -33,5 +35,5 @@ ALDER 要治理的是用户个人电脑上高敏感的发票、合同、扫描�
 
 ## 代价与约束
 
-- 增加了 `ChangePlan` 序列化、PostgreSQL `Checkpoint` 状态机与 `UndoLog` 回滚逻辑的开发量。
+- 增加了 `ChangePlan` 序列化、持久化 `Checkpoint` 状态机与 `UndoLog` 回滚逻辑的开发量。
 - 要求前后端严格共享强类型契约，禁止在 Runtime 与 Executor 之间打通隐式写通道。见[架构蓝图](../architecture/README.md)与[风险区清单](../boundaries/zones.md)。

@@ -1,191 +1,115 @@
-# Release 1.0.0 · 代码骨架与接口设计
+# 1.0.0 · 桌面代码与接口设计
 
-**本页用途**：在写第一行 M1 业务代码之前，锁死 `1.0.0` 的文件级目录骨架、核心接口签名、数据库表结构、HTTP/SSE 协议和静态架构边界测试。后续 M1～M6 实现直接按本页落位，避免边写边膨胀或破坏依赖方向。
+[目标目录](../../architecture/desktop-modules.md) · [页面与状态](../../architecture/desktop-navigation.md) · [开发步骤](roadmap.md) · [领域契约](contracts.md)
 
----
-
-## 一、目标代码目录骨架（按职责拆包）
+## 当前代码
 
 ```text
-alder/
-├── packages/
-│   ├── contracts/                      # 零业务依赖的强类型共享契约（Pydantic v2, extra="forbid"）
-│   │   ├── enums.py                    # RunStatus / ChangeOpType / ApprovalStatus / RiskFlag / FileReadStatus / UndoStatus
-│   │   ├── files.py                    # FileCard / RedactionRecord / DirEntrySummary
-│   │   ├── plan.py                     # ChangeOp / ChangePlan / ApprovalDecisionItem / ApprovalRequest
-│   │   ├── execution.py                # UndoEntry / UndoLog / DryRunReport / RollbackResult
-│   │   ├── trace.py                    # RunTraceStep / CheckpointState / ContextStats
-│   │   ├── evals.py                    # EvalScenarioResult / EvalReport
-│   │   └── settings.py                 # ModelConfigInput / ModelConfigView(掩码) / PrivacyConfig / ConnectionProbeResult
-│   │
-│   ├── executor/                       # 确定性沙箱执行层（严禁导入 runtime / httpx / LLM SDK）
-│   │   ├── errors.py                   # SandboxEscapeError / SymlinkEscapeError / HashMismatchError / TargetConflictError
-│   │   ├── sandbox.py                  # SandboxPolicy: realpath 规范化、越界与软链逃逸拦截、系统隐藏文件保护
-│   │   ├── verifier.py                 # PlanVerifier: 提交前确定性检查（源存在、哈希匹配、无冲突、无 DELETE）
-│   │   └── engine.py                   # SandboxExecutor: dry_run / WAL commit / 中途自愈 / 逆序 rollback
-│   │
-│   ├── runtime/                        # 自研只读 Agent Runtime（严禁导入 executor.engine）
-│   │   ├── llm_client.py               # OpenAI-compatible 异步客户端（支持云端 API Key 与本机 Ollama）+ Protocol 抽象
-│   │   ├── redactor.py                 # LocalRedactor: 身份证/手机/银行卡/邮箱/税号脱敏与计数
-│   │   ├── context.py                  # ContextManager: FileCard 沉淀、原文片段裁剪与 Token 节省估算
-│   │   ├── prompts.py                  # System Prompt 模板与 <untrusted_file_content> 隔离包装器
-│   │   ├── engine.py                   # AgentRuntime: max_steps / 重复调用熔断 / Plan Verifier 最多 2 轮自修正
-│   │   └── tools/
-│   │       ├── registry.py             # ReadOnlyToolRegistry: 白名单工具注册与 Pydantic 参数校验
-│   │       ├── fs_read.py              # list_directory_tree（分页与深度限制）
-│   │       ├── hash_tools.py           # compute_file_hashes（精确重复组检测）
-│   │       ├── doc_inspect.py          # inspect_file_snippet（PDF/文本截断 + PII 脱敏 + 损坏/加密降级）
-│   │       └── plan_submit.py          # submit_change_plan（结构化提交终点工具）
-│   │
-│   └── evals/                          # 确定性沙箱 Eval Harness（类 SWE-bench 状态断言）
-│       ├── demo_seed.py                # 一键生成 20 样本内置 Demo 沙箱（含损坏件与间接提示词注入样本）
-│       ├── scenarios/
-│       │   ├── base.py                 # EvalScenarioSpec / ExpectedRule 定义
-│       │   └── catalog.py              # 25+ 场景生成器（A~E 五大类隔离脏目录夹具）
-│       ├── scorer.py                   # 确定性状态树评分器 + 安全/PII/回滚硬门禁校验
-│       ├── runner.py                   # 批量克隆沙箱运行、支持 naive_no_prune vs alder_pruned_v1 消融开关
-│       └── __main__.py                 # CLI 入口: python -m packages.evals --suite baseline
-│
-├── apps/
-│   ├── api/                            # FastAPI 本地控制面（routers → services → db 单向依赖）
-│   │   ├── main.py                     # create_app() 工厂、lifespan、静态前端托管（发布模式）
-│   │   ├── cmd/__main__.py             # 本地命令入口: db migrate / start（启动服务并打开浏览器）
-│   │   ├── core/
-│   │   │   ├── settings.py             # 分模块 Settings（AppSettings / DatabaseSettings / RuntimeDefaults）
-│   │   │   ├── secrets.py              # 本机 API Key 存储（~/.alder/secrets.json，0o600 权限，掩码输出）
-│   │   │   ├── errors.py               # 统一业务异常与 HTTP 状态码映射（400/404/409/422）
-│   │   │   └── deps.py                 # DB Session、Sandbox 授权校验依赖注入
-│   │   ├── db/
-│   │   │   ├── base.py                 # SQLAlchemy DeclarativeBase
-│   │   │   ├── session.py              # SQLite WAL（默认）与 PostgreSQL 统一引擎初始化
-│   │   │   ├── migrations/             # Alembic 迁移脚本
-│   │   │   └── models/                 # 按域拆分: settings.py / runs.py / plans.py / undo.py / evals.py
-│   │   ├── services/
-│   │   │   ├── settings.py             # 模型配置读写、掩码转换与 Test Connection
-│   │   │   ├── sandboxes.py            # SandboxRoot 白名单管理与一键生成/重置 Demo 沙箱
-│   │   │   ├── runs.py                 # 创建 Run、后台异步巡检调度、SSE 事件广播、Checkpoint 恢复
-│   │   │   ├── approval.py             # 乐观锁校验 plan_version、调用 SandboxExecutor 提交与回滚
-│   │   │   └── evals.py                # 触发本地 Eval 与读取历史 EvalReport
-│   │   └── routers/
-│   │       ├── router.py               # 聚合挂载 /api 路由
-│   │       ├── system.py               # GET /api/health
-│   │       ├── settings.py             # 模型配置与连通性测试路由
-│   │       ├── sandboxes.py            # 授权目录与 Demo 沙箱路由
-│   │       ├── runs.py                 # 任务、SSE Trace 流、审批、驳回与回滚路由
-│   │       └── evals.py                # Eval 触发与报表查询路由
-│   │
-│   └── web/src/                        # React 19 + TS + Tailwind v4（Archival Craft 极简桌面风）
-│       ├── app/                        # App.tsx / AppShell.tsx（左窄导航 + 顶栏模型连通状态胶囊）
-│       ├── core/                       # enums/（与后端同步）/ types/ / api/（强类型 fetch + SSE）/ styles/
-│       ├── components/                 # 无业务 UI 原语（StatusBadge / MonoPath / RiskPill / DiffTree）
-│       └── features/
-│           ├── onboarding/             # 无 API Key 首屏引导卡片 + Test Connection + Demo 沙箱入口
-│           ├── workbench/              # 三阶段主画布（Live Trace / HITL Diff + 脱敏抽屉 / Commit & Undo）
-│           ├── history/                # 历次任务回放与历史事务一键回滚
-│           ├── evals/                  # Eval Lab 消融对比看板与失败场景 Trace 下钻
-│           └── settings/               # 模型配置、脱敏开关、步数/截断上限与 SandboxRoot 管理
-│
-├── dev/                                # start.sh（本地热重载） / test.sh（单测与契约检查） / README.md
-└── tests/
-    ├── test_agent_links.py             # 已落地：AGENTS.md 与 harness/ 路由死链检查
-    ├── test_architecture_boundaries.py # AST 静态扫描：锁死 runtime/executor/routers 分层依赖红线
-    ├── test_enum_sync.py               # 校验 Python StrEnum 与 Web TS enums 严格一致
-    ├── executor/                       # 沙箱逃逸、软链、哈希冲突、中途异常自愈与回滚测试
-    ├── runtime/                        # Mock LLM 循环熔断、PII 脱敏、上下文裁剪、损坏 PDF 降级测试
-    └── api/                            # 隔离库测试：Checkpoint 重启恢复、plan_version 409 防重放、Key 脱敏
+apps/web/
+  src/app/                 React 连接状态和重试
+  src/core/ipc/            只调用已登记的 Tauri 命令
+  src-tauri/src/           Rust 命令、进程管理和响应校验
+  src-tauri/binaries/      按宿主架构生成，忽略构建产物
+apps/sidecar/
+  __main__.py              有界读取、处理健康检查、写回响应
+  protocol.py              请求与响应模型
+  services/sandboxes.py    M2 只读授权，M4 接任务服务
+packages/
+  contracts/               文件、计划、审批、执行、轨迹和评测的领域模型
+  executor/                预检、原子改名和逆序补偿
+  storage/undo_store.py    SQLite 持久化适配器
+  runtime/                 M2 三项只读工具和脱敏，M3 接图
+  evals/demo_seed.py       20 文件合成目录，基线评测留给 M6
 ```
 
----
+目前只有 [health](../../contracts/README.md) 可从桌面调用。[M1 执行器](m1.md) 保持独立。应用的退出与重启不能授权文件变更。
 
-## 二、核心接口边界（Protocol / 签名骨架）
+## M4 计划接入的命令与 M6 评测扩展
 
-用显式接口把**可替换的外部依赖（LLM、存储）**与**确定性核心逻辑**隔离开，便于单测和 Eval：
+每个命令在 Rust 显式注册，参数由类型定义。Python 基于命令和参数的组合做二次校验，调用对应服务。以下为规划，禁止使用可执行任意 Python 函数的通用转发器。
 
-```python
-# packages/executor/sandbox.py
-class SandboxPolicy:
-    def __init__(self, root: Path) -> None: ...
-    def resolve(self, relpath: str) -> Path: ...               # 校验越界/软链/隐藏保护，返回绝对安全路径
-    def assert_within_root(self, candidate: Path) -> None: ...
+| 命令 | 关键输入与返回 |
+| --- | --- |
+| `send_message` | 会话 ID 可空、唯一请求 ID、正文。首次发送创建会话，返回会话与消息 ID。只记录讨论或建议 |
+| `list_conversations`、`get_conversation` | 分页返回会话摘要、消息、任务引用与会话游标，按游标读取后续回复 |
+| `resolve_decision` | 会话、任务、问题 ID 和版本，以及选项或自填答案。只恢复相应的只读规划 |
+| `revise_plan` | 用户明确要求重做时提交会话、任务、计划 ID、版本与新要求，锁定旧版并重新规划 |
+| `get_settings`、`save_settings`、`test_connection` | 模型配置和隐私选项。只返回掩码、连接状态和延迟 |
+| `create_demo`、`authorize_root` | 前者在受控临时位置新建合成目录，后者通过系统选择器确认已有目录。两者只返回范围引用，不启动巡检 |
+| `start_run`、`get_run`、`list_runs` | 创建时附会话 ID、来源消息 ID、用户目标和授权引用，返回任务 ID、状态和当前计划 |
+| `subscribe_run` | 以任务 ID 和事件序号订阅脱敏增量，重连先读快照；限制队列并取消旧订阅 |
+| `approve_plan` | 任务、计划 ID、版本和逐项决定，重复请求返回 `plan_conflict`，拒绝时只结束图 |
+| `rollback_run` | 只接收任务 ID，由服务加载可信日志并校验 |
+| `start_eval`、`get_eval` | M6 的合成场景和指标对比，禁用真实用户目录 |
 
-# packages/runtime/redactor.py
-class LocalRedactor:
-    def redact(self, text: str) -> tuple[str, list[RedactionRecord]]: ...
+## M4 如何在聊天中暂停一个任务
 
-# packages/runtime/llm_client.py
-class LLMClient(Protocol):
-    async def chat_with_tools(
-        self,
-        messages: list[dict[str, object]],
-        tools: list[dict[str, object]],
-    ) -> LLMResponse: ...
-    async def test_connection(self) -> ConnectionProbeResult: ...
+C1 的第一条消息问整理建议，回复后没有任务。用户选目录并开始才产生 R7。R7 在等问题 D1 的答案时，用户可以继续问别的问题。用卡片提交 D1 的答案才恢复 R7。随后同一会话可以再开 R8，不能将 R7 的答案交给 R8。
 
-# packages/runtime/engine.py
-class AgentRuntime:
-    async def run_inspection(
-        self,
-        run_id: str,
-        goal: str,
-        sandbox: SandboxPolicy,
-        on_trace: Callable[[RunTraceStep], Awaitable[None]],
-        on_file_card: Callable[[FileCard], Awaitable[None]],
-    ) -> InspectionOutcome: ...
+| 规划模型 | 字段与约束 |
+| --- | --- |
+| `ConversationSnapshot` | `conversation_id`、有序消息页、末尾序号和任务引用。任务卡片按 `get_run` 更新，不存第二份可执行计划 |
+| `Message` | `message_id`、会话 ID、会话内唯一递增序号、角色、正文或任务引用。客户端只能发用户文本，角色由服务决定 |
+| `RunSummary` 的关联 | 新桌面任务记录唯一所属会话和来源消息。服务校验归属，M1 日志保持原样，不伪造历史消息 |
+| `DecisionPoint` | `run_id`、`decision_id`、`version`、问题、互异的选项 ID 与后果、可选推荐及依据。每任务至多一个待答问题，快照只带当前版本 |
 
-# packages/executor/engine.py
-class SandboxExecutor:
-    def dry_run(self, ops: list[ChangeOp], sandbox: SandboxPolicy) -> DryRunReport: ...
-    def commit(self, run_id: str, ops: list[ChangeOp], sandbox: SandboxPolicy, store: UndoStore) -> UndoLog: ...
-    def rollback(self, undo_log: UndoLog, sandbox: SandboxPolicy, store: UndoStore) -> RollbackResult: ...
+1. **发消息。** 服务按请求 ID 去重，重发同一载荷只取原结果。拒绝空白、超长、同 ID 异载荷、伪造角色或未知字段。普通讨论不绑定目录工具。聊天只取当前会话必要轮次，文件证据按授权重新解析。历史消息、摘要和缓存中的文件派生内容须关联来源，撤权后屏蔽并禁止送模。
+2. **做选择。** 先保存问题与图中断引用，再发事件。卡片允许选一项或自填非空答案，二者互斥。自然语言可提议选项，只有明确回复该卡片才调用 `resolve_decision`。校验任务归属、当前问题版本、选项和授权，再条件更新一次。错配、重复、过期或已撤权时不恢复。稍后处理保留问题，放弃只读任务走显式停止流程。
+3. **改方案。** 讨论备选不改变待审计划。明确要求替换时，`revise_plan` 与 `approve_plan` 对同一待审版本竞争条件更新。替换成功即禁止旧版审批，清空草稿，结束旧审批中断后重新只读规划，版本递增。失败也不恢复旧批准。范围变化单独授权并新建任务，不迁移选择。
+4. **恢复。** 重启对照业务记录和图中断。只展示仍有效的问题和计划，未送出的输入不算决定。状态矛盾时停止并提示核对。消息序号、任务事件序号、问题版本和计划版本互不替代。
+
+## M4 怎样让任务页恢复到最新状态
+
+用户在待审批列表打开 R7。界面需要知道保存的是哪版计划、哪些证据仍然可见、从哪里接续事件。先由服务核权，再按以下顺序读数据。
+
+```text
+get_run(R7) → 同一份快照含 last_seq = 18
+subscribe_run(R7, after_seq = 18) → 补发已保存的 19、20 → 接续实时事件
+再收到 20 → 丢弃重复事件
+直接收到 22 → 发现缺口 → 重读快照，再从新序号继续
+离开任务页 → 清理该页订阅，后台巡检继续
 ```
 
-**为什么这样切？**
-- `AgentRuntime` 依赖 `LLMClient` 协议：M3 可以用纯内存 `MockLLMClient` 100% 确定性覆盖死循环、工具报错自修正和上下文裁剪测试；M6 可以无缝切换云端模型与本地 Ollama 做对照评测。
-- `SandboxExecutor` 不依赖 FastAPI 或 ORM 实体，只通过轻量 `UndoStore` 协议落盘 WAL，因此既能在后端服务里运行，也能在 M1 单测和 M6 `SandboxEval` 里独立调用。
+以下为待定义的桌面交换模型，沿用严格 Pydantic 校验，同步 Rust 和 TypeScript。页面只接收获授权的展示字段。
 
----
-
-## 三、数据库表骨架（SQLite WAL 默认 / PostgreSQL 兼容）
-
-| 表名 | 职责 | 关键字段与约束 |
+| 模型 | 最小信息 | 用途 |
 | --- | --- | --- |
-| `app_settings` | 本地全局配置（单行） | `id=1`、`provider_mode`（`cloud_openai` / `local_ollama`）、`base_url`、`model_name`、`pii_redaction_enabled`、`max_steps`、`max_snippet_chars`、`updated_at`（**不存明文 API Key**，Key 存 `~/.alder/secrets.json` 0600 权限） |
-| `authorized_sandboxes` | 授权目录白名单 | `id`、`name`、`root_path`（UNIQUE，realpath 规范化）、`is_demo`、`created_at` |
-| `runs` | 任务主表与 Checkpoint | `id`、`sandbox_id`（FK）、`goal`、`status`（`RunStatus` CHECK）、`plan_version`（默认 0，乐观锁）、`step_count`、`raw_tokens_est`、`pruned_tokens_est`、`error_message`、`created_at`、`updated_at` |
-| `run_trace_steps` | 逐步骤可观测轨迹 | `id`、`run_id`（FK）、`step_index`、`phase`、`tool_name`、`tool_args_json`、`tool_result_summary`、`redaction_count`、`prompt_tokens`、`completion_tokens`、`latency_ms`、`error_code` |
-| `file_cards` | 抽读工作记忆与审计片段 | `id`、`run_id`（FK）、`relpath`、`sha256`、`size_bytes`、`mime_type`、`read_status`、`doc_category`、`summary`、`extracted_fields_json`、`redacted_snippet`、`redactions_json`；`(run_id, relpath)` 唯一 |
-| `change_plans` / `change_ops` | 变更方案与逐条审批项 | `change_plans(id, run_id, plan_version, summary, created_at)`；`change_ops(id, plan_id, op_type, source_relpath, source_sha256, target_relpath, edited_target_relpath, reason, confidence, risk_flags_json, approval_status)` |
-| `undo_logs` / `undo_entries` | 事务 WAL 撤销日志 | `undo_logs(id, run_id, status, created_at, rolled_back_at)`；`undo_entries(id, undo_log_id, seq, op_id, before_relpath, after_relpath, file_sha256, created_dirs_json)` |
-| `eval_runs` / `eval_scenario_results` | 沙箱评测历史与下钻明细 | `eval_runs(id, suite_name, model_name, strategy_tag, total, passed, tree_accuracy, safety_violation_count, pii_leak_count, avg_steps, avg_prompt_tokens, token_saved_ratio, created_at)`；明细表关联 `run_id` |
+| `ConversationSummary` | 会话 ID、标题、更新时间、可见任务引用 | 最近会话和默认历史，不用任务反推会话，纯聊天也能找回 |
+| `RunSummary` | 任务 ID、标题、范围显示名、状态、更新时间、计数 | 任务列表与待审批徽标共享计数，支持标题搜索、状态筛选、分页与待审计数 |
+| `RunSnapshot` | 摘要、当前计划引用和版本、末尾序号、可用操作、恢复提示与回执摘要 | 先恢复页面，再订阅。实际操作仍重新鉴权 |
+| `RunEvent` | `run_id`、`seq`、类型、脱敏载荷或详情引用 | 区分 IPC 请求编号、事件序号和业务步骤 `step_index` |
+| `PlanPage`、`Evidence` | 任务 ID、计划 ID、版本、操作 ID、按页读取的路径或证据 | 超出单帧时分批读取，拒绝混用多个版本 |
+| `Receipt` | 实际生效项、保留项、可撤销性、核对提示 | 按业务操作统计，不向客户端发送原始撤销日志 |
 
----
+### 从健康检查过渡到任务事件
 
-## 四、HTTP API 与 SSE 协议骨架（最小闭环 16 个端点）
+现有 [Rust 桥](../../../apps/web/src-tauri/src/sidecar.rs) 串行写一行、读一行，[Python 循环](../../../apps/sidecar/__main__.py) 同步处理。v1 含换行上限为 4096 字节，不能在健康应答中间插入进度行。M4 保留健康检查兼容测试，单独验收任务协议。
 
-| 分组 | 方法与路径 | 说明 |
-| --- | --- | --- |
-| **System** | `GET /api/health` | 返回服务状态、数据库后端类型（`sqlite` / `postgresql`）与版本 |
-| **Settings** | `GET /api/settings` | 返回配置视图与 `api_key_masked`（如 `sk-****3f9a`）及 `is_configured` 标志 |
-| | `PUT /api/settings` | 更新模型端点、API Key（写入 0600 本地密钥文件）与隐私/步数策略 |
-| | `POST /api/settings/test-connection` | 发最小探针验证模型连通性，返回延迟与错误信息 |
-| **Sandboxes** | `GET /api/sandboxes` · `POST /api/sandboxes` · `DELETE /api/sandboxes/{id}` | 查询、新增或移除授权 `SandboxRoot` |
-| | `POST /api/sandboxes/demo` | 一键生成或重置内置 20 样本 Demo 沙箱目录并返回其记录 |
-| **Runs & HITL** | `POST /api/runs` | 发起只读巡检任务（未配置可用模型返回 `400`） |
-| | `GET /api/runs` · `GET /api/runs/{id}` | 任务列表与单次任务完整详情（含 `CheckpointState`、`FileCard[]`、`ChangePlan`、`UndoLog`） |
-| | `GET /api/runs/{id}/stream` | **SSE 实时流**：推送 `trace_step`、`file_card_created`、`checkpoint_ready`、`run_status_changed`、`run_error` |
-| | `POST /api/runs/{id}/approve` | 携带 `plan_version` 与逐条审批/微调结果，校验乐观锁（冲突返 `409`）并触发确定性原子提交 |
-| | `POST /api/runs/{id}/reject` | 人工驳回整份计划，状态切为 `REJECTED`，磁盘零变更 |
-| | `POST /api/runs/{id}/rollback` | 按 `UndoLog` 逆序回滚并校验哈希，状态切为 `ROLLED_BACK` |
-| **Evals** | `GET /api/evals` · `GET /api/evals/{id}` · `POST /api/evals/run` | 查询评测历史/明细对比，或触发本地沙箱 Eval 套件 |
+1. 区分请求、成功、失败和事件帧。Rust 持续读取并按 ID 分发，写端串行。Python 命令循环不等待整次巡检完成，stdout 只写协议帧。
+2. 用同一一致性视图读取快照和末尾序号。事件先持久化再通知，衔接历史回放和实时流。队列有界，溢出时要求重新同步。客户端只接受匹配任务 ID 和当前订阅代次的响应。
+3. 为 `start_run` 设计一次操作的幂等标识。创建超时先查结果。审批应答丢失时锁定按钮并重读任务，不自动重发。协作取消需另定可取消阶段和结果，不能用关闭页面或杀进程代替。
 
----
+### 实施前需定稿的契约
 
-## 五、两条自动化架构门禁（M1 起即启用）
+- **引导与改案。** 评审在 `INSPECTING` 下挂起问题、`WAITING_APPROVAL → INSPECTING` 重新规划和用户明确放弃待答问题的只读终态。覆盖重启、过期问题、停止与恢复竞争、改案与审批竞争。同步 Python、Rust、TS、SQLite 和图测试。
+- **零变更与纯查询。** 现有 `ChangePlan.ops` 要求非空，`COMMITTED` 需要有效日志。评审只读终态候选 `completed` 和结果类型，覆盖空目录、全保留及后续查询。同步状态图、Python、TS、SQLite 和迁移测试。当前枚举未变。
+- **批准与驳回。** 对照 [ApprovalRequest](../../../packages/contracts/plan.py)。明确驳回所有可写项时生成非空拒绝决定，零选择不能推断为驳回。无可写项时不调用执行器。互换两个文件只选一半时，必须重新检查目标占用。
+- **大计划。** 评审只读分页命令 `get_plan_page`、`get_file_evidence`。验证批准请求整体大小上限，不能把一个决定拆成多次独立批准。首版超限时拒绝整份决定并提示缩小范围。出现真实超限需求后再评审分块和重组。
+- **其他入口。** 明确撤销目录授权、重置示例、评测报告列表和取消订阅的具名接口或生命周期，不能开放任意函数转发。
 
-除了已有的 [test_agent_links.py](../../../tests/test_agent_links.py)，在 M1/M5 同步落地两条机械门禁：
+## SQLite 与恢复
 
-1. **`tests/test_architecture_boundaries.py`**：通过 Python `ast` 扫描 import 语句，硬性断言：
-   - `packages/runtime/**` 禁止导入 `packages.executor.engine`；
-   - `packages/executor/**` 禁止导入 `packages.runtime` 或 `httpx`；
-   - `apps/api/routers/**` 禁止直接导入 `apps.api.db.models`。
-2. **`tests/test_enum_sync.py`**：对齐 CEDAR 实践，校验 `packages/contracts/enums.py` 与 `apps/web/src/core/enums/` 的枚举集合 100% 一致，防止前后端状态字符串漂移。
+当前独立日志文件使用 `undo_logs(run_id, root, status, payload)`。payload 含全量意图、目录身份和每步完成记录。迁移模块位置没有修改表结构或补偿顺序。
+
+M4 在应用数据目录使用独立的 SQLite 业务库。使用版本化迁移并测试备份恢复。保留原撤销库及所有未完成日志，禁止通过更换库绕过保护。
+
+| 数据 | 主要约束 |
+| --- | --- |
+| 设置、授权根 | 密钥只保存在本机受保护的凭据存储。撤权立即阻断读取 |
+| 会话、消息、引导问题 | 会话序号唯一，跨会话引用受限，问题按任务和版本防重放。偏好独立存储 |
+| 任务、计划、操作和决定 | 按任务和版本唯一登记决定，条件更新取得唯一执行权 |
+| 轨迹、卡片 | 按任务和步骤查询，禁止明文凭据与未脱敏正文 |
+| 业务断点、图快照 | 用 `run_id` 关联。恢复只重建状态，不能重放审批 |
+| 评测报告 | 关联场景、策略、模型和脱敏轨迹 |
+
+工作区内的测试方法见[验证指南](../../workflows/verification.md)。

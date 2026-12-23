@@ -1,47 +1,44 @@
-<h1 align="center">ALDER</h1>
+# ALDER
 
-<p align="center">
-  <strong>A</strong>gentic <strong>L</strong>ocal <strong>D</strong>ocument <strong>E</strong>xecution &amp; <strong>R</strong>ollback
-</p>
+English · [简体中文](README_zh.md)
 
-<p align="center">
-  English | <a href="README_zh.md">简体中文</a>
-</p>
-
----
-
-**ALDER** is a local-first vertical Agent workbench for safely organizing chaotic local files—downloads, invoices, receipts, contracts, PDFs, and screenshots. Instead of letting an LLM mutate your disk directly, ALDER separates **read-only agentic inspection & planning** from **deterministic, human-approved transactional execution with one-click rollback**.
-
-| Letter | Meaning | Core Capability |
-| --- | --- | --- |
-| **A** | **Agentic · Autonomous Loop** | Controlled Plan / Inspect / Verify loop with bounded steps, loop detection, error recovery, and full trace replay |
-| **L** | **Local · Local-First & Sandboxed** | Files stay on your machine; local PII redaction before cloud API calls, or switch to local Ollama/vLLM for zero-egress |
-| **D** | **Document · Progressive Inspection** | Context-engineered inspection of PDFs, invoices, contracts, and mixed files without blowing up token budgets |
-| **E** | **Execution · Transactional HITL** | Read/write isolation: Agent proposes a structured `ChangePlan`, pauses at a checkpoint for Diff review, then commits atomically |
-| **R** | **Rollback · Recovery & Eval** | Write-Ahead Undo Log (`UndoLog`) for one-click rollback, plus a deterministic sandbox Eval harness for regression testing |
-
-> **Current Stage**　Background & Architecture Bootstrapping · [Release 1.0.0 Plan](harness/plan/release_1.0.0/README.md) · [Agent Guide](AGENTS.md)
->
-> **Notice**　ALDER is currently in the initial design and documentation phase (`v1.0.0` planning). Core runtime and UI code have not been implemented yet.
-
----
+**ALDER is a local-first personal desktop assistant in development.** The design starts with a conversation. You can ask a question without picking a skill or a folder. The first guided workflow helps you organize files on your computer.
 
 ## Development Progress
 
-| Milestone | Scope | Status |
-| --- | --- | --- |
-| **Phase 0 · Foundation** | Project background, domain model, `AGENTS.md`, `harness/` governance, ADR-0001, and automated doc-link tests | In Progress |
-| **Release 1.0.0 · MVP** | Local-first FastAPI + SQLite/PostgreSQL + React workbench, read-only inspection runtime with local PII redaction, HITL Diff approval, atomic commit & rollback, baseline sandbox Eval | Planned |
-| **Release 1.1.0 · Deep Agent Engineering** | Multi-MCP Client orchestration, long-term user rule memory, context-compaction ablations, indirect prompt-injection Eval suite | Planned |
+**ALDER now runs as a macOS desktop app.** The Tauri window starts the bundled Python sidecar and checks the connection over private pipes. English is the default. Choose 简体中文 in the language menu to save that preference on this device. The installed app needs no separate server, database setup or Python installation.
 
----
+The [M1 executor](harness/plan/release_1.0.0/m1.md) has passed isolated tests for approved moves, renames and undo. [M2](harness/plan/release_1.0.0/m2.md) adds three read-only Python tools for listing files, finding exact duplicates and sampling redacted text. They have been tested on synthetic files. Only the connection check is wired to the desktop so far. Chat, file organization and model integrations are in development. [Build and run](dev/README.md) · [Desktop architecture](harness/architecture/README.md)
 
-## Why ALDER?
+| Planned release | What you will be able to do |
+| --- | --- |
+| [1.0.0 · Chat and file organization](harness/plan/release_1.0.0/README.md) | Discuss options, choose a folder when needed, stop at a list or review, approve and undo changes |
+| [1.1.0 · Personal memory](harness/plan/release_1.1.0/README.md) | Save a filing preference for a folder, inspect it, edit it or forget it |
+| [1.2.0 · Skills and MCP](harness/plan/release_1.2.0/README.md) | Discover, use or skip duplicate checks and invoice matching with authorized read-only tools |
+| [1.3.0 · macOS integration](harness/plan/release_1.3.0/README.md) | Open ALDER from the macOS menu bar or a shortcut and return to pending reviews from notifications |
+| [1.4.0 · Proactive suggestions](harness/plan/release_1.4.0/README.md) | Opt in to folder events or scheduled reminders, group duplicates and pause suggestions |
+| [1.5.0 · Work context](harness/plan/release_1.5.0/README.md) | Find earlier work, inspect its sources, choose what to resume and save repeatable steps |
 
-Everyday local folders (`Downloads/`, invoices, scanned contracts, technical PDFs) suffer from ambiguous filenames, mixed formats, duplicates, and silent accumulation.
+The 1.0.0 design uses LangChain for model and tool interfaces and LangGraph for the inspection loop and approval pause. ALDER owns permission checks and file execution. [Runtime design](harness/plan/release_1.0.0/runtime-and-safety.md)
 
-- **Why fixed scripts fall short**: Rule-based scripts can only sort by file extension or modified date; they cannot tell an invoice from a lease contract, cross-check existing folder conventions, or resolve naming conflicts based on content.
-- **Why bare LLM wrappers are unsafe**: Feeding raw folders or untrusted PDFs to an agent with direct filesystem write tools invites context explosion, silent mis-moves, and indirect prompt injection.
-- **ALDER's architecture**: Keep the Agent strictly read-only, compress document evidence into structured `FileCard`s, suspend execution at a persistent Human-in-the-Loop checkpoint with a tree Diff preview, and execute approved operations through a deterministic transactional engine backed by an `UndoLog`.
+## Starting a conversation
 
-For detailed background, architecture boundaries, and MVP acceptance criteria, see [harness/plan/release_1.0.0/background.md](harness/plan/release_1.0.0/background.md) and [README_zh.md](README_zh.md).
+“I keep losing receipts” is enough to start. ALDER will offer an example before asking for files. When a choice affects the outcome, you can compare options and keep talking. File changes require separate approval. [Walk through the design](harness/architecture/guided-conversation.md)
+
+> Organize my downloaded invoices by month. Leave duplicates and unreadable files where they are.
+
+In the 1.0.0 design, you choose a folder. ALDER inspects its structure, checks for duplicates and reads short excerpts as needed. You review the original path, destination and reason for each proposal. Edit a name, deselect a file or reject the entire plan. The executor checks approved operations and records how to undo them. If a file changes outside ALDER, rollback stops and reports the conflict.
+
+## What you control
+
+- **Files.** The model gets read-only tools scoped to authorized folders. A preference, skill or reminder cannot approve file changes.
+- **Model access.** You can choose a local endpoint. With a cloud model, the task and necessary file details go to the configured provider. The design calls for local redaction, excerpt limits and a reviewable record of what was sent.
+- **Background activity.** You choose which sources to enable. Revoking access should stop further reads and use of that source.
+
+## Development
+
+[Follow the release-by-release study plan](harness/plan/README.md). The [first exercise](harness/plan/release_1.0.0/learning.md) uses temporary folders to check file access boundaries without a model account.
+
+[Run the desktop app locally](dev/README.md) · [Release plans](harness/plan/README.md) · [Architecture and source map](harness/architecture/README.md) · [Contributor guide](AGENTS.md)
+
+Design notes and release plans are maintained in Chinese.

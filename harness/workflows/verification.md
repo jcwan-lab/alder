@@ -1,19 +1,25 @@
-# 改完后，怎样验证？
+# 本地验证指南
 
-从仓库根目录执行。先检查改动涉及的那一层，再沿受影响的调用方验证。项目当前处于 Phase 0（文档与 Harness 建制），随着 `1.0.0` 代码模块落地，按表同步启用对应层验证命令。背景说明见[中文 README](../../README_zh.md)。
+先按[开发指南](../../dev/README.md)准备工具链。只在合成目录和临时 SQLite 库上运行文件测试。
 
-| 改了哪里 | 先运行 | 当前状态 |
+| 变更 | 命令或动作 | 预期 |
 | --- | --- | --- |
-| `AGENTS.md`、`harness/` 路由与文档链接 | `uv run pytest tests/test_agent_links.py`（或本地 `pytest tests/test_agent_links.py`） | 已启用 |
-| `packages/contracts`、`packages/runtime`、`packages/executor` | 单元测试、路径穿越负向测试与事务回滚测试 | `1.0.0` 落地后启用 |
-| `apps/api` | 隔离 PostgreSQL 回归测试（含 Checkpoint 重启恢复） | `1.0.0` 落地后启用 |
-| `apps/web` | `npm --prefix apps/web run build` 与类型检查 | `1.0.0` 落地后启用 |
-| `packages/evals` | 本地沙箱 Eval 基线复跑（对比准确率、安全零违规率、步数与 Token） | `1.0.0` 落地后启用 |
+| 文档、架构、共享类型、执行器 | `./dev/test.sh` | 链接、导入边界、枚举、预检、日志与回滚通过 |
+| Sidecar | `./dev/test.sh tests/test_sidecar.py` | 非法消息被拒，连续请求可关联，EOF 后退出 |
+| 桌面界面 | `npm --prefix apps/web run build` | TypeScript 和 Vite 构建通过 |
+| Rust 桥 | `npm --prefix apps/web run sidecar` 后执行 `cargo test --locked --manifest-path apps/web/src-tauri/Cargo.toml` | 拒绝错号或过长回复，真实子进程处理两次请求后退出 |
+| 应用包 | 按[构建与自检](../../dev/README.md)运行 `--check-sidecar` 后打开应用 | 无需开发服务器，显示 Connected，手动检查刷新时间 |
 
-## 还要实际走哪条路径？
+## 桌面迁移验收
 
-- **文档改动**：从根入口 `AGENTS.md` 走一次目标路径，确认接手者知道现在能做什么、下一步做什么、哪里算成功。
-- **Runtime 与执行器改动**：必须同时覆盖正向归档路径与负向异常路径（损坏文件、重名冲突、路径越界、间接提示词注入与提交后一键回滚）。
-- **跨端改动**：按[版本计划](../plan/README.md)中的验收条件，用真实本地 PostgreSQL 与隔离临时目录走完一次“巡检 → 挂起 → Diff 审批 → 原子提交 → 一键回滚”。
+2026-12-23 在 Apple Silicon Mac 上使用隔离构建目录，Python 3.12、Node 22、Tauri 2。Python 71 项、Rust 2 项、Ruff、TypeScript、Vite 和 macOS 应用构建通过。
 
-交付时列出实际执行命令、结果与未验证项。命中[人工检查点](../boundaries/README.md)时，附上 RZ 等级、影响范围、验证证据与确认状态。
+实际打开 Release 应用，核对概览、运行环境、侧栏收起、重新检查时间刷新。首次显示英文，切换中文并退出，重开后保留中文，最后恢复英文。健康检查查询内存 SQLite，不接触个人文件。未做签名公证、其他平台测试或无开发环境的新机安装验证。
+
+## 只读工具与首版构建
+
+2026-12-23 复跑 `./dev/test.sh`、`uv run --locked ruff check apps packages tests`、前端构建、Rust 两项测试和 macOS 应用构建。包内 `--check-sidecar` 返回 `ok`、`1.0.0`、`sqlite`。本次自检只覆盖健康检查。三个文件工具另按 [M2](../plan/release_1.0.0/m2.md) 在 Python 层验证。
+
+## 后续阶段
+
+M3 先验证无目录、无 Skill 的多轮回答不创建任务，再验证模型只读、脱敏、工具选择和上下文预算。M4/M5 需用隔离目录验证跨会话隔离、选择恢复、改案与审批竞争、过期审批、冲突和整树恢复。M6 按[引导走查](../plan/release_1.0.0/ui-and-eval.md)记录独立完成情况，另跑基线评测并核验安装与升级。后续门槛见[开发方案](../plan/release_1.0.0/roadmap.md)。

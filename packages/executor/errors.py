@@ -23,3 +23,11 @@ class HashMismatchError(ExecutorError):
 
 class TargetConflictError(ExecutorError):
     """Raised when a target path already exists or collides within a batch."""
+
+
+class ApprovalError(ExecutorError):
+    """The batch is empty or contains a row without explicit approval."""
+
+
+class RecoveryRequiredError(ExecutorError):
+    """The journal or disk state cannot support a safe automatic transition."""

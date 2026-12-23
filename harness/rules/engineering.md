@@ -15,17 +15,17 @@
 
 Python 和 TypeScript 均禁止在业务代码中散落魔法字符串或裸 `dict` / `any`：
 
-- **Python 枚举**：所有有限集合（任务状态、`ChangeOp` 类型、风险标签、错误码、回滚状态）统一使用 `StrEnum` 按业务域拆分在 `apps/api/enums/` 或 `packages/contracts/`；ORM 约束、Pydantic Schema 与 Service 共用同一份枚举。
+- **Python 枚举**：所有有限集合（任务状态、`ChangeOp` 类型、风险标签、错误码、回滚状态）统一使用 `StrEnum` 按业务域拆分在 `packages/contracts/` 或 `apps/sidecar/`；SQLite 约束、Pydantic Schema 与 Service 共用同一份枚举。
 - **Pydantic 契约基类**：
   - 外部入参与工具调用参数统一启用 `extra="forbid"`，拒绝未声明字段；
   - 内部 DTO、响应结构与 `ChangePlan` / `FileCard` / `UndoLog` 均采用强类型 Pydantic 模型，外部工具返回的动态结果在进入 Agent 状态前必须完成校验与归一化。
-- **Web TypeScript 类型**：枚举与 API 契约按业务域拆分在 `apps/web/src/core/`，与后端 `/openapi.json` 严格对齐，禁止在组件中手写裸状态字符串或 `any`。
-- **分模块配置（Settings）**：禁止在业务代码中散落 `os.environ.get(...)`。所有环境变量（含 LLM API Key、模型端点、数据库地址、默认上下文上限与步数上限）统一收敛在分模块 Settings 类中读取，且凭据禁止出现在日志、Trace 导出或 Eval 报告中。
+- **桌面类型与语言** React 通过 `apps/web/src/core/ipc/` 调用具名命令，保持 TypeScript、Rust 和 Python 的字段一致。界面默认英文，可选简体中文。新增用户文案同步维护两种语言。
+- **分模块配置（Settings）**：禁止在业务代码中散落 `os.environ.get(...)`。所有环境变量（含 LLM API Key、模型端点、本机数据目录、默认上下文上限与步数上限）统一收敛在分模块 Settings 类中读取，且凭据禁止出现在日志、Trace 导出或 Eval 报告中。
 
 ## 三、分层与文件规模约束
 
 - **单文件职责红线**：单文件保持单一职责，建议控制在 500 行以内，必要时放宽至 1000 行；超过 1000 行或承载多个独立子职责时必须拆分子目录包。
-- **单向依赖**：后端严格遵守 `routers/` → `services/` → `db/` 单向依赖；`packages/runtime` 严禁依赖 `packages/executor`；`packages/executor` 严禁依赖 LLM SDK 或 `packages/runtime`。
+- **单向依赖**：Python 遵守 `apps/sidecar` 消息入口 → `services/` → `packages/storage/` 单向依赖；`packages/runtime` 严禁依赖 `packages/executor`；`packages/executor` 严禁依赖 LLM SDK 或 `packages/runtime`。
 - **函数签名**：所有核心函数注明完整输入和返回类型。
 
 ## 四、跨模块改动与仓库卫生
@@ -36,4 +36,4 @@ Python 和 TypeScript 均禁止在业务代码中散落魔法字符串或裸 `di
 ## 五、文档与产品语言
 
 - README、Agent 指南、版本计划与 ADR 用中文（根 `README.md` 同步英文概览），写作要求遵循[文档写作约定](../../AGENTS.md)。
-- 代码标识、枚举值、API 字段与默认工程日志用英文；用户文档内容与原始文件名保留原文。
+- 代码标识、枚举值、IPC 字段与默认工程日志用英文；用户文档内容与原始文件名保留原文。
