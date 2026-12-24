@@ -6,7 +6,13 @@
 
 **[Sandbox 验收目标](../../architecture/sandbox.md)**　偏好只能调整允许的默认值。项目转换、撤权和遗忘后须重新检查来源可见性。
 
-**规划中，依赖 [1.0.0](../release_1.0.0/README.md) 的任务历史与目录授权。** 目标是让用户在同一项目做研究或整理同一目录时少回答一次重复问题，仍能查看、改用或忘记该规则。
+**已实现 M1–M3 核心闭环并完成本机自动化验证。** 目标是让用户在同一工作站/项目做研究或整理同一已授权目录时少回答一次重复问题，仍能随时查看、编辑、暂停或忘记该规则。
+
+### 当前进度（1.1.0）
+
+- **M1（契约与持久化）**：已落地 [preferences.py](../../../src/alder/contracts/preferences.py) 与 [storage/preferences.py](../../../src/alder/storage/preferences.py)，在应用 `tasks.sqlite3` 中幂等建表，保留旧任务且零自动推断，支持幂等确认与乐观锁版本控制。
+- **M2（隔离匹配与协议）**：已落地纯函数匹配模块 [src/alder/memory/](../../../src/alder/memory/)、[services/preferences.py](../../../apps/sidecar/services/preferences.py)、5 条 Sidecar/Tauri 具名命令与 [Rust 协议校验](../../../apps/web/src-tauri/src/sidecar/preferences.rs)；文件任务 `approve` 强制校验待审偏好版本与状态。
+- **M3（管理、遗忘与端到端联动）**：已落地 `/settings/preferences` 管理页（全局暂停、逐条暂停/编辑/忘记、来源任务追溯）、报告页工作站/项目级「下次也这样看」确认与默认视图/冲突提示、文件任务提问命中与回执保存闭环及历史页命中标注。详见[验证记录](../../workflows/verification.md)。
 
 > 「下次也比较发布满七天的作品。」助手展示适用项目、方法和样例。用户确认后，下次计划注明采用了哪条偏好。
 

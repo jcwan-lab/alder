@@ -35,6 +35,10 @@ pub struct Resolve {
     decision_id: String,
     decision_version: u64,
     choice: Choice,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preference_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preference_version: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -90,6 +94,16 @@ pub struct FileSnapshot {
     plan: Option<Plan>,
     changed: u32,
     events: Vec<FileEvent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preference_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preference_version: Option<u64>,
+    #[serde(default)]
+    preference_stale: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    directory_scope_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applied_choice: Option<Choice>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -205,7 +219,15 @@ impl FileSnapshot {
             && (!matches!(
                 self.stage,
                 Stage::Revoked | Stage::Uncertain | Stage::Failed
-            ) || (self.plan.is_none() && self.label.is_none()))
+            ) || (self.plan.is_none()
+                && self.label.is_none()
+                && self.preference_id.is_none()
+                && self.directory_scope_id.is_none()
+                && self.applied_choice.is_none()
+                && !self.preference_stale))
+            && self.preference_id.as_deref().is_none_or(key)
+            && self.preference_id.is_some() == self.preference_version.is_some()
+            && self.preference_version.is_none_or(|v| v > 0)
             && self.plan.as_ref().is_none_or(|p| {
                 p.run_id == id
                     && key(&p.plan_id)
@@ -388,6 +410,8 @@ mod tests {
                 option: Some(Layout::Type),
                 folder: None,
             },
+            preference_id: None,
+            preference_version: None,
         };
         worker
             .request(CommandKind::ResolveDecision(&resolve))

@@ -24,6 +24,31 @@
     var(--paper) 85%
   );
 }
+.project-create-bar {
+  padding: 11px 16px;
+  margin: 10px 0 16px;
+}
+.project-create-bar .row {
+  justify-content: space-between;
+  gap: 12px;
+}
+.project-create-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.project-create-copy strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+.project-create-copy small {
+  font-size: 12.5px;
+  color: var(--muted);
+}
 .project-overview .row strong,
 .project-prompt strong,
 .project-linked {

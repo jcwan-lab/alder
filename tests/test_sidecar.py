@@ -85,6 +85,7 @@ def test_desktop_versions_and_transport() -> None:
         "generate_handler![health,inspect_sample,choose_folder_label,"
         "test_connection,send_message,disconnect_model,start_run,get_run,list_runs,subscribe_run,get_artifact_page,pause_run,resume_run,cancel_run,"
         "inspect_workspace,discard_workspace,save_workspace,list_workspaces,"
+        "list_preferences,save_preference,update_preference,forget_preference,set_memory_enabled,"
         "authorize_root,start_file_run,get_file_run,subscribe_file_run,resolve_decision,"
         "revise_plan,approve_plan,rollback_run,revoke_root,list_conversations,get_conversation,rename_conversation,get_model_profile,forget_model_profile]"
         in source

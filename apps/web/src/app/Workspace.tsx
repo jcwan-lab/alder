@@ -3,6 +3,12 @@ import { scenarios, type Focus } from "../core/preview/fileOrganization";
 import { RunStatus } from "../core/enums";
 import { checkHealth } from "../core/ipc/client";
 import { listWorkspaces, saveWorkspace } from "../core/ipc/workspaces";
+import * as prefIpc from "../core/ipc/preferences";
+import {
+  applyLocalPreferenceUpdate,
+  removeLocalPreference,
+  upsertLocalPreference,
+} from "../core/preview/preferences";
 import { desktop } from "../core/ipc/sample";
 import * as filing from "../core/ipc/filing";
 import { fileRecord, type FileSnapshot } from "../core/ipc/filingTypes";
@@ -54,6 +60,65 @@ function useStateModel() {
     }));
   }
   const [stationError, setStationError] = useState(false);
+  const [preferences, setPreferences] = useState<prefIpc.Preference[]>([]);
+  const [memoryEnabled, setMemoryEnabled] = useState(true);
+  const [preferenceError, setPreferenceError] = useState(false);
+  async function reloadPreferences() {
+    if (!desktop) return;
+    try {
+      const page = await prefIpc.listPreferences();
+      setPreferences(page.preferences);
+      setMemoryEnabled(page.enabled);
+      setPreferenceError(false);
+    } catch {
+      setPreferenceError(true);
+    }
+  }
+  async function savePreference(input: prefIpc.PreferenceCreate) {
+    if (!desktop) {
+      let saved!: prefIpc.Preference;
+      setPreferences((old) => {
+        const res = upsertLocalPreference(old, input, tasks.key());
+        saved = res.saved;
+        return res.list;
+      });
+      return saved;
+    }
+    const saved = await prefIpc.savePreference(input);
+    setPreferences((old) => [saved, ...old.filter((p) => p.preference_id !== saved.preference_id)]);
+    return saved;
+  }
+  async function updatePreference(change: prefIpc.PreferenceUpdate) {
+    if (!desktop) {
+      let updated!: prefIpc.Preference;
+      setPreferences((old) => {
+        const res = applyLocalPreferenceUpdate(old, change);
+        updated = res.updated;
+        return res.list;
+      });
+      return updated;
+    }
+    const updated = await prefIpc.updatePreference(change);
+    setPreferences((old) => old.map((p) => (p.preference_id === updated.preference_id ? updated : p)));
+    return updated;
+  }
+  async function forgetPreference(ref: prefIpc.PreferenceRef) {
+    if (!desktop) {
+      setPreferences((old) => removeLocalPreference(old, ref));
+      return ref;
+    }
+    const deleted = await prefIpc.forgetPreference(ref);
+    setPreferences((old) => old.filter((p) => p.preference_id !== deleted.preference_id));
+    return deleted;
+  }
+  async function toggleMemory(enabled: boolean) {
+    if (!desktop) {
+      setMemoryEnabled(enabled);
+      return;
+    }
+    const result = await prefIpc.setMemoryEnabled(enabled);
+    setMemoryEnabled(result.enabled);
+  }
   async function registerStation(id: string, profile: ProjectProfile, editing: boolean) {
     const station = await saveWorkspace(id, profile, editing);
     update((old) => ({
@@ -208,6 +273,7 @@ function useStateModel() {
     if (connection.phase === "ready") {
       void restore();
       void restoreStations();
+      void reloadPreferences();
     }
   }, [connection.phase]);
   const runsRef = useRef(runs);
@@ -421,6 +487,14 @@ function useStateModel() {
     registerStation,
     stationError,
     restoreStations,
+    preferences,
+    memoryEnabled,
+    preferenceError,
+    reloadPreferences,
+    savePreference,
+    updatePreference,
+    forgetPreference,
+    toggleMemory,
     renameChat,
     projectDrafts,
     editorDrafts,

@@ -111,7 +111,18 @@ export function HistoryView() {
                   </span>
                 )}
                 {"status" in c && (
-                  <span className="badge">{c.file ? label(stageLabel(c.file)) : statuses[c.status]}</span>
+                  <>
+                    <span className="badge">
+                      {c.file ? label(stageLabel(c.file)) : statuses[c.status]}
+                    </span>
+                    {c.file?.preference_id && (
+                      <span className="badge">
+                        {c.file.preference_stale
+                          ? say("Preference stale", "偏好已失效")
+                          : say("Preference v", "命中偏好 v") + (c.file.preference_version ?? 1)}
+                      </span>
+                    )}
+                  </>
                 )}
                 <ChevronRight size={16} />
               </ChatLink>

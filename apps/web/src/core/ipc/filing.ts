@@ -10,10 +10,20 @@ const control = (s: FileSnapshot) => ({ ...ref(s), version: s.version });
 export const read = (s: FileSnapshot) => invoke<FileSnapshot>("get_file_run", { payload: ref(s) });
 export const follow = (s: FileSnapshot) =>
   invoke<FileSnapshot>("subscribe_file_run", { payload: { ...ref(s), after_seq: s.version } });
-export const choose = (s: FileSnapshot, choice: Choice) =>
+export const choose = (
+  s: FileSnapshot,
+  choice: Choice,
+  appliedPref?: { preference_id: string; preference_version: number },
+) =>
   s.stage === "question"
     ? invoke<FileSnapshot>("resolve_decision", {
-        payload: { ...control(s), choice, decision_id: s.decision_id, decision_version: s.decision_version },
+        payload: {
+          ...control(s),
+          choice,
+          decision_id: s.decision_id,
+          decision_version: s.decision_version,
+          ...(appliedPref ?? {}),
+        },
       })
     : invoke<FileSnapshot>("revise_plan", {
         payload: { ...control(s), choice, plan_id: s.plan?.plan_id, plan_version: s.plan?.plan_version },

@@ -66,6 +66,14 @@ class Resolve(Control):
     decision_id: Key
     decision_version: Positive
     choice: Choice
+    preference_id: Key | None = None
+    preference_version: Positive | None = None
+
+    @model_validator(mode="after")
+    def paired_preference(self) -> Self:
+        if (self.preference_id is None) != (self.preference_version is None):
+            raise ValueError("Specify both preference_id and preference_version")
+        return self
 
 
 class Revision(Control):
@@ -100,6 +108,11 @@ class FileSnapshot(RunRef):
     plan: ChangePlan | None
     changed: Count
     events: tuple[FileEvent, ...] = Field(default=(), max_length=32)
+    preference_id: Key | None = None
+    preference_version: Positive | None = None
+    preference_stale: bool = False
+    directory_scope_id: str | None = None
+    applied_choice: Choice | None = None
 
 
 class FileState(Contract):
@@ -115,6 +128,8 @@ class FileState(Contract):
     plan: ChangePlan | None = None
     approval: ApprovalRequest | None = None
     receipt: Sha256 | None = None
+    preference_id: Key | None = None
+    preference_version: Positive | None = None
 
     @model_validator(mode="after")
     def boundary(self) -> Self:
@@ -145,7 +160,9 @@ class FileState(Contract):
             raise ValueError("Missing decision")
         return self
 
-    def view(self, events: tuple[FileEvent, ...] = ()) -> FileSnapshot:
+    def view(
+        self, events: tuple[FileEvent, ...] = (), *, preference_stale: bool = False
+    ) -> FileSnapshot:
         visible = self.stage not in (Stage.REVOKED, Stage.UNCERTAIN, Stage.FAILED)
         plan = self.plan if visible else None
         changed = 0
@@ -179,6 +196,15 @@ class FileState(Contract):
             plan=plan,
             changed=changed,
             events=events,
+            preference_id=self.preference_id if visible else None,
+            preference_version=self.preference_version if visible else None,
+            preference_stale=preference_stale if visible else False,
+            directory_scope_id=(
+                f"{self.root.device}:{self.root.inode}"
+                if visible and self.start.root_id is not None
+                else None
+            ),
+            applied_choice=self.choice if visible else None,
         )
 
 

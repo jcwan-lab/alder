@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, FolderOpen, ShieldCheck } from "lucide-react";
+import { ArrowRight, BookmarkPlus, Check, FolderOpen, ShieldCheck } from "lucide-react";
 import { useDesk } from "../../app/Workspace";
-import { detail } from "../../app/navigation/paths";
+import { detail, paths } from "../../app/navigation/paths";
 import * as filing from "../../core/ipc/filing";
 import { stageLabel, type FileSnapshot, type Choice } from "../../core/ipc/filingTypes";
+import { matchPreference } from "../../core/preview/preferences";
 
 export function FilingStart({ chatId, close }: { chatId?: string; close: () => void }) {
   const { say, beginFile } = useDesk();
@@ -76,7 +77,7 @@ export function FilingStart({ chatId, close }: { chatId?: string; close: () => v
 type Action = () => Promise<FileSnapshot>;
 
 export function FilingTask({ file, chatId }: { file: FileSnapshot; chatId: string }) {
-  const { say, label, fileUpdate } = useDesk();
+  const { say, label, fileUpdate, preferences, memoryEnabled, savePreference } = useDesk();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -84,11 +85,56 @@ export function FilingTask({ file, chatId }: { file: FileSnapshot; chatId: strin
   const [folder, setFolder] = useState("");
   const [revision, setRevision] = useState(false);
   const [confirm, setConfirm] = useState<"approve" | "reject" | "undo" | "revoke">("approve");
+  const [rememberPreview, setRememberPreview] = useState(false);
+  const [rememberSaving, setRememberSaving] = useState(false);
+  const [rememberSaved, setRememberSaved] = useState(false);
+  const [rememberError, setRememberError] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const count = Object.keys(selection).length;
   const review = file.stage === "review";
   const question = file.stage === "question";
   const disable = busy || locked;
+  const directoryMatch =
+    !file.demo && file.directory_scope_id
+      ? matchPreference({
+          scopeType: "directory",
+          scopeId: file.directory_scope_id,
+          kind: "filing_layout",
+          preferences,
+          enabled: memoryEnabled,
+        })
+      : undefined;
+  const matchedFilingPref =
+    directoryMatch?.outcome === "matched" && directoryMatch.applied?.filing
+      ? directoryMatch.applied
+      : undefined;
+  function describeChoice(choice: Choice) {
+    if ("folder" in choice) return say("Subfolder: ", "子目录：") + choice.folder;
+    return choice.option === "archive"
+      ? say("Together in Archive", "统一放入 Archive")
+      : say("By type · PDF, TXT, MD", "按类型 · PDF、TXT、MD");
+  }
+  async function confirmRememberDirectory() {
+    if (!file.directory_scope_id || !file.applied_choice) return;
+    setRememberSaving(true);
+    setRememberError(false);
+    try {
+      await savePreference({
+        scope_type: "directory",
+        scope_id: file.directory_scope_id,
+        scope_label: file.label ?? "Local folder",
+        kind: "filing_layout",
+        source_run_id: file.run_id,
+        filing: file.applied_choice,
+      });
+      setRememberSaved(true);
+      setRememberPreview(false);
+    } catch {
+      setRememberError(true);
+    } finally {
+      setRememberSaving(false);
+    }
+  }
   async function submit(action: Action) {
     if (busy) return;
     setBusy(true);
@@ -123,7 +169,10 @@ export function FilingTask({ file, chatId }: { file: FileSnapshot; chatId: strin
           : filing.approve(file, selection, confirm === "reject"),
     );
   }
-  const apply = (choice: Choice) => void submit(() => filing.choose(file, choice));
+  const apply = (
+    choice: Choice,
+    appliedPref?: { preference_id: string; preference_version: number },
+  ) => void submit(() => filing.choose(file, choice, appliedPref));
   const actionTitle = {
     approve: say("Approve and move " + count + " files", "批准并移动 " + count + " 份文件"),
     reject: say("Reject all moves", "驳回全部移动"),
@@ -164,6 +213,48 @@ export function FilingTask({ file, chatId }: { file: FileSnapshot; chatId: strin
         {(question || revision) && (
           <div className="card settings">
             <h2>{say("How should the documents be grouped?", "文档应该怎样分组？")}</h2>
+            {question && matchedFilingPref?.filing && (
+              <div className="card">
+                <p>
+                  <strong>
+                    {say("Matched saved folder default · v", "命中已确认目录偏好 · v")}
+                    {matchedFilingPref.version}
+                  </strong>
+                  {" · "}
+                  {describeChoice(matchedFilingPref.filing)}
+                </p>
+                <div className="model-actions">
+                  <button
+                    className="primary"
+                    disabled={disable}
+                    onClick={() =>
+                      apply(matchedFilingPref.filing!, {
+                        preference_id: matchedFilingPref.preference_id,
+                        preference_version: matchedFilingPref.version,
+                      })
+                    }
+                  >
+                    {say("Use saved default", "采用默认方式")}
+                    <ArrowRight size={15} />
+                  </button>
+                  <Link className="subtle" to={paths.preferences}>
+                    {say("Manage preferences", "管理偏好")}
+                  </Link>
+                </div>
+                <small>
+                  {say(
+                    "Or pick another option below for this run only (your saved default stays unchanged).",
+                    "或直接在下方选择其他方式（仅本次生效，不修改已保存的默认偏好）。",
+                  )}
+                </small>
+              </div>
+            )}
+            {question && directoryMatch?.outcome === "conflict" && (
+              <p role="status">
+                {say("Conflicting saved defaults found for this folder. ", "该目录存在互斥的已保存偏好。")}{" "}
+                <Link to={paths.preferences}>{say("Resolve in Settings", "前往设置处理")}</Link>
+              </p>
+            )}
             <p>
               {revision
                 ? say(
@@ -215,6 +306,14 @@ export function FilingTask({ file, chatId }: { file: FileSnapshot; chatId: strin
             {say(
               "Check the folder and local journal before further changes. Execution is blocked.",
               "请先核对现场与本机日志，已停止执行。",
+            )}
+          </p>
+        )}
+        {review && file.preference_stale && (
+          <p role="alert">
+            {say(
+              "The saved preference used for this plan was changed, paused, or forgotten. Replan before approving.",
+              "本计划引用的个人偏好已被修改、暂停或忘记，旧版方案无法批准，请先重新规划。",
             )}
           </p>
         )}
@@ -282,7 +381,12 @@ export function FilingTask({ file, chatId }: { file: FileSnapshot; chatId: strin
             <>
               <button
                 className="primary"
-                disabled={disable || !count || Object.values(selection).some((s) => !s.trim())}
+                disabled={
+                  disable ||
+                  !!file.preference_stale ||
+                  !count ||
+                  Object.values(selection).some((s) => !s.trim())
+                }
                 onClick={() => ask("approve")}
               >
                 {say("Review moves", "核对移动") + " · " + count}
@@ -300,12 +404,77 @@ export function FilingTask({ file, chatId }: { file: FileSnapshot; chatId: strin
               {say("Undo", "撤销")}
             </button>
           )}
+          {file.stage === "applied" &&
+            !file.demo &&
+            file.directory_scope_id &&
+            file.applied_choice &&
+            !rememberSaved &&
+            !rememberPreview && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={disable}
+                onClick={() => setRememberPreview(true)}
+              >
+                <BookmarkPlus size={14} />
+                {say("Remember this folder rule", "记住此目录归档方式")}
+              </button>
+            )}
           {!(["revoked", "applying", "undoing"] as string[]).includes(file.stage) && (
             <button className="subtle" disabled={disable} onClick={() => ask("revoke")}>
               {say("Revoke access", "撤销授权")}
             </button>
           )}
         </div>
+        {file.stage === "applied" && rememberSaved && (
+          <div className="row" role="status">
+            <small>
+              <Check size={14} />{" "}
+              {say("Saved filing default for this folder.", "已记住此目录的默认归档方式。")}
+            </small>
+            <Link className="subtle" to={paths.preferences}>
+              {say("Manage preferences", "管理偏好")}
+            </Link>
+          </div>
+        )}
+        {file.stage === "applied" && rememberPreview && file.applied_choice && (
+          <div className="card settings" role="region" aria-label={say("Confirm folder preference", "确认目录偏好")}>
+            <p>
+              <strong>{say("Remember this grouping for future runs on this folder?", "记住此目录的默认归档方式？")}</strong>
+            </p>
+            <p>
+              {say("Folder: ", "适用目录：")}
+              {file.label ?? say("Local folder", "本机目录")} · {describeChoice(file.applied_choice)}
+            </p>
+            <small>
+              {say(
+                "Saves only the grouping preference tied to this authorized folder identity. Never approves future moves automatically.",
+                "仅保存与当前已授权目录身份绑定的归档方式默认值，后续任务仍需逐项审批，绝不自动移动文件。",
+              )}
+            </small>
+            {rememberError && (
+              <p role="alert">{say("Could not save preference. Check folder access and retry.", "保存偏好失败，请检查目录授权后重试。")}</p>
+            )}
+            <div className="model-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={rememberSaving}
+                onClick={() => setRememberPreview(false)}
+              >
+                {say("Cancel", "取消")}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={rememberSaving}
+                onClick={() => void confirmRememberDirectory()}
+              >
+                {rememberSaving ? say("Saving…", "保存中…") : say("Confirm", "确认记住")}
+              </button>
+            </div>
+          </div>
+        )}
         <dialog ref={dialog} className="card settings confirm">
           <h2>
             <ShieldCheck size={18} />

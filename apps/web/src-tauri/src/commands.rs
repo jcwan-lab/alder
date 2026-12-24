@@ -254,3 +254,75 @@ pub async fn list_workspaces(
         _ => Err("invalid_reply"),
     }
 }
+
+use crate::sidecar::preferences::*;
+
+#[tauri::command]
+pub async fn list_preferences(
+    state: tauri::State<'_, Sidecar>,
+    payload: PreferenceQuery,
+) -> Result<PreferencePage, &'static str> {
+    match state
+        .request(CommandKind::ListPreferences(&payload))
+        .await?
+    {
+        Response::PreferencePage(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn save_preference(
+    state: tauri::State<'_, Sidecar>,
+    payload: PreferenceCreate,
+) -> Result<Preference, &'static str> {
+    match state
+        .request(CommandKind::SavePreference(&payload))
+        .await?
+    {
+        Response::Preference(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn update_preference(
+    state: tauri::State<'_, Sidecar>,
+    payload: PreferenceUpdate,
+) -> Result<Preference, &'static str> {
+    match state
+        .request(CommandKind::UpdatePreference(&payload))
+        .await?
+    {
+        Response::Preference(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn forget_preference(
+    state: tauri::State<'_, Sidecar>,
+    payload: PreferenceRef,
+) -> Result<PreferenceRef, &'static str> {
+    match state
+        .request(CommandKind::ForgetPreference(&payload))
+        .await?
+    {
+        Response::PreferenceRef(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn set_memory_enabled(
+    state: tauri::State<'_, Sidecar>,
+    payload: MemorySettings,
+) -> Result<MemorySettings, &'static str> {
+    match state
+        .request(CommandKind::SetMemoryEnabled(&payload))
+        .await?
+    {
+        Response::MemorySettings(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}

@@ -7,6 +7,7 @@ export const paths = {
   run: "/runs/:runId",
   workspaces: "/workspaces",
   station: "/workspaces/stations/:stationId",
+  stationEditor: "/workspaces/stations/:stationId/editor",
   project: "/workspaces/:projectId",
   projectEditor: "/workspaces/:projectId/editor",
   projectChats: "/workspaces/:projectId/conversations",
@@ -16,12 +17,20 @@ export const paths = {
   pending: "/history?status=waiting_approval",
   settings: "/settings",
   models: "/settings/models",
+  preferences: "/settings/preferences",
   privacy: "/settings/privacy",
   runtime: "/settings/runtime",
 } as const;
 
 export function detail(
-  kind: "run" | "conversation" | "station" | "project" | "projectEditor" | "projectChats",
+  kind:
+    | "run"
+    | "conversation"
+    | "station"
+    | "stationEditor"
+    | "project"
+    | "projectEditor"
+    | "projectChats",
   id: string,
 ) {
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw new Error("Invalid record ID");

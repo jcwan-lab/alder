@@ -20,12 +20,13 @@ export const router = createMemoryRouter(
         { path: paths.run, element: <RunDetailView /> },
         { path: paths.workspaces, element: <ProjectsView /> },
         { path: paths.station, element: <ProjectsView /> },
+        { path: paths.stationEditor, element: <ProjectsView /> },
         { path: paths.project, element: <ProjectsView /> },
         { path: paths.projectEditor, element: <ProjectsView /> },
         { path: paths.projectChats, element: <ProjectsView chatsOnly /> },
         { path: paths.history, element: <HistoryView /> },
         { path: paths.settings, element: <Navigate replace to={paths.models} /> },
-        ...[paths.models, paths.runtime, paths.privacy].map((path) => ({
+        ...[paths.models, paths.preferences, paths.runtime, paths.privacy].map((path) => ({
           path,
           element: <SettingsView />,
         })),

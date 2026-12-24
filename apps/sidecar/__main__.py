@@ -67,6 +67,16 @@ def _handle(
                 return Reply(id=request.id, result=service.save_workspace(request.payload))
             if request.command == "list_workspaces":
                 return Reply(id=request.id, result=service.list_workspaces(request.payload))
+            if request.command == "list_preferences":
+                return Reply(id=request.id, result=service.list_preferences(request.payload))
+            if request.command == "save_preference":
+                return Reply(id=request.id, result=service.save_preference(request.payload))
+            if request.command == "update_preference":
+                return Reply(id=request.id, result=service.update_preference(request.payload))
+            if request.command == "forget_preference":
+                return Reply(id=request.id, result=service.forget_preference(request.payload))
+            if request.command == "set_memory_enabled":
+                return Reply(id=request.id, result=service.set_memory_enabled(request.payload))
             if request.command == "authorize_root":
                 return Reply(
                     id=request.id, result=service.files.authorize(Path(request.payload.path))

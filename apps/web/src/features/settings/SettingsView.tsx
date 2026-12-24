@@ -1,6 +1,7 @@
 import { ModelSettings } from "./ModelSettings";
+import { PreferencesSettings } from "./preferences/PreferencesSettings";
 import { Link, useLocation } from "react-router-dom";
-import { Activity, Boxes, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, BookmarkCheck, Boxes, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
 import { paths, scopePath } from "../../app/navigation/paths";
 import { useDesk } from "../../app/Workspace";
 
@@ -10,6 +11,7 @@ export function SettingsView() {
   const ready = connection.phase === "ready";
   const pages = [
     [paths.models, Boxes, say("Models", "模型")],
+    [paths.preferences, BookmarkCheck, say("Preferences", "偏好记忆")],
     [paths.privacy, LockKeyhole, say("Privacy", "隐私与授权")],
     [paths.runtime, Activity, t.runtime],
   ] as const;
@@ -26,6 +28,7 @@ export function SettingsView() {
           ))}
         </div>
         {pathname === paths.models && <ModelSettings />}
+        {pathname === paths.preferences && <PreferencesSettings />}
         {pathname === paths.privacy && (
           <section className="card settings">
             <h2>

@@ -14,6 +14,15 @@ from alder.contracts.filing import (
     HistoryQuery,
     Message,
 )
+from alder.contracts.preferences import (
+    MemorySettings,
+    Preference,
+    PreferenceCreate,
+    PreferencePage,
+    PreferenceQuery,
+    PreferenceRef,
+    PreferenceUpdate,
+)
 from alder.contracts.tasks import (
     ArtifactPage,
     Checkpoint,
@@ -42,6 +51,7 @@ from alder.storage.task_store import Conflict, TaskStore
 from alder.storage.workspaces import WorkspaceStore
 
 from .filing import Filing
+from .preferences import Preferences
 from .workspaces import Workspaces
 
 __all__ = ["Busy", "Conflict", "PlanConflict", "TaskService"]
@@ -74,8 +84,11 @@ class TaskService:
         self._store = TaskStore(path)
         try:
             self._workspaces = Workspaces(WorkspaceStore(self._store.db))
+            self._preferences = Preferences(self._store, self._lock)
             self._files = (
-                Filing(self._store, self._lock, self._scheduler, path.parent) if path else None
+                Filing(self._store, self._lock, self._scheduler, path.parent, self._preferences)
+                if path
+                else None
             )
             for key in self._store.unfinished():
                 state = self._store.find(key)
@@ -129,6 +142,25 @@ class TaskService:
             if not self._store.persistent:
                 raise Conflict
             return self._workspaces.save(request)
+
+    @property
+    def preferences(self) -> Preferences:
+        return self._preferences
+
+    def list_preferences(self, query: PreferenceQuery) -> PreferencePage:
+        return self._preferences.list(query)
+
+    def save_preference(self, request: PreferenceCreate) -> Preference:
+        return self._preferences.confirm(request)
+
+    def update_preference(self, request: PreferenceUpdate) -> Preference:
+        return self._preferences.update(request)
+
+    def forget_preference(self, ref: PreferenceRef) -> PreferenceRef:
+        return self._preferences.forget(ref)
+
+    def set_memory_enabled(self, settings: MemorySettings) -> MemorySettings:
+        return self._preferences.set_enabled(settings)
 
     def list_workspaces(self, query: WorkspaceQuery) -> WorkspacePage:
         with self._lock:

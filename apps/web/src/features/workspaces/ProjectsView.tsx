@@ -1,6 +1,15 @@
-import { useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
-import { ChevronRight, FileChartColumn, Folder, Layers3, Sparkles, Pencil, Plus } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
+import { Link, Navigate, NavLink, useMatch, useParams } from "react-router-dom";
+import {
+  ChevronRight,
+  FileChartColumn,
+  FilePenLine,
+  Folder,
+  Layers3,
+  Sparkles,
+  Pencil,
+  Plus,
+} from "lucide-react";
 import { useDesk } from "../../app/Workspace";
 import { detail, paths, reportPath } from "../../app/navigation/paths";
 import { studyStatus } from "../../core/preview/taskView";
@@ -10,6 +19,7 @@ import type { Station } from "../../core/preview/research";
 import { ProjectWizard } from "./ProjectDialog";
 import { localProjects } from "../../core/preview/recommendations";
 import { ProjectHome } from "./ProjectHome";
+const ProjectEditor = lazy(() => import("./ProjectEditor"));
 
 export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
   const { stationId, projectId } = useParams();
@@ -38,23 +48,25 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
         <div className="row">
           <h1>{say("Personal workspaces", "个人工作站")}</h1>
         </div>
-        <div className="card project-overview project-start">
+        <div className="card project-overview project-start project-create-bar">
           <div className="row">
-            <strong>
-              <Layers3 size={19} />
-              {say("One workspace, many projects", "一个工作站，多个项目")}
-            </strong>
+            <div className="project-create-copy">
+              <strong>
+                <Layers3 size={17} />
+                {say("One workspace, many projects", "一个工作站，多个项目")}
+              </strong>
+              <small>
+                {say(
+                  "Link a local folder to save settings, or start fresh.",
+                  "可关联本地文件夹保留设置，也可从空白开始。",
+                )}
+              </small>
+            </div>
             <button className="primary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
               <Plus size={15} />
               {say("New workspace", "创建工作站")}
             </button>
           </div>
-          <p>
-            {say(
-              "Link a local folder to keep your workspace settings, or start from scratch. Projects and temporary workspaces last for this window only.",
-              "可以关联本地文件夹，也可以从空白开始。关联后会保留工作站设置，项目和临时工作站仅在当前窗口有效。",
-            )}
-          </p>
         </div>
         {stationError && (
           <button className="secondary" onClick={() => void restoreStations()}>
@@ -104,9 +116,11 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
 }
 
 function StationHome({ station }: { station: Station }) {
-  const { say, label, projects, chats, reports, local, recommendations } = useDesk();
+  const { say, label, projects, chats, reports, local, recommendations, editorDrafts } = useDesk();
   const [editing, setEditing] = useState(false);
   const [preset, setPreset] = useState<Partial<ProjectProfile>>();
+  const editor = useMatch(paths.stationEditor);
+  const home = detail("station", station.id);
   const children = projects.filter((p) => p.stationId === station.id);
   const template = projectTemplates[station.template ?? "custom"];
   const result = recommendations.read("projects", station);
@@ -131,11 +145,29 @@ function StationHome({ station }: { station: Station }) {
         </div>
         <div className="row">
           <h1>{station.name}</h1>
-          <button className="subtle" onClick={() => setEditing(true)}>
-            <Pencil size={14} />
-            {say("Edit workspace", "编辑工作站")}
-          </button>
+          {!editor && !editorDrafts.current.has(station.id) && (
+            <button className="subtle" onClick={() => setEditing(true)}>
+              <Pencil size={14} />
+              {say("Workspace wizard", "工作站向导")}
+            </button>
+          )}
         </div>
+        <nav className="project-tabs" aria-label={say("Workspace pages", "工作站页面")}>
+          <NavLink end to={home}>
+            {say("Overview", "概览")}
+          </NavLink>
+          <NavLink className="editor-link" to={detail("stationEditor", station.id)}>
+            <FilePenLine size={14} />
+            {say("Workspace editor", "工作站编辑器")}
+            {!editor && editorDrafts.current.has(station.id) && <span> · {say("Draft", "有草稿")}</span>}
+          </NavLink>
+        </nav>
+        {editor ? (
+          <Suspense fallback={<p role="status">{say("Loading editor…", "正在打开编辑器…")}</p>}>
+            <ProjectEditor key={station.id} station={station} />
+          </Suspense>
+        ) : (
+          <>
         {station.folder && (
           <div className="linked-folder">
             <Folder size={16} />
@@ -240,6 +272,8 @@ function StationHome({ station }: { station: Station }) {
             </Link>
           ))}
         </div>
+          </>
+        )}
         {editing && <ProjectWizard kind="station" station={station} close={() => setEditing(false)} />}
         {preset && (
           <ProjectWizard kind="project" parent={station} preset={preset} close={() => setPreset(undefined)} />

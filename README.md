@@ -2,13 +2,13 @@
 
 English · [简体中文](README_zh.md)
 
-**ALDER 1.0.0 is a personal research assistant for Mac.** Compare models, products or industry data using examples or your own tables. Trace a finding to the rows behind it, then bring the report into a project for discussion. Offline studies need no API key.
+**ALDER 1.1.0 is a personal research assistant for Mac.** Compare models, products or industry data using examples or your own tables. Trace a finding to the rows behind it, bring reports into a workspace, and save explicitly confirmed per-workspace or per-folder preferences you can edit, pause or forget at any time. Offline studies need no API key.
 
 [Build from source](#build-the-macos-desktop-app) · [Development progress](#development-progress) · [Architecture](harness/architecture/README.md)
 
 ## Build the macOS desktop app
 
-This is the `v1.0.0` source release. Build on the Mac you intend to use. The build was checked on Apple Silicon. This release does not include a Developer ID signed and notarized installer.
+This is the `v1.1.0` source release. Build on the Mac you intend to use. The build was checked on Apple Silicon. This release does not include a Developer ID signed and notarized installer.
 
 ### 1. Prepare your Mac
 
@@ -21,7 +21,7 @@ This is the `v1.0.0` source release. Build on the Mac you intend to use. The bui
 Copy the HTTPS clone URL from **Code** on the repository page. Replace `REPOSITORY_URL` below with that URL and run the commands in Terminal. If you already have the desired revision checked out, start at `uv sync` in the repository root.
 
 ```sh
-git clone --branch v1.0.0 --depth 1 "REPOSITORY_URL" alder
+git clone --branch v1.1.0 --depth 1 "REPOSITORY_URL" alder
 cd alder
 uv sync --locked --group desktop
 npm --prefix apps/web ci
@@ -43,7 +43,7 @@ open "$APP"
 A healthy build prints the following before the window opens.
 
 ```json
-{"status":"ok","version":"1.0.0","database_backend":"sqlite"}
+{"status":"ok","version":"1.1.0","database_backend":"sqlite"}
 ```
 
 Switch languages at the bottom of the sidebar. You can copy the entire `ALDER.app` to Applications. The app runs without a separate Python installation or development server. For development, run `./dev/start.sh` after installing dependencies. Restart that command after editing Python. See the [developer guide](dev/README.md).
@@ -77,13 +77,21 @@ MyWorkspace/
 
 Use `README.md` for an overview, `AGENTS.md` for working preferences and `BACKGROUND.md` for context and goals. ALDER does not read or migrate older nested background files. To reuse notes, put the relevant content in the root `BACKGROUND.md`. Review and deselect excerpts before deciding whether to send them to your local model.
 
-The project editor previews Markdown. Connect a model to refine a document or select a passage and choose **Refine quote**. Compare the changes, accept them into the draft, then apply them to the project. **The editor leaves files on disk unchanged.**
+Both workspace and project pages include a Markdown editor with document previews. Connect a model to refine a document or select a passage and choose **Refine quote**. Workspace edits save to ALDER’s local database and persist across restarts; **the editor leaves files on disk unchanged.**
+
+### Personal memory and preferences (1.1.0)
+
+Confirm **Remember this setup** on a project report (or **Remember this folder rule** on an applied file task) to store defaults scoped strictly by workspace/project ID or authorized folder identity (`device:inode`). Open **Settings → Preferences** (`/settings/preferences`) to inspect every saved rule, jump back to its source run, edit defaults, pause/resume globally or per rule, or forget a preference permanently.
+
+- Preferences never grant file, tool or network access, and never infer rules automatically from past runs.
+- Same-named workspaces or folders stay isolated by ID, and explicit per-run choices override defaults without mutating saved preferences.
+- Editing, pausing, disabling or forgetting a preference immediately invalidates any pending file approval that relied on it until the user explicitly replans.
 
 ### What survives closing the window
 
 | Data | Retention |
 | --- | --- |
-| Confirmed folder-linked workspace | The link and settings stay on this Mac. Restarting does not reopen the folder. |
+| Confirmed folder-linked workspace & confirmed preferences | Stored locally in SQLite. Restarting does not reopen folders or auto-approve pending moves. |
 | Temporary workspaces, projects, project chats, drafts and pasted tables | Cleared on close, including links between projects and reports |
 | Standalone sample studies and standalone model chats | Explicitly saved records can be reopened. Old messages are never resent automatically. |
 | Model configuration and credentials | Optional macOS Keychain storage after a successful test. Test again to reconnect after restarting. |

@@ -1,4 +1,5 @@
 pub mod filing;
+pub mod preferences;
 pub mod tasks;
 pub mod workspaces;
 use serde::{Deserialize, Serialize};
@@ -89,6 +90,11 @@ pub(crate) enum CommandKind<'a> {
     DiscardWorkspace(&'a workspaces::WorkspaceRef),
     SaveWorkspace(&'a workspaces::WorkspaceSave),
     ListWorkspaces(&'a workspaces::WorkspaceQuery),
+    ListPreferences(&'a preferences::PreferenceQuery),
+    SavePreference(&'a preferences::PreferenceCreate),
+    UpdatePreference(&'a preferences::PreferenceUpdate),
+    ForgetPreference(&'a preferences::PreferenceRef),
+    SetMemoryEnabled(&'a preferences::MemorySettings),
     AuthorizeRoot(&'a filing::HostSelection),
     StartFileRun(&'a filing::FileStart),
     GetFileRun(&'a tasks::RunRef),
@@ -122,6 +128,10 @@ pub(crate) enum Response {
     WorkspaceRef(workspaces::WorkspaceRef),
     WorkspaceRecord(workspaces::WorkspaceRecord),
     WorkspacePage(workspaces::WorkspacePage),
+    Preference(preferences::Preference),
+    PreferenceRef(preferences::PreferenceRef),
+    PreferencePage(preferences::PreferencePage),
+    MemorySettings(preferences::MemorySettings),
     Grant(filing::Grant),
     FileSnapshot(filing::FileSnapshot),
     HistoryPage(filing::HistoryPage),
@@ -217,6 +227,7 @@ fn decode(frame: &[u8], expected: u32, kind: CommandKind<'_>) -> Result<Response
             tasks::validate(&reply.result, kind)
                 || filing::validate(&reply.result, kind)
                 || workspaces::validate(&reply.result, kind)
+                || preferences::validate(&reply.result, kind)
         }
     };
     if reply.protocol != 1 || reply.id != expected || !valid {
@@ -311,7 +322,7 @@ mod tests {
     #[test]
     fn only_accept_matching_bounded_responses() {
         let decode = |frame: &[u8], id| super::decode(frame, id, CommandKind::Health);
-        let response = b"{\"protocol\":1,\"id\":2,\"result\":{\"status\":\"ok\",\"version\":\"1.0.0\",\"database_backend\":\"sqlite\"}}\n";
+        let response = b"{\"protocol\":1,\"id\":2,\"result\":{\"status\":\"ok\",\"version\":\"1.1.0\",\"database_backend\":\"sqlite\"}}\n";
         assert!(decode(response, 2).is_ok());
         assert!(super::decode(response, 2, CommandKind::InspectSample).is_err());
         assert!(decode(response, 3).is_err());

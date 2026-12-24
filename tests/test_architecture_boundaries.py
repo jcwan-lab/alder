@@ -59,6 +59,7 @@ def test_contracts_has_no_upstream_business_imports() -> None:
         "alder.tools",
         "alder.executor",
         "alder.sandbox",
+        "alder.memory",
     )
     violations = [
         f"{path} imports {mod}"
@@ -76,6 +77,7 @@ def test_execution_layers_remain_independent() -> None:
         "agent_loop": ("alder.models",),
         "models": ("alder.runtime",),
         "context": ("alder.runtime", "alder.models"),
+        "memory": ("alder.runtime", "alder.agent_loop", "alder.tools", "alder.models", "alder.context"),
     }.items():
         for path, mod in _collect_imports(CORE / layer):
             assert not mod.startswith(common + extra), f"{path} imports {mod}"

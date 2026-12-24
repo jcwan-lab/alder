@@ -167,3 +167,15 @@ M3 继续验证真实模型的多轮回答、只读工具选择、脱敏和文�
 3. `node --experimental-strip-types dev/verify-research.mjs apps/web/src-tauri/target/release/bundle/macos/ALDER.app/Contents/MacOS/alder-sidecar` 通过六个目标各自的示例与粘贴路径，另通过模型和同行两条暂停、重新读状态与继续路径。脚本验证实际私有管道及前端结果绑定，不覆盖窗口按钮。
 4. 浏览器在 500×440、920×640、1280×800 抽查工作台、能力页、预览、报告、访问范围、设置返回和语言切换。模型示例相差 3 个百分点和 25 ms，91% 单列。粘贴两条合成作品，确认前禁止启动，得到中位数 30、70 和差值 40。切换英文仍能看到选中的第三行和作品 002。
 5. 独立 macOS 验收包已启动，原生窗口在读取工作空间后失去连接。仍需在原生窗口复核同一研究的暂停、跨页续跑、键盘焦点和重启恢复。未做真实用户独立完成率测试。
+
+## 1.1.0 · 个人记忆与偏好（M1–M3）本机验证
+
+**2026-12-24 在 Apple Silicon macOS 本机验证。** 使用隔离临时目录与合成数据，覆盖契约边界、SQLite 迁移保留、作用域隔离、乐观锁、遗忘使旧待审计划失效、Sidecar 协议、Rust 打包子进程重启以及前端逻辑与构建。
+
+- `.venv/bin/python -m pytest -q`：全量 241 项通过（含 [test_preferences.py](../../tests/test_preferences.py) 11 项、`alder.memory` 导入边界测试与 Sidecar 全命令路由校验）。
+- `.venv/bin/ruff check apps src evals tests`：全部通过。
+- `npm --prefix apps/web run test`：68 项通过（含 [preferences.test.mjs](../../apps/web/tests/preferences.test.mjs) 4 项工作站/项目回退、隔离、覆盖与版本锁测试）。
+- `npm --prefix apps/web run build`：TypeScript 与 Vite 构建通过。
+- `node --experimental-strip-types dev/verify-research.mjs`：14 条只读研究与暂停恢复路径通过。
+- `npm --prefix apps/web run sidecar` + `cargo test --locked --manifest-path apps/web/src-tauri/Cargo.toml -- --test-threads=1`：10 项通过（含 [preferences.rs](../../apps/web/src-tauri/src/sidecar/preferences.rs) 打包子进程保存、编辑、版本冲突、重启恢复、全局开关与忘记测试）。
+- `npm --prefix apps/web run tauri -- build --bundles app` + `ALDER.app/Contents/MacOS/alder --check-sidecar`：返回 `{"status":"ok","version":"1.1.0","database_backend":"sqlite"}`。

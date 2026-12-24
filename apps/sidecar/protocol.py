@@ -18,6 +18,15 @@ from alder.contracts.filing import (
     Resolve,
     Revision,
 )
+from alder.contracts.preferences import (
+    MemorySettings,
+    Preference,
+    PreferenceCreate,
+    PreferencePage,
+    PreferenceQuery,
+    PreferenceRef,
+    PreferenceUpdate,
+)
 from alder.contracts.settings import LocalModel
 from alder.contracts.tasks import (
     ArtifactPage,
@@ -80,6 +89,11 @@ class RoutingHeader(BaseModel):
         "list_conversations",
         "get_conversation",
         "rename_conversation",
+        "list_preferences",
+        "save_preference",
+        "update_preference",
+        "forget_preference",
+        "set_memory_enabled",
     ]
 
 
@@ -222,6 +236,31 @@ class GetConversationRequest(Envelope):
     payload: HistoryQuery
 
 
+class ListPreferencesRequest(Envelope):
+    command: Literal["list_preferences"]
+    payload: PreferenceQuery
+
+
+class SavePreferenceRequest(Envelope):
+    command: Literal["save_preference"]
+    payload: PreferenceCreate
+
+
+class UpdatePreferenceRequest(Envelope):
+    command: Literal["update_preference"]
+    payload: PreferenceUpdate
+
+
+class ForgetPreferenceRequest(Envelope):
+    command: Literal["forget_preference"]
+    payload: PreferenceRef
+
+
+class SetMemoryEnabledRequest(Envelope):
+    command: Literal["set_memory_enabled"]
+    payload: MemorySettings
+
+
 TaskRequest = (
     StartRunRequest
     | GetRunRequest
@@ -247,6 +286,11 @@ TaskRequest = (
     | ListConversationsRequest
     | GetConversationRequest
     | RenameConversationRequest
+    | ListPreferencesRequest
+    | SavePreferenceRequest
+    | UpdatePreferenceRequest
+    | ForgetPreferenceRequest
+    | SetMemoryEnabledRequest
 )
 
 Request = TypeAdapter(
@@ -259,7 +303,7 @@ Request = TypeAdapter(
 
 class Health(Contract):
     status: Literal["ok"] = "ok"
-    version: str = "1.0.0"
+    version: str = "1.1.0"
     database_backend: Literal["sqlite"] = "sqlite"
 
 
@@ -285,6 +329,10 @@ class Reply(Contract):
         | WorkspaceRef
         | WorkspaceRecord
         | WorkspacePage
+        | Preference
+        | PreferenceRef
+        | PreferencePage
+        | MemorySettings
     )
 
 
