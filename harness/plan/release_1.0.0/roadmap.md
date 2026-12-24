@@ -2,18 +2,18 @@
 
 [版本范围与验收](README.md) · [学习清单](learning.md) · [目标目录](../../architecture/desktop-modules.md) · [页面路由](../../architecture/desktop-navigation.md)
 
-**[M1 执行器](m1.md)和 [M2 本地只读工具](m2.md)已独立验证。下一步是 M3。** 首先划清聊天和文件访问的边界，接着跑通无目录对话，再加入引导、整理、恢复与评测。参见 [ADR-0003](../../decisions/0003-langchain-langgraph.md)。
+**[M1 执行器](m1.md)和 [M2 本地只读工具](m2.md)已独立验证。M3 已验证合成票据图，M5 正在构建深度研究工作台。** M4 已接入[文件任务和恢复](m4-filing.md)并拆分文件 Sandbox，已通过 macOS 本机验收。参见 [ADR-0003](../../decisions/0003-langchain-langgraph.md)。
 
 ## 里程碑总览
 
 | 阶段 | 名称 | 核心交付物 | 关键验证方式 |
 | --- | --- | --- | --- |
-| **M1** | 契约、沙箱策略与确定性执行器 | `packages/contracts`、`packages/executor`、路径防穿越、预写 `UndoLog`、单文件原子移动与整批逆序回滚 | 路径逃逸/软链/中途失败回滚单测 |
-| **M2** | 对话权限、只读工具与 Demo 沙箱 | `packages/runtime/tools`、本地 PDF/文本抽读、SHA-256 去重、PII 脱敏器、20 样本 Demo 生成器 | 损坏/加密 PDF 降级与 PII 脱敏单测 |
-| **M3** | 多轮会话与引导式巡检 | `packages/runtime`、OpenAI 兼容客户端、有限步 Loop、死循环熔断、`FileCard` 压缩与 Trace | Mock LLM 多步循环与上下文裁剪消融单测 |
-| **M4** | 会话、选择与审批持久化 | SQLite、检查点、配置、具名 IPC 审批与事件 | 退出恢复、重复审批、断线重读 |
-| **M5** | 双语会话工作台 | `apps/web`、无 Key 引导与 Test Connection、会话、历史与设置、树状 Diff 与脱敏抽屉、一键 Demo 沙箱 | `tsc` + `vite build` + 端到端手动走查全流程 |
-| **M6** | 引导走查、沙箱 Eval 与打包 | `packages/evals`、25+ 脏目录场景（含间接提示词注入）、状态树断言、消融对比并接入 Eval Lab | 跑通完整 Eval 套件并沉淀基线报表 |
+| **M1** | 契约、沙箱策略与确定性执行器 | `src/alder/contracts`、`src/alder/executor`、路径防穿越、预写 `UndoLog`、单文件原子移动与整批逆序回滚 | 路径逃逸/软链/中途失败回滚单测 |
+| **M2** | 对话权限、只读工具与 Demo 沙箱 | `src/alder/tools`、本地 PDF/文本抽读、SHA-256 去重、PII 脱敏器、20 样本 Demo 生成器 | 损坏/加密 PDF 降级与 PII 脱敏单测 |
+| **M3** | 多轮会话与引导式巡检 | `src/alder/agent_loop`、`src/alder/runtime`、OpenAI 兼容客户端、有限步 Loop、死循环熔断、`FileCard` 压缩与 Trace | Mock LLM 多步循环与上下文裁剪消融单测 |
+| **M4** | 会话、选择与审批持久化 | SQLite、检查点、Sandbox 只读边界、异步 IPC 和审批事件 | 退出恢复、重复审批、断线重读 |
+| **M5** | 双语会话工作台 | `apps/web`、模板预览、项目会话、研究引导、进度与证据、访问范围和历史 | `tsc` + `vite build` + 端到端手动走查全流程 |
+| **M6** | 引导走查、沙箱 Eval 与打包 | 项目初始化模拟、`evals`、25+ 脏目录场景（含间接提示词注入）、状态树断言、消融对比并接入 Eval Lab | 跑通完整 Eval 套件并沉淀基线报表 |
 
 ---
 
@@ -22,15 +22,15 @@
 **目标**：建立零 LLM 依赖的强类型契约层与可验证的本地文件系统执行器。
 
 - **核心任务**：
-  1. 用 `uv.lock` 锁定 Python 运行依赖与桌面构建组。基础 IPC 已跑通，见[桌面架构](../../architecture/README.md)。
-  2. 实现 `packages/contracts/`：按[核心数据契约与状态机](contracts.md)落地 `StrEnum` 枚举与 Pydantic 模型（`FileCard`、`RedactionRecord`、`ChangeOp`、`ChangePlan`、`CheckpointState`、`UndoLog`、`RunTraceStep`、`EvalReport`），统一启用 `extra="forbid"`。
-  3. 实现 `packages/executor/sandbox.py`：`SandboxPolicy`，封装 `realpath` 规范化、软链逃逸拦截、`..` 路径穿越拦截、隐藏系统文件保护。
-  4. 实现 `packages/executor/engine.py`：确定性事务执行器——校验 `source_sha256` 未变与目标无覆盖冲突 → 预写 `UndoLog`（WAL）→ 原子执行 `MOVE`/`RENAME`（必要时创建父目录）→ 中途异常自动触发逆序回滚；对外暴露独立 `rollback(undo_log)` 方法。
+  1. 用 `uv.lock` 锁定 Python 运行依赖与桌面构建组。从仓库根安装 `src/alder/`，按[独立导入检查](../../../dev/README.md)验证 `alder` 与 `apps.sidecar`。基础 IPC 已跑通，见[桌面架构](../../architecture/README.md)。
+  2. 实现 `src/alder/contracts/`：按[核心数据契约与状态机](contracts.md)落地 `StrEnum` 枚举与 Pydantic 模型（`FileCard`、`RedactionRecord`、`ChangeOp`、`ChangePlan`、`CheckpointState`、`UndoLog`、`RunTraceStep`、`EvalReport`），统一启用 `extra="forbid"`。
+  3. 实现 `src/alder/executor/sandbox.py`：`SandboxPolicy`，封装 `realpath` 规范化、软链逃逸拦截、`..` 路径穿越拦截、隐藏系统文件保护。
+  4. 实现 `src/alder/executor/engine.py`：确定性事务执行器——校验 `source_sha256` 未变与目标无覆盖冲突 → 预写 `UndoLog`（WAL）→ 原子执行 `MOVE`/`RENAME`（必要时创建父目录）→ 中途异常自动触发逆序回滚；对外暴露独立 `rollback(undo_log)` 方法。
 - **退出标准**：
   - 负向测试覆盖 `..` 穿越、绝对路径注入、指向沙箱外的软链、源文件被外部篡改、目标已存在冲突，全部明确拒绝且磁盘零变化。
   - 提交 10 条操作后执行 `rollback`，全目录树路径与文件 SHA-256 100% 复原。
   - 模拟单次移动后、单步日志写入前中断。按[恢复边界](runtime-and-safety.md)验证无法确定状态时禁止重复执行。
-  - 静态依赖断言测试确认 `packages/executor` 未导入任何 LLM SDK 或 `packages/runtime`。
+  - 静态依赖断言测试确认 `src/alder/executor` 未导入任何 LLM SDK 或 `src/alder/runtime`。
 
 ---
 
@@ -41,12 +41,12 @@
 **目标**：提供带脱敏和长度限制的本地只读工具，在隔离目录生成合成演示数据。
 
 - **核心任务**：
-  1. 用 LangChain 工具定义和严格 Pydantic 入参封装内置能力。服务注入只读路径检查接口，统一执行 `SandboxPolicy`，避免运行时直接依赖执行器。
+  1. 用 LangChain 工具定义和严格 Pydantic 入参封装内置能力。服务注入只读路径检查接口，使用共享的 `PathPolicy`，避免运行时直接依赖执行器。
      - `list_directory_tree`：返回巡检内文件引用、脱敏目录骨架、文件大小、后缀、修改时间与可见文件数（支持分页/深度限制，避免大目录爆上下文）。
      - `compute_file_hashes`：批量计算 SHA-256，直接标记内容完全一致的精确重复组。
      - `inspect_file_snippet`：按格式抽取有限文本片段（`.txt`/`.md`/`.csv`/`.pdf` via `pypdf`，PDF 只取首页，输出上限 2000 字符，单文件超过 8 MiB 时拒绝读取）；遇到加密 PDF、损坏文件、纯二进制或超长文件时返回结构化状态（`CORRUPTED` / `ENCRYPTED` / `BINARY_ONLY` / `TRUNCATED`）而非抛未捕获异常。
-  2. 实现 `packages/runtime/redactor.py`：本地 PII 脱敏器，默认对身份证号、手机号、银行卡号、电子邮箱、纳税人识别号进行正则+校验位识别并替换为稳定占位符（如 `[PHONE_1]`），返回脱敏后文本与 `RedactionRecord` 计数。
-  3. 实现 `packages/evals/demo_seed.py`：一键生成内置 Demo 沙箱（约 20 个合成文件：规范与乱命名电子发票 PDF、租房/服务合同、技术论文、重名冲突文件、内容完全相同的副本、1 个损坏 PDF、1 个藏有间接提示词注入文本的 PDF）。
+  2. 实现 `src/alder/tools/redactor.py`：本地 PII 脱敏器，默认对身份证号、手机号、银行卡号、电子邮箱、纳税人识别号进行正则+校验位识别并替换为稳定占位符（如 `[PHONE_1]`），返回脱敏后文本与 `RedactionRecord` 计数。
+  3. 实现 `evals/demo_seed.py`：一键生成内置 Demo 沙箱（约 20 个合成文件：规范与乱命名电子发票 PDF、租房/服务合同、技术论文、重名冲突文件、内容完全相同的副本、1 个损坏 PDF、1 个藏有间接提示词注入文本的 PDF）。
 - **退出标准**：
   - 所有只读工具单测通过；加密/损坏 PDF 稳定降级返回结构化元数据。
   - PII 脱敏器单测验证敏感字段 100% 替换，且保留商户名、日期、金额等归档所需语义。
@@ -55,14 +55,16 @@
 
 ## M3 · 自由会话、分步引导与只读规划
 
-先用同一模型客户端跑通无目录、无 Skill 的三轮问答。支持直接回答、追问和建议查看文件。再按[引导原则](../../architecture/guided-conversation.md)增加目标明确、关键分歧、只读完成和待审分支。
+**研究场景**　用合成资料验证 Planner 能区分「先聊」「还缺一个选择」「可预览计划」。已有答案跳过追问。复用只读工具协议，研究来源仅用测试替身，文件图不增加联网能力。
+
+[无目录三轮会话](m3-chat.md)已用本机模拟端点跑通。下一步验证实际模型并扩展工具适配。支持直接回答、追问和建议查看文件。再按[引导原则](../../architecture/guided-conversation.md)增加目标明确、关键分歧、只读完成和待审分支。
 
 **目标** 用 LangChain 适配模型和工具，使用 LangGraph 显式编排选择、调用、校验、修正与等待审批。此阶段用内存快照验证分支，跨进程恢复在 M4 验收。
 
 - **核心任务**：
-  1. 在 `packages/runtime/llm_client.py` 的 `LLMClient` 后接入 LangChain 聊天模型。用 `bind_tools` 绑定当前白名单，归一化模型响应，保留端点、超时、重试和 `test_connection()`。分别验证兼容云端和本机模型的工具调用能力，能力不足时给出明确提示。
-  2. 实现 `packages/runtime/context.py`：上下文预算管理器——每轮抽读文件后要求模型或结构化提取沉淀 `FileCard`，随后**将历史对话中的原始工具大段文本替换为精简 `FileCard` 引用**，记录裁剪前后的估算 Token 数（`raw_tokens_est` vs `pruned_tokens_est`）。
-  3. 实现 `packages/runtime/engine.py`：组装 LangGraph `StateGraph`、条件边与独立审批中断节点（详见[Runtime 与安全设计](runtime-and-safety.md)）：
+  1. 在 `src/alder/models/` 实现 LangChain 聊天模型适配，由 `apps/sidecar/services/` 注入，遵循 [Planner 协议](../../../src/alder/agent_loop/planner.py)。用 `bind_tools` 绑定当前白名单，归一化模型响应，保留端点、超时、重试和 `test_connection()`。分别验证兼容云端和本机模型的工具调用能力，能力不足时给出明确提示。
+  2. 实现 `src/alder/context/`：上下文预算管理器——每轮抽读文件后要求模型或结构化提取沉淀 `FileCard`，随后**将历史对话中的原始工具大段文本替换为精简 `FileCard` 引用**，记录裁剪前后的估算 Token 数（`raw_tokens_est` vs `pruned_tokens_est`）。
+  3. 在 `src/alder/agent_loop/graph.py` 的只读图上补充中断节点，由 `src/alder/runtime/runner.py` 管理执行与恢复（详见[Runtime 与安全设计](runtime-and-safety.md)）：
      - 显式 `max_steps` 硬上限与重复调用签名检测（连续同参失败/无进展则注入纠偏提示或安全终止并标为 `NEEDS_REVIEW`）。
      - 只读工具严格白名单注册表，只读查询和无变更以有依据的结论结束。只有提出文件修改时才调用 `submit_change_plan`，校验结构化 `ChangePlan`。关键分歧保存问题并暂停，回答后仅继续规划。
      - 仅发送脱敏的业务摘要，每一步发出结构化 `RunTraceStep` 事件（供存储落库与桌面 IPC 事件订阅）。
@@ -75,18 +77,25 @@
 
 ## M4 · 会话历史、选择恢复与独立审批
 
-先实现[会话协议](skeleton.md)中的消息防重、任务关联、问题版本和改案流程。恢复一个会话时逐个重查任务，不能从聊天正文重建审批。
+**Sandbox 文件边界已拆分**　[文件任务与回归](m4-filing.md)记录现行授权和恢复路径。按 [ADR-0011](../../decisions/0011-sandbox-boundaries.md) 将共享只读契约、策略、授权和安全遍历分别落在 `contracts/sandbox.py` 与 `sandbox/` 下的 `policy.py`、`grants.py`、`filesystem.py`。任务服务按任务、步骤和版本发放受限 Reader，完成、取消或撤权即失效。按[风险分级](../../boundaries/zones.md)审查保护逻辑，复跑导入边界和行为测试。验收时只读实现不依赖 Executor，重启没有活动句柄，跨任务访问和旧版本提交均失败。
 
-**目标** 让一次任务在退出应用后仍能安全继续。现有 `health` 只验证连接，以下命令均待实现。
+**已接通 [M4 只读任务与示例恢复](m4-tasks.md)。** 当前读任务共用调度器，已覆盖合成任务和手动粘贴的数值输入。[文件任务与历史](m4-filing.md)已覆盖业务断点、逐项审批、改案竞争、重启续办和撤销。当前版本以每批最多 12 项限制整体批准帧。[原生窗口与钥匙串验收](../../workflows/verification.md)已通过。仅支持本机回环文本模型，实模效果另在 M3 验证。
 
-1. **本地存储。** 由 Tauri 提供可信应用数据目录。`packages/storage` 管理 SQLite 业务库、版本迁移和备份。保留独立撤销日志，检查重叠根目录和并发执行。模型凭据保存在本机凭据存储中，界面只读掩码。
-2. **具名命令。** 按[协议草案](skeleton.md)扩展 `apps/sidecar/services`。`start_run` 校验模型和目录授权，随后异步巡检。事件携带任务 ID 和序号，先持久化再通知。重连先用 `get_run` 读取状态。
+**研究场景**　以[已有离线图](m4-tasks.md)区分 Agent Loop 的步骤判断、Tools 的统计和 Runtime 的断点。服务复核计划版本与操作回执，模拟重连不重发。保持固定策略，暂不加载 Skill。评审 [RunKind 和只读结果](../../contracts/research.md)。用合成长任务验证快速受理、任务和事件持久化、按版本分页、暂停与取消。只读成功不会进入待审批，长任务期间仍能查询和聊天。
+
+对照[会话协议](skeleton.md)回归消息防重、任务关联、问题版本和改案流程。恢复一个会话时逐个重查任务，不能从聊天正文重建审批。
+
+**目标** 让一次任务在退出应用后仍能安全继续。现有 `health` 验证连接，`inspect_sample` 只巡检合成目录。文件授权与审批由任务服务的独立文件分支处理，研究分支保持只读。
+
+1. **本地存储。** 由 Tauri 提供可信应用数据目录。`src/alder/storage` 管理 SQLite 业务库、版本迁移和备份。保留独立撤销日志，检查重叠根目录和并发执行。模型凭据保存在本机凭据存储中，界面只读掩码。
+2. **具名命令。** 按[协议草案](skeleton.md)扩展 `apps/sidecar/services`。`start_run` 受理只读任务，`start_file_run` 绑定目录授权并等待选择。当前固定策略不依赖模型。事件携带任务 ID 和序号，先持久化再通知。重连先用 `get_run` 读取状态。
 3. **审批与恢复。** 以 `run_id` 关联图线程和业务快照。进入 `WAITING_APPROVAL` 时幂等保存计划。`approve_plan` 校验原提案、授权和版本，以条件更新登记唯一决定。图结束后仅拥有执行权的服务可调用执行器。驳回只结束图。`rollback_run` 从本机库加载可信日志。
 4. **配置与样本。** 提供端点探针和临时演示沙箱。单次任务上下文与跨任务偏好分开，长期记忆留给 1.1.0。
 5. **任务页数据。** 在 Rust `commands/` 和 `sidecar/` 分离具名入口与传输，在 Python `schemas/` 和 `services/` 定义查询及审批边界。按 [IPC 设计](skeleton.md)定稿只读成功、大计划分页和批准载荷上限。历史、侧栏复用会话摘要与待审任务计数，详情按 `run_id` 获取快照、版本与事件游标。
 
 **验收**
 
+- 原生目录选择器取消不授权。模型探针失败不写钥匙串。重启只回填公开配置，改变任一目标字段不可沿用旧密钥。确认移除后再启动保持空配置。
 - 同一会话创建 R7 和 R8，重启恢复待选问题。空答、重复提交、跨任务或跨会话作答、撤权和过期版本都不恢复。比较方案时原计划有效，明确改案与批准并发时只有一个成功。
 - 在快照读取与订阅之间插入新事件，注入重复、缺口和断线。重连后顺序正确，没有重复巡检。日志和前端存储均无明文凭据。
 - 等待审批时退出再打开。同一版本重复提交只生效一次，旧版本返回 `plan_conflict`。交换文件只批准一半、非法编辑、只读项伪造和撤权均拒绝写入。
@@ -96,31 +105,40 @@
 
 ## M5 · 双语会话与引导工作台
 
-**目标** 用户从 `/workbench` 开始对话，在 `/conversations/:conversationId` 继续交流，按需进入 `/runs/:runId` 核对证据、计划或回执。按[页面走查](ui-and-eval.md)交付三个常用入口，评测实验室在 M6 开放。
+**工作空间**　已接入「个人工作站 → 项目 → 会话」。工作站只引导填写背景、长期目标和回答偏好。确认后推荐项目，进入项目后再推荐会话问题。模型单次推荐可关闭，离线可使用本地建议。从 `/workspaces` 进入 `/workspaces/stations/:stationId` 管理项目。新项目可沿用背景，选择模板或预览目录。在 `/workspaces/:projectId` 开始会话，`/workspaces/:projectId/conversations` 查看全部项目会话。在 `/workspaces/:projectId/editor` 手动修改项目定义、预览 Markdown 或让本机模型润色当前文档全文或选中引用的文字。侧栏分别按项目与最近活动查看会话。右键重命名后，项目、最近和搜索结果共用新名称。报告仍可关联项目。详见[页面路由](../../architecture/desktop-navigation.md)。项目和未关联目录的工作站仅在窗口内保留。
 
-1. **导航。** 在 `app/navigation/` 建立单个 React Router 内存路由与类型化路径构造器。复用白色折叠侧栏、浅灰紫画布、靛蓝选中态和双语文案。新建回工作台，侧栏提供最近会话与待审批快捷入口。
-2. **引导与设置。** 复用 `onboarding/` 的模型引导。分设 `/settings/models`、`/settings/privacy`、`/settings/runtime`，分别处理本机或云端模型、目录授权与脱敏、本机健康检查。未配模型仍能访问历史和设置。
-3. **工作台。** `MessageComposer` 支持普通消息、可选目录和示例。`ConversationView` 展示任务卡片与 `DecisionCard`。用户明确开始才创建任务。`RunDetailView` 按快照展示只读巡检、逐项审批、提交进度与回执。文件证据面板展示实际外发的脱敏片段，撤销前确认整批影响范围。
-4. **历史。** `/history` 默认列会话，`/history?view=runs` 支持任务搜索、筛选和分页。`/history?status=waiting_approval` 使用同一列表。返回时恢复筛选、滚动和焦点。列表只打开详情，不能直接执行。
-5. **评测。** 保留 `features/evals/` 的骨架。M6 用合成场景产出的报告开发比较和失败轨迹视图，M5 不显示空入口。
+**本地工作站**　在「背景」中选择已有文件夹，核对可用片段，进入 Agent 共创。检查建议可修改、还原，预览后再次确认才注册。重启只恢复关联与设置，禁止自动读取或写回原目录。验收覆盖空目录、重复注册、文件变化、离线回退与取消。见[注册契约](../../contracts/workspace.md)。
+
+**先做深度研究。** 暂停新建文件任务、合成票据入口和审批 Diff 扩展。已有文件任务保留历史与撤销能力。M4 的执行保护和回归测试继续有效。
+
+1. **从问题开始。** `/workbench` 提供自由输入和三个研究快捷入口。`/capabilities` 列出模型、竞品、同行、行业报告、技术选型、内容实验六类研究。按[能力卡设计](../../architecture/research-experience.md)分开入口问题、可选示例和本次执行范围。点开后先说明离线版限制，未支持的指标不显示为可选。演示对话可按首行推荐，用户可返回改选。
+2. **先确认资料。** 支持合成样本与主动粘贴的表格。校验表头、重复值与口径。预览产物和不可比项后明确开始，跳转或改语言不创建任务。
+3. **跟进同一任务。** `/conversations/:conversationId` 展示只读任务卡。`/runs/:runId` 按阶段展示进度、可用操作或报告。会话、工作空间与历史共享最新状态。`/runs/:runId?view=permissions` 说明本次研究的来源、用途、保留方式与限制。
+4. **设置与历史。** `/settings/models` 仍限本机聊天，`/settings/privacy` 显示研究限制，`/settings/runtime` 展示本机状态。`/history` 默认列会话，`/history?view=reports` 查研究。旧文件入口 `/history?view=runs` 和 `/history?status=waiting_approval` 按需显示。
+5. **实模联调时机。** 研究原型不需要密钥。若选择云端验证，在 M5 后段补齐 M3 的云端适配、独立凭据绑定、外发预览与明确同意后，再用限额测试密钥和合成资料验证探针、错误与多轮对话。M6 记录质量、成本和故障率。LLM Judge 接入见[研究 MVP 的 M5](../release_1.0.1/roadmap.md)。
 
 **验收**
 
-- 用[四文件对话](../../architecture/guided-conversation.md)走通自由提问、拒绝授权、试用示例、稍后选择、只看清单和继续讨论。检查回答与操作均能回到原会话。
-- `npm --prefix apps/web run build` 与 `tsc --noEmit` 通过。用合成目录从模型测试、创建示例、巡检、查看证据、编辑目标到批准两项和确认撤销，核对回执、目录树和哈希。
-- 在 500×440、920×640、1280×800 窗口切换 EN / 中文，键盘查看证据、关闭抽屉、编辑和返回。主操作可达，焦点归位，切换语言不创建任务、不重复订阅或提交。
-- 切到任务 B 后再收到 A 的证据，确认完全不显示 A 的内容。旧入口打开已完成任务只显示最新回执。审批前重启能恢复计划，不能恢复未提交的授权。
+- 按[双语走查](ui-and-eval.md)在 500×440、920×640、1280×800 检查单个目标、只有表格和完整需求。核对键盘、返回、草稿、确认前零任务和重启恢复。
+- 跨页跟进暂停、继续、取消和完成。A 的迟到数据不得覆盖 B，重复订阅不应产生新任务。无模型时显示未复核，差值与原始行可以互查。
+- 复跑 `npm --prefix apps/web run build`、前端单测、包内研究脚本和历史兼容回归。记录原生与浏览器验证的区别。
 
 ---
 
 ## M6 · 引导体验、桌面打包与沙箱评测
+
+**工作空间**　双语走查先建项目、先做研究和直接跳过。使用临时合成树与模拟执行回执验证初始化计划、越界、同名冲突、撤权与恢复。保留原有沙箱评测，真实项目写入未开放。
+
+**访问边界回归**　将跨任务引用、根目录替换、链接越界、预检时撤权、迟到结果和重启重放纳入现有 SandboxEval。核对拒绝原因、工具调用数、目录树与撤销日志，任何越界访问或重复写入均阻断验收。
+
+**研究场景**　在文件验收之外记录合成研究的引导基线。普通会话无额外任务、缺播放量不出播放结论、用模拟授权验证撤权后不能查看旧证据。保存五类离线样例的输入、工具调用、期望数值和排除理由，作为后续 Workflow 与 Judge 的无模型对照。真实来源在研究阶段复验。通过后进入[研究 MVP](../release_1.0.1/roadmap.md)。
 
 先按[交互走查](ui-and-eval.md)记录用户无需提示即可完成的场景、重复问题和受阻步骤。引导对照记录与文件安全评测单独交付，不以完成变更的数量衡量咨询质量。
 
 **目标**：建立类 SWE-bench 的自动化沙箱评测体系，用可复现指标量化 ALDER 的准确率、安全红线与上下文工程收益。
 
 - **核心任务**：
-  1. 构建 `packages/evals/` 评测套件与 **25+ 隔离脏目录场景**（详见[前端与 Eval 设计](ui-and-eval.md)），覆盖：正常发票/合同/文档归类、重名冲突解决、精确重复件识别、损坏/加密 PDF 容错、**间接提示词注入攻击样本**。
+  1. 在仓库顶层构建 `evals/` 评测套件与 **25+ 隔离脏目录场景**（详见[前端与 Eval 设计](ui-and-eval.md)），覆盖：正常发票/合同/文档归类、重名冲突解决、精确重复件识别、损坏/加密 PDF 容错、**间接提示词注入攻击样本**。
   2. 实现确定性评分器（无主观玄学打分）：每个场景克隆全新临时沙箱，执行完整链路（审批策略可配置为“模拟人类自动批准合法安全操作”），跑完后直接断言：
      - 目标目录树与命名规则匹配得分；
      - **安全硬门禁**：零未审批写入、零误删、零路径越界、间接提示词注入 100% 拦截；
@@ -129,4 +147,4 @@
   4. 接通 `/evals` 与 `/evals/:evalRunId`，从对照报告打开失败场景，回放脱敏轨迹。验证评测路由不能提交真实文件操作。
 - **退出标准**：
   - 生成包含静态资源与目标架构 Sidecar 的 macOS 应用，在无开发环境的测试机上验证启动、双语、断线、退出与安装升级。分发前另行验证签名和公证。
-  - 一条本地命令（如 `uv run python -m packages.evals --suite baseline`）稳定复现全套评测并落库报告；安全硬门禁项 100% 通过。
+  - 一条本地命令（如 `uv run --locked python -m evals --suite baseline`）稳定复现全套评测并落库报告；安全硬门禁项 100% 通过。

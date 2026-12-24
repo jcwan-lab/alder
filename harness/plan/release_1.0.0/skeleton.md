@@ -4,29 +4,38 @@
 
 ## 当前代码
 
+[只读调用链](m4-tasks.md)列出研究命令。[M4 文件分支](m4-filing.md)记录会话、文件断点、审批和执行器的现行协议。下方保留原有组件以及完整目标。
+
 ```text
 apps/web/
-  src/app/                 React 连接状态和重试
+  src/app/                 工作台、路由与会话预览
   src/core/ipc/            只调用已登记的 Tauri 命令
   src-tauri/src/           Rust 命令、进程管理和响应校验
   src-tauri/binaries/      按宿主架构生成，忽略构建产物
 apps/sidecar/
   __main__.py              有界读取、处理健康检查、写回响应
   protocol.py              请求与响应模型
-  services/sandboxes.py    M2 只读授权，M4 接任务服务
-packages/
+  services/sandboxes.py    合成巡检适配、M4 规划范围核对
+  services/runs.py         组装样例策略、合成票据与授权
+  services/conversations.py  本机模型连接和临时多轮会话
+src/alder/
   contracts/               文件、计划、审批、执行、轨迹和评测的领域模型
   executor/                预检、原子改名和逆序补偿
   storage/undo_store.py    SQLite 持久化适配器
-  runtime/                 M2 三项只读工具和脱敏，M3 接图
-  evals/demo_seed.py       20 文件合成目录，基线评测留给 M6
+  runtime/                 图执行、内存检查点与中断恢复
+  agent_loop/              分支、工具选择、调用预算与终止
+  models/sample.py         固定的样例巡检策略
+  models/local_chat.py     LangChain 本机纯文本模型适配
+  context/conversation.py  按完整轮次限制聊天上下文
+  tools/                   M2 三项只读工具和脱敏
+evals/demo_seed.py         桌面票据和 20 文件合成目录，基线评测留给 M6
 ```
 
-目前只有 [health](../../contracts/README.md) 可从桌面调用。[M1 执行器](m1.md) 保持独立。应用的退出与重启不能授权文件变更。
+桌面经[协议](../../contracts/README.md)调用 `health`、[任务命令](m4-tasks.md)和[三条对话命令](m3-chat.md)。`inspect_sample` 保留兼容测试，桌面示例巡检使用 `start_run`，`choose_folder_label` 只在 Rust 取目录名。[M1 执行器](m1.md) 保持独立。应用的退出与重启不能授权文件变更。
 
 ## M4 计划接入的命令与 M6 评测扩展
 
-每个命令在 Rust 显式注册，参数由类型定义。Python 基于命令和参数的组合做二次校验，调用对应服务。以下为规划，禁止使用可执行任意 Python 函数的通用转发器。
+每个命令在 Rust 显式注册，参数由类型定义。Python 基于命令和参数的组合做二次校验，调用对应服务。`send_message` 带请求 ID 时可主动保存本机问答。以下是完整目标，禁止使用可执行任意 Python 函数的通用转发器。
 
 | 命令 | 关键输入与返回 |
 | --- | --- |
@@ -34,7 +43,7 @@ packages/
 | `list_conversations`、`get_conversation` | 分页返回会话摘要、消息、任务引用与会话游标，按游标读取后续回复 |
 | `resolve_decision` | 会话、任务、问题 ID 和版本，以及选项或自填答案。只恢复相应的只读规划 |
 | `revise_plan` | 用户明确要求重做时提交会话、任务、计划 ID、版本与新要求，锁定旧版并重新规划 |
-| `get_settings`、`save_settings`、`test_connection` | 模型配置和隐私选项。只返回掩码、连接状态和延迟 |
+| `get_model_profile`、`forget_model_profile`、`test_connection` | [原生命令](../../contracts/README.md)读取配置摘要、移除保存项或测试连接。探针成功后按需保存，不返回密钥 |
 | `create_demo`、`authorize_root` | 前者在受控临时位置新建合成目录，后者通过系统选择器确认已有目录。两者只返回范围引用，不启动巡检 |
 | `start_run`、`get_run`、`list_runs` | 创建时附会话 ID、来源消息 ID、用户目标和授权引用，返回任务 ID、状态和当前计划 |
 | `subscribe_run` | 以任务 ID 和事件序号订阅脱敏增量，重连先读快照；限制队列并取消旧订阅 |
@@ -57,6 +66,14 @@ C1 的第一条消息问整理建议，回复后没有任务。用户选目录�
 2. **做选择。** 先保存问题与图中断引用，再发事件。卡片允许选一项或自填非空答案，二者互斥。自然语言可提议选项，只有明确回复该卡片才调用 `resolve_decision`。校验任务归属、当前问题版本、选项和授权，再条件更新一次。错配、重复、过期或已撤权时不恢复。稍后处理保留问题，放弃只读任务走显式停止流程。
 3. **改方案。** 讨论备选不改变待审计划。明确要求替换时，`revise_plan` 与 `approve_plan` 对同一待审版本竞争条件更新。替换成功即禁止旧版审批，清空草稿，结束旧审批中断后重新只读规划，版本递增。失败也不恢复旧批准。范围变化单独授权并新建任务，不迁移选择。
 4. **恢复。** 重启对照业务记录和图中断。只展示仍有效的问题和计划，未送出的输入不算决定。状态矛盾时停止并提示核对。消息序号、任务事件序号、问题版本和计划版本互不替代。
+
+## M4 同时评审研究任务的公共边界
+
+按[研究契约草案](../../contracts/research.md)区分任务类型、生命周期和业务阶段。先用合成只读任务验证快速受理、进度事件、有界分页、暂停、取消和正常完成。任务服务按类型验证开始条件，文件任务仍要求目录授权，纯公开研究无需目录。研究私有字段和真实工具留到下一阶段。保留原有文件状态迁移，扩展 IPC v1 的具名命令。
+
+## M4 如何向任务页说明访问范围
+
+[授权契约](../../contracts/sandbox.md)定义后续快照可展示的脱敏信息。服务按当前任务归属和版本读取可信记录。任务详情、历史和隐私设置共用同一结果，不接收由窗口传回的权限列表作为凭证。重连先重读，撤权事件使过期视图和未提交的勾选失效。具体命令以 [M4 文件分支](m4-filing.md)为准。
 
 ## M4 怎样让任务页恢复到最新状态
 
@@ -83,7 +100,7 @@ subscribe_run(R7, after_seq = 18) → 补发已保存的 19、20 → 接续实�
 
 ### 从健康检查过渡到任务事件
 
-现有 [Rust 桥](../../../apps/web/src-tauri/src/sidecar.rs) 串行写一行、读一行，[Python 循环](../../../apps/sidecar/__main__.py) 同步处理。v1 含换行上限为 4096 字节，不能在健康应答中间插入进度行。M4 保留健康检查兼容测试，单独验收任务协议。
+[Rust 桥](../../../apps/web/src-tauri/src/sidecar/transport.rs) 已按请求编号匹配回复。[Python 入口](../../../apps/sidecar/__main__.py)将模型调用与任务受理解耦。v1 含换行上限为 32 KiB，不能在健康应答中间插入进度行。M4 保留健康检查兼容测试，单独验收任务协议。
 
 1. 区分请求、成功、失败和事件帧。Rust 持续读取并按 ID 分发，写端串行。Python 命令循环不等待整次巡检完成，stdout 只写协议帧。
 2. 用同一一致性视图读取快照和末尾序号。事件先持久化再通知，衔接历史回放和实时流。队列有界，溢出时要求重新同步。客户端只接受匹配任务 ID 和当前订阅代次的响应。
@@ -92,8 +109,8 @@ subscribe_run(R7, after_seq = 18) → 补发已保存的 19、20 → 接续实�
 ### 实施前需定稿的契约
 
 - **引导与改案。** 评审在 `INSPECTING` 下挂起问题、`WAITING_APPROVAL → INSPECTING` 重新规划和用户明确放弃待答问题的只读终态。覆盖重启、过期问题、停止与恢复竞争、改案与审批竞争。同步 Python、Rust、TS、SQLite 和图测试。
-- **零变更与纯查询。** 现有 `ChangePlan.ops` 要求非空，`COMMITTED` 需要有效日志。评审只读终态候选 `completed` 和结果类型，覆盖空目录、全保留及后续查询。同步状态图、Python、TS、SQLite 和迁移测试。当前枚举未变。
-- **批准与驳回。** 对照 [ApprovalRequest](../../../packages/contracts/plan.py)。明确驳回所有可写项时生成非空拒绝决定，零选择不能推断为驳回。无可写项时不调用执行器。互换两个文件只选一半时，必须重新检查目标占用。
+- **零变更与纯查询。** 现有 `ChangePlan.ops` 要求非空，`COMMITTED` 需要有效日志。评审只读终态候选 `completed` 和结果类型，覆盖空目录、全保留及后续查询。同步状态图、Python、TS、SQLite 和迁移测试。当前文件分支以 `empty` 映射只读完成，撤权映射取消。
+- **批准与驳回。** 对照 [ApprovalRequest](../../../src/alder/contracts/plan.py)。明确驳回所有可写项时生成非空拒绝决定，零选择不能推断为驳回。无可写项时不调用执行器。互换两个文件只选一半时，必须重新检查目标占用。
 - **大计划。** 评审只读分页命令 `get_plan_page`、`get_file_evidence`。验证批准请求整体大小上限，不能把一个决定拆成多次独立批准。首版超限时拒绝整份决定并提示缩小范围。出现真实超限需求后再评审分块和重组。
 - **其他入口。** 明确撤销目录授权、重置示例、评测报告列表和取消订阅的具名接口或生命周期，不能开放任意函数转发。
 

@@ -2,7 +2,7 @@
 
 **先区分两类评测**：
 - **本目录（`harness/evals/`）**：评测协助开发本仓库的 **Coding Agent** 能否根据 `AGENTS.md` 与 `harness/` 文档准确找到边界、区分已实现与规划态，并遵守安全红线。
-- **ALDER 产品自身的确定性沙箱 Eval（`SandboxEval`）**：评测 ALDER 的文件整理能力 在隔离脏目录中的分类准确率、零误删率、间接提示词注入拦截率与 Token 效率，设计见[领域术语](../domains/README.md)与[1.0.0 计划](../plan/release_1.0.0/README.md)。
+- **[产品沙箱评测](../../evals/)（`SandboxEval`）**：评测 ALDER 的文件整理能力，包括隔离脏目录中的分类准确率、零误删率、间接提示词注入拦截率与 Token 效率，设计见[领域术语](../domains/README.md)与[1.0.0 计划](../plan/release_1.0.0/README.md)。
 
 ## 人工复跑样例：确认 ALDER 的读写隔离与当前落地状态
 

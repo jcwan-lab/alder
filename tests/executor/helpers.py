@@ -1,9 +1,9 @@
 import hashlib
 from pathlib import Path
 
-from packages.contracts.enums import ApprovalStatus, ChangeOpType
-from packages.contracts.plan import ChangeOp
-from packages.executor.sandbox import SandboxPolicy
+from alder.contracts.enums import ApprovalStatus, ChangeOpType
+from alder.contracts.plan import ChangeOp
+from alder.executor.sandbox import SandboxPolicy
 
 
 def snapshot(root: Path) -> dict[str, str | None]:

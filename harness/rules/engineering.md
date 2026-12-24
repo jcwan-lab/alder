@@ -6,7 +6,7 @@
 
 以下四条约束直接对应[ADR-0001](../decisions/0001-local-first-and-read-write-isolation.md)，代码评审一票否决：
 
-1. **禁止给 Agent Runtime 暴露任何磁盘写工具**：Runtime 只能调用只读巡检工具并产出结构化 `ChangePlan`，禁止直接调用 `os.rename`、`shutil.move`、`unlink` 或写入目标目录。
+1. **禁止给 Agent Runtime 暴露任何磁盘写工具**：文件巡检只绑定获准的只读工具，可产出结构化 `ChangePlan`。规划中的[研究任务](../architecture/research-runtime.md)只产出结果与证据。两者都禁止直接调用 `os.rename`、`shutil.move`、`unlink` 或写入目标目录。
 2. **禁止裸路径操作**：所有本地文件读取与写入都必须经由统一的 `SandboxRoot` 路径解析器，先做 `realpath` 规范化并校验路径仍位于 `SandboxRoot` 之内，拦截软链逃逸与 `..` 路径穿越。
 3. **禁止未截断且未脱敏的原始大文本进入上下文**：抽读 PDF/文本/目录列表的工具必须在工具层施加硬长度上限、执行本地 PII 脱敏（默认开启，脱敏记录写入 Trace）并返回截断标记；原始片段经提炼沉淀为 `FileCard` 后必须从后续推理上下文中裁剪。
 4. **禁止无 `UndoLog` 的写入提交**：任何落地到磁盘的移动、重命名或目录创建，必须在提交前落盘可校验的 `UndoLog`，且支持逆序安全回滚。
@@ -15,7 +15,7 @@
 
 Python 和 TypeScript 均禁止在业务代码中散落魔法字符串或裸 `dict` / `any`：
 
-- **Python 枚举**：所有有限集合（任务状态、`ChangeOp` 类型、风险标签、错误码、回滚状态）统一使用 `StrEnum` 按业务域拆分在 `packages/contracts/` 或 `apps/sidecar/`；SQLite 约束、Pydantic Schema 与 Service 共用同一份枚举。
+- **Python 枚举**：所有有限集合（任务状态、`ChangeOp` 类型、风险标签、错误码、回滚状态）统一使用 `StrEnum` 按业务域拆分在 `src/alder/contracts/` 或 `apps/sidecar/`；SQLite 约束、Pydantic Schema 与 Service 共用同一份枚举。
 - **Pydantic 契约基类**：
   - 外部入参与工具调用参数统一启用 `extra="forbid"`，拒绝未声明字段；
   - 内部 DTO、响应结构与 `ChangePlan` / `FileCard` / `UndoLog` 均采用强类型 Pydantic 模型，外部工具返回的动态结果在进入 Agent 状态前必须完成校验与归一化。
@@ -25,7 +25,9 @@ Python 和 TypeScript 均禁止在业务代码中散落魔法字符串或裸 `di
 ## 三、分层与文件规模约束
 
 - **单文件职责红线**：单文件保持单一职责，建议控制在 500 行以内，必要时放宽至 1000 行；超过 1000 行或承载多个独立子职责时必须拆分子目录包。
-- **单向依赖**：Python 遵守 `apps/sidecar` 消息入口 → `services/` → `packages/storage/` 单向依赖；`packages/runtime` 严禁依赖 `packages/executor`；`packages/executor` 严禁依赖 LLM SDK 或 `packages/runtime`。
+- **Python 源码**　`src/alder/` 是可安装核心包，统一用 `alder.*` 或包内相对导入。核心不依赖 `apps/` 或顶层 `evals/`。模型实现由服务注入，循环仅使用 `Planner` 协议。参见 [ADR-0008](../decisions/0008-python-source-layout.md)。
+- **单向依赖**：Python 遵守 `apps/sidecar` 消息入口 → `services/` → `src/alder/storage/` 单向依赖；`src/alder/agent_loop` 组装工具和图，`src/alder/runtime`、`src/alder/tools` 各自独立，不能反向依赖决策循环。三者严禁依赖 `src/alder/executor`；`src/alder/executor` 严禁依赖 LLM SDK 或 `src/alder/runtime`。
+- **Sandbox 分层**　按 [ADR-0011](../decisions/0011-sandbox-boundaries.md) 拆分时，公共只读实现不得依赖写入侧。任务服务注入受限接口，工具无权签发授权。涉及外部服务时分别检查目的地、出站字段与返回结果的可见性，参见[验收指南](../workflows/verification.md)。
 - **函数签名**：所有核心函数注明完整输入和返回类型。
 
 ## 四、跨模块改动与仓库卫生

@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PY_ENUMS = ROOT / "packages" / "contracts" / "enums.py"
+PY_ENUMS = ROOT / "src" / "alder" / "contracts" / "enums.py"
 TS_ENUMS = ROOT / "apps" / "web" / "src" / "core" / "enums" / "index.ts"
 
 TS_ENUM_BLOCK = re.compile(
@@ -48,5 +48,5 @@ def _parse_ts_enums(path: Path) -> dict[str, dict[str, str]]:
 def test_python_and_typescript_enums_match() -> None:
     py_enums = _parse_python_enums(PY_ENUMS)
     ts_enums = _parse_ts_enums(TS_ENUMS)
-    assert py_enums, "No Python enums parsed from packages/contracts/enums.py"
+    assert py_enums, "No Python enums parsed from src/alder/contracts/enums.py"
     assert py_enums == ts_enums, f"Enum mismatch:\nPY={py_enums}\nTS={ts_enums}"

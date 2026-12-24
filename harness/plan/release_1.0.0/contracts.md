@@ -4,13 +4,13 @@
 
 **先看一个能走通的例子**：用户在 `SandboxRoot = /Users/alice/DemoBox` 发起一次整理任务（`run_01`）。任务从 `PENDING` 进入 `INSPECTING`，抽读 `scan_009.pdf` 后脱敏 1 个手机号并沉淀为 `FileCard`，最终提交包含 3 条 `ChangeOp` 的 `ChangePlan`（`plan_version = 1`），系统保存 `CheckpointState` 并停在 `WAITING_APPROVAL`。用户在界面微调第 2 条目标文件名、驳回第 3 条并点“批准执行”，状态经 `COMMITTING` 写入 `UndoLog` 后到达 `COMMITTED`。若用户点击回滚，执行器按 `UndoLog` 逆序复原后转入 `ROLLED_BACK`。
 
-以上为目标流程。M1 可直接调用 [Python 契约与执行器](m1.md)，测试用合成的审批决定。任务服务、图恢复和界面在后续阶段接入。M1 的共享契约位于 `packages/contracts/`（Python Pydantic v2，`extra="forbid"`）并同步映射到 `apps/web/src/core/types/`。
+以上为目标流程。M1 可直接调用 [Python 契约与执行器](m1.md)，测试用合成的审批决定。任务服务、图恢复和界面在后续阶段接入。M1 的共享契约位于 `src/alder/contracts/`（Python Pydantic v2，`extra="forbid"`）并同步映射到 `apps/web/src/core/types/`。
 
 ---
 
 ## 一、任务状态机（`RunStatus`）
 
-下图沿用[当前枚举](../../../packages/contracts/enums.py)。无变更或纯查询的只读成功分支留到 [M4 契约评审](skeleton.md)，不能伪造提交或撤销日志。页面如何展示各状态见[任务详情路由](../../architecture/desktop-navigation.md)。
+下图沿用[当前枚举](../../../src/alder/contracts/enums.py)。无变更或纯查询的只读成功分支留到 [M4 契约评审](skeleton.md)，不能伪造提交或撤销日志。页面如何展示各状态见[任务详情路由](../../architecture/desktop-navigation.md)。
 
 ```text
 PENDING ──► INSPECTING ──┬──► WAITING_APPROVAL ──┬──► COMMITTING ──┬──► COMMITTED ──► ROLLED_BACK
@@ -76,7 +76,7 @@ PENDING ──► INSPECTING ──┬──► WAITING_APPROVAL ──┬──
 
 `ChangePlan` 外层携带：`plan_id`、`run_id`、`plan_version: int`、`summary: str`、`ops: list[ChangeOp]`、`created_at`。
 
-[ApprovalRequest](../../../packages/contracts/plan.py) 以 `run_id`、`plan_id`、`plan_version` 匹配原提案。每个决定只引用操作 ID、审批结果和可选的新目标路径。服务从原计划提取源路径与哈希，未选择或驳回的项不进入执行器。计划本身只接受 `PENDING`。只有 `EDITED_AND_APPROVED` 必须且可以携带 `edited_target_relpath`。
+[ApprovalRequest](../../../src/alder/contracts/plan.py) 以 `run_id`、`plan_id`、`plan_version` 匹配原提案。每个决定只引用操作 ID、审批结果和可选的新目标路径。服务从原计划提取源路径与哈希，未选择或驳回的项不进入执行器。计划本身只接受 `PENDING`。只有 `EDITED_AND_APPROVED` 必须且可以携带 `edited_target_relpath`。
 
 ### 3. `CheckpointState`（断点挂起与防重放）
 
@@ -93,7 +93,7 @@ PENDING ──► INSPECTING ──┬──► WAITING_APPROVAL ──┬──
 
 每次确定性提交前，执行器先持久化一条 `UndoLog`（状态：`PREPARING` → `ACTIVE` → `ROLLED_BACK`）：
 
-- M1 的 [UndoLog](../../../packages/contracts/execution.py) 绑定任务、规范根路径、设备和目录 inode。`intents` 在写文件前列出全部物理移动，含换位临时名。`entries` 记录按顺序完成的前缀。撤销开始时也先占用 `PREPARING`。中断与 `FAILED` 处理见[恢复边界](m1.md)。
+- M1 的 [UndoLog](../../../src/alder/contracts/execution.py) 绑定任务、规范根路径、设备和目录 inode。`intents` 在写文件前列出全部物理移动，含换位临时名。`entries` 记录按顺序完成的前缀。撤销开始时也先占用 `PREPARING`。中断与 `FAILED` 处理见[恢复边界](m1.md)。
 - 每条实际生效的 `UndoEntry` 记录：`seq`、`op_id`、`before_relpath`、`after_relpath`、`file_sha256`、`created_dirs: list[str]`（若本次新建了空目录，回滚时仅在目录为空时清理）。
 - 回滚按 `seq` 逆序执行；每步回滚前先校验 `after_relpath` 存在且当前 SHA-256 等于 `file_sha256`，若文件已被外部修改则拒绝覆盖并明确报错。
 

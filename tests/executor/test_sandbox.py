@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from packages.executor.errors import ProtectedPathError, SandboxEscapeError, SymlinkEscapeError
-from packages.executor.sandbox import SandboxPolicy
+from alder.executor.errors import ProtectedPathError, SandboxEscapeError, SymlinkEscapeError
+from alder.executor.sandbox import SandboxPolicy
 
 
 @pytest.mark.parametrize(

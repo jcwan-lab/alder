@@ -2,21 +2,21 @@ from datetime import UTC, datetime
 
 import pytest
 
-from packages.contracts.enums import ApprovalStatus, ChangeOpType, UndoStatus
-from packages.contracts.execution import UndoLog
-from packages.contracts.plan import ApprovalDecisionItem, ApprovalRequest, ChangePlan
-from packages.executor import sandbox as fs
-from packages.executor.engine import SandboxExecutor
-from packages.executor.errors import (
+from alder.contracts.enums import ApprovalStatus, ChangeOpType, UndoStatus
+from alder.contracts.execution import UndoLog
+from alder.contracts.plan import ApprovalDecisionItem, ApprovalRequest, ChangePlan
+from alder.executor import sandbox as fs
+from alder.executor.engine import SandboxExecutor
+from alder.executor.errors import (
     ApprovalError,
     HashMismatchError,
     ProtectedPathError,
     RecoveryRequiredError,
     TargetConflictError,
 )
-from packages.executor.sandbox import SandboxPolicy
-from packages.executor.verifier import PlanVerifier
-from packages.storage.undo_store import SQLiteUndoStore
+from alder.executor.sandbox import SandboxPolicy
+from alder.executor.verifier import PlanVerifier
+from alder.storage.undo_store import SQLiteUndoStore
 
 from .helpers import operation, seed, snapshot
 

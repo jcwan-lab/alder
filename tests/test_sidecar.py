@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from apps.sidecar.__main__ import dispatch, serve
-from apps.sidecar.protocol import MAX_FRAME, Failure, Reply
+from apps.sidecar.protocol import MAX_FRAME, Failure, Health, Reply
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,7 +56,8 @@ def test_pipe_lifecycle(tmp_path: Path) -> None:
     )
     first, error, last = process.stdout.splitlines()
     reply = Reply.model_validate_json(first)
-    assert reply.id == 5 and reply.result.database_backend == "sqlite"
+    assert reply.id == 5 and isinstance(reply.result, Health)
+    assert reply.result.database_backend == "sqlite"
     assert Failure.model_validate_json(error).id is None
     assert Reply.model_validate_json(last).id == 6
     assert list(tmp_path.iterdir()) == []
@@ -78,4 +79,31 @@ def test_desktop_versions_and_transport() -> None:
     assert config["version"] == version
     assert config["bundle"]["externalBin"] == ["binaries/alder-sidecar"]
     assert config["build"]["frontendDist"] == "../dist"
-    assert (native / "src/main.rs").read_text().count("generate_handler![health]") == 1
+    source = "".join((native / "src/main.rs").read_text().split())
+    assert source.count("generate_handler![") == 1
+    assert (
+        "generate_handler![health,inspect_sample,choose_folder_label,"
+        "test_connection,send_message,disconnect_model,start_run,get_run,list_runs,subscribe_run,get_artifact_page,pause_run,resume_run,cancel_run,"
+        "inspect_workspace,discard_workspace,save_workspace,list_workspaces,"
+        "authorize_root,start_file_run,get_file_run,subscribe_file_run,resolve_decision,"
+        "revise_plan,approve_plan,rollback_run,revoke_root,list_conversations,get_conversation,rename_conversation,get_model_profile,forget_model_profile]"
+        in source
+    )
+
+
+def test_inspection_is_limited_to_synthetic_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.sidecar.protocol import SampleReport
+
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    request = b'{"protocol":1,"id":9,"command":"inspect_sample"}'
+    for extra in (b',"root":"/"', b',"files":[]', b',"goal":"change"', b',"approve":true'):
+        assert isinstance(dispatch(request[:-1] + extra + b"}"), Failure)
+    reply = dispatch(request)
+    assert isinstance(reply, Reply) and isinstance(reply.result, SampleReport)
+    assert reply.id == 9 and reply.result.steps == 6
+    assert len(reply.model_dump_json().encode()) + 1 <= MAX_FRAME
+    assert [f.name for f in reply.result.files if f.duplicate] == ["scan_02_copy.pdf"]
+    assert "Railway" in reply.result.files[0].evidence
+    assert not list(tmp_path.iterdir())

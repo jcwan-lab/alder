@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from packages.contracts.enums import UndoStatus
-from packages.contracts.execution import UndoLog
-from packages.executor.engine import SandboxExecutor
-from packages.executor.errors import RecoveryRequiredError
-from packages.executor.sandbox import SandboxPolicy
-from packages.storage.undo_store import SQLiteUndoStore
+from alder.contracts.enums import UndoStatus
+from alder.contracts.execution import UndoLog
+from alder.executor.engine import SandboxExecutor
+from alder.executor.errors import RecoveryRequiredError
+from alder.executor.sandbox import SandboxPolicy
+from alder.storage.undo_store import SQLiteUndoStore
 
 from .helpers import operation, seed, snapshot
 

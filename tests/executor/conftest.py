@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from packages.executor.sandbox import SandboxPolicy
-from packages.storage.undo_store import SQLiteUndoStore
+from alder.executor.sandbox import SandboxPolicy
+from alder.storage.undo_store import SQLiteUndoStore
 
 
 @pytest.fixture

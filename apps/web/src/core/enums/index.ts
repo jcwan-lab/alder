@@ -1,4 +1,4 @@
-// Canonical domain enums mirrored from packages/contracts/enums.py.
+// Canonical domain enums mirrored from src/alder/contracts/enums.py.
 // Verified automatically by tests/test_enum_sync.py.
 
 export const ProviderMode = {
@@ -14,6 +14,8 @@ export const RunStatus = {
   COMMITTING: "committing",
   COMMITTED: "committed",
   ROLLED_BACK: "rolled_back",
+  COMPLETED: "completed",
+  CANCELLED: "cancelled",
   REJECTED: "rejected",
   FAILED: "failed",
 } as const;
@@ -70,3 +72,52 @@ export const TracePhase = {
   CHECKPOINT: "checkpoint",
 } as const;
 export type TracePhase = (typeof TracePhase)[keyof typeof TracePhase];
+
+export const RunKind = {
+  RESEARCH: "research",
+  SAMPLE_INSPECTION: "sample_inspection",
+} as const;
+export type RunKind = (typeof RunKind)[keyof typeof RunKind];
+
+export const TaskStatus = {
+  PENDING: "pending",
+  RUNNING: "running",
+  PAUSED: "paused",
+  COMPLETED: "completed",
+  CANCELLED: "cancelled",
+  FAILED: "failed",
+} as const;
+export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
+
+export const TaskPhase = {
+  CHECKING: "checking",
+  ACCOUNTS: "accounts",
+  TOPICS: "topics",
+  COMPARING: "comparing",
+  VERIFYING: "verifying",
+  INSPECTION: "inspection",
+  DONE: "done",
+} as const;
+export type TaskPhase = (typeof TaskPhase)[keyof typeof TaskPhase];
+
+export const StudySource = {
+  SAMPLE: "sample",
+  PASTE: "paste",
+} as const;
+export type StudySource = (typeof StudySource)[keyof typeof StudySource];
+
+export const StudyGoal = {
+  IDEAS: "ideas",
+  PEERS: "peers",
+  MODELS: "models",
+  PRODUCTS: "products",
+  INDUSTRY: "industry",
+  TECHNOLOGY: "technology",
+} as const;
+export type StudyGoal = (typeof StudyGoal)[keyof typeof StudyGoal];
+
+export const GroupBy = {
+  ACCOUNT: "account",
+  TOPIC: "topic",
+} as const;
+export type GroupBy = (typeof GroupBy)[keyof typeof GroupBy];

@@ -6,7 +6,7 @@
 
 ALDER 是本地优先的个人桌面智能助手，首版用 Tauri 2 承载 React，Python Sidecar 通过私有管道处理任务。处理用户文件时仅在用户显式授权的 `SandboxRoot` 目录内工作。任何 Agent 运行时工具都不允许直接执行磁盘写操作、访问 `SandboxRoot` 之外的路径，或静默上传本地文件内容到除用户配置模型端点外的外部服务。核心原则见[首份架构决策](harness/decisions/0001-local-first-and-read-write-isolation.md)。
 
-[1.0.0 M1](harness/plan/release_1.0.0/m1.md) 已提供可独立测试的 Python 执行器，[M2](harness/plan/release_1.0.0/m2.md) 已验证三项只读工具。桌面已按 [ADR-0004](harness/decisions/0004-desktop-sidecar.md) 接通桌面健康检查，尚未接入模型或桌面审批。界面默认英文，可切换简体中文，新增文案需同时提供两种语言。[版本计划](harness/plan/README.md)区分 1.0.0 至 1.5.0 的目标。以[自由会话和分步引导](harness/architecture/guided-conversation.md)为主入口，会话可关联零到多个任务，文件整理是首个应用场景。按 [ADR-0002](harness/decisions/0002-personal-desktop-assistant.md) 复用一个任务服务，按 [ADR-0003](harness/decisions/0003-langchain-langgraph.md) 使用 LangChain 与 LangGraph。记忆、Skill、MCP、桌面通知和图恢复都不能代替用户对当前文件计划的批准。
+[1.0.0 M1](harness/plan/release_1.0.0/m1.md) 已提供可独立测试的 Python 执行器，[M2](harness/plan/release_1.0.0/m2.md) 已验证三项只读工具。桌面已按 [ADR-0004](harness/decisions/0004-desktop-sidecar.md) 接通健康检查、合成票据巡检和[可选本机纯文本对话](harness/plan/release_1.0.0/m3-chat.md)。默认演示模式。普通聊天不创建文件任务。原合成巡检保留演示审批，另有[会话恢复和实际文件审批](harness/plan/release_1.0.0/m4-filing.md)。展开 [Agent Runtime、Agent Loop 与工具](harness/architecture/agent-runtime.md) 查看分层。界面默认英文，可切换简体中文，新增文案需同时提供两种语言。[版本计划](harness/plan/README.md)区分 1.0.0 至 1.5.0 的目标。以[自由会话和分步引导](harness/architecture/guided-conversation.md)为主入口，会话可关联零到多个任务，文件整理是首个应用场景。按 [ADR-0002](harness/decisions/0002-personal-desktop-assistant.md) 复用一个任务服务，按 [ADR-0003](harness/decisions/0003-langchain-langgraph.md) 使用 LangChain 与 LangGraph。记忆、Skill、MCP、桌面通知和图恢复都不能代替用户对当前文件计划的批准。
 
 ## 写 Markdown 时，先考虑读者
 
@@ -19,6 +19,9 @@ ALDER 是本地优先的个人桌面智能助手，首版用 Tauri 2 承载 Reac
 - 交付前以接手者的身份读一遍：只看标题能找到问题吗？照着步骤知道做到哪里算成功吗？涉及风险时能找到谁来批准吗？
 
 ## 理解需求与设计
+
+- **[Python 核心](src/alder/)**：改图执行、决策、模型适配、工具或文件事务时从这里读。导入用 `alder.*`。跨进程入口和业务编排在 [Sidecar](apps/sidecar/)。依赖方向见[目录决策](harness/decisions/0008-python-source-layout.md)。
+- **[产品评测](evals/)**：改合成票据、沙箱场景或评分器时从这里读。开发助手自身的行为评测另见 [harness/evals](harness/evals/README.md)。
 
 - **[版本计划](harness/plan/README.md)**：查版本范围与验收条件。每版的 `roadmap.md` 和 `learning.md` 按同一里程碑编号对应开发步骤与学习练习。跨会话开发时，也在这里查看或记录已完成项、关键决定和验证证据。**每完成一个用户可见的功能里程碑或阶段验收后，必须同步更新根目录 [README.md](README.md) 与 [README_zh.md](README_zh.md) 中的「Development Progress / 开发进度与当前能力」章节**，确保开源读者看到的进度与实际能力保持一致。
 - **[业务领域](harness/domains/README.md)**：查 ALDER 专用术语（如 `SandboxRoot`、`FileCard`、`ChangePlan / ChangeOp`、`Checkpoint / HITL`、`Transaction / UndoLog`、`SandboxEval`）的准确含义及对应设计文档。

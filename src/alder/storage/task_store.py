@@ -1,0 +1,182 @@
+"""Single-owner SQLite snapshots and ordered events. Non-retained tasks stay in RAM."""
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+from alder.contracts.enums import TaskStatus
+from alder.contracts.tasks import Checkpoint, Event, RunPage, RunQuery, Subscription
+
+from .history import Conflict, History, append, migrate
+
+__all__ = ["Conflict", "TaskStore"]
+
+
+class TaskStore:
+    """All access serialized by TaskService, with SQL CAS as the durable guard."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.db = sqlite3.connect(path or ":memory:", check_same_thread=False, timeout=1)
+        self.db.row_factory = sqlite3.Row
+        self.persistent = path is not None
+        try:
+            self.db.execute("PRAGMA temp_store=MEMORY")
+            self.db.execute("PRAGMA locking_mode=EXCLUSIVE")
+            self.db.execute("BEGIN EXCLUSIVE")
+            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1, 2):
+                raise ValueError("Unsupported task schema")
+            if version == 0:
+                if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+                    raise ValueError("Not an empty database")
+                self._tables("main")
+            if version < 2:
+                migrate(self.db)
+            self.history = History(self.db)
+            self._tables("temp")
+            self.db.commit()
+        except Exception:
+            self.db.close()
+            raise
+
+    def _tables(self, schema: str) -> None:
+        self.db.execute(f"""CREATE TABLE {schema}.tasks (
+            position INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL,
+            message TEXT UNIQUE NOT NULL, seq INTEGER NOT NULL CHECK(seq>0),
+            status TEXT NOT NULL, payload TEXT NOT NULL)""")
+        self.db.execute(f"""CREATE TABLE {schema}.events (
+            id TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL,
+            PRIMARY KEY(id,seq))""")
+
+    def close(self) -> None:
+        self.db.close()
+
+    def backup(self, target: Path) -> None:
+        with target.open("xb"):
+            pass
+        with closing(sqlite3.connect(target)) as other:
+            self.db.backup(other)
+
+    def find(self, run_id: str) -> Checkpoint | None:
+        for schema in ("temp", "main"):
+            row = self.db.execute(f"SELECT * FROM {schema}.tasks WHERE id=?", (run_id,)).fetchone()
+            if row:
+                value = Checkpoint.model_validate_json(row["payload"])
+                if (
+                    value.start.request_id != run_id
+                    or value.start.keep != (schema == "main")
+                    or value.seq != row["seq"]
+                    or value.status != row["status"]
+                    or value.start.message_id != row["message"]
+                ):
+                    raise Conflict
+                if (
+                    value.start.keep
+                    and not self.db.execute(
+                        "SELECT 1 FROM messages WHERE id=? AND owner=? AND run_id=?",
+                        (value.start.message_id, value.start.conversation_id, run_id),
+                    ).fetchone()
+                ):
+                    raise Conflict
+                latest = self.db.execute(
+                    f"SELECT seq,payload FROM {schema}.events WHERE id=? ORDER BY seq DESC LIMIT 1",
+                    (run_id,),
+                ).fetchone()
+                if (
+                    not latest
+                    or latest["seq"] != value.seq
+                    or Event.model_validate_json(latest["payload"])
+                    != Event(
+                        run_id=run_id,
+                        conversation_id=value.start.conversation_id,
+                        seq=value.seq,
+                        status=value.status,
+                        phase=value.phase,
+                    )
+                ):
+                    raise Conflict
+                return value
+        return None
+
+    def unfinished(self) -> list[str]:
+        return [
+            r[0]
+            for r in self.db.execute(
+                "SELECT id FROM main.tasks WHERE status IN (?,?)",
+                (TaskStatus.PENDING, TaskStatus.RUNNING),
+            )
+        ]
+
+    def retained(self, query: RunQuery) -> RunPage:
+        rows = self.db.execute(
+            """SELECT position,id FROM main.tasks WHERE (?=0 OR position<?)
+            ORDER BY position DESC LIMIT ?""",
+            (query.before, query.before, query.limit + 1),
+        ).fetchall()
+        runs = []
+        for row in rows[: query.limit]:
+            value = self.find(row["id"])
+            if not value:
+                raise Conflict
+            runs.append(value.snapshot())
+        return RunPage(
+            runs=tuple(runs),
+            next_before=rows[query.limit - 1]["position"] if len(rows) > query.limit else None,
+        )
+
+    def save(self, state: Checkpoint) -> None:
+        key = state.start.request_id
+        schema = "main" if state.start.keep else "temp"
+        event = Event(
+            run_id=key,
+            conversation_id=state.start.conversation_id,
+            seq=state.seq,
+            status=state.status,
+            phase=state.phase,
+        )
+        with self.db:
+            if state.seq == 1:
+                if self.db.execute(
+                    "SELECT 1 FROM messages WHERE id=? OR run_id=?", (state.start.message_id, key)
+                ).fetchone():
+                    raise Conflict
+                if state.start.keep:
+                    append(self.db, state.start.conversation_id, state.start.message_id, run_id=key)
+                for table in ("main.tasks", "temp.tasks"):
+                    if self.db.execute(
+                        f"SELECT 1 FROM {table} WHERE message=? OR id=?",
+                        (state.start.message_id, key),
+                    ).fetchone():
+                        raise Conflict
+                self.db.execute(
+                    f"INSERT INTO {schema}.tasks (id,message,seq,status,payload) VALUES(?,?,?,?,?)",
+                    (key, state.start.message_id, state.seq, state.status, state.model_dump_json()),
+                )
+            else:
+                updated = self.db.execute(
+                    f"""UPDATE {schema}.tasks SET seq=?,status=?,payload=?
+                    WHERE id=? AND seq=?""",
+                    (state.seq, state.status, state.model_dump_json(), key, state.seq - 1),
+                )
+                if updated.rowcount != 1:
+                    raise Conflict
+            self.db.execute(
+                f"INSERT INTO {schema}.events VALUES(?,?,?)",
+                (key, event.seq, event.model_dump_json()),
+            )
+
+    def replay(self, request: Subscription, keep: bool) -> tuple[Event, ...]:
+        schema = "main" if keep else "temp"
+        rows = self.db.execute(
+            f"SELECT payload FROM {schema}.events WHERE id=? AND seq>? ORDER BY seq LIMIT 32",
+            (request.run_id, request.after_seq),
+        )
+        events = tuple(Event.model_validate_json(row[0]) for row in rows)
+        for seq, event in enumerate(events, request.after_seq + 1):
+            if (
+                event.seq != seq
+                or event.run_id != request.run_id
+                or event.conversation_id != request.conversation_id
+            ):
+                raise Conflict
+        return events

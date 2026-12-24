@@ -1,4 +1,4 @@
-"""Local API key persistence (~/.alder/secrets.json with 0o600 permissions) and masking (M4 target)."""
+"""Display helpers only. The native host manages credentials in macOS Keychain."""
 
 
 def mask_api_key(raw_key: str | None) -> str | None:

@@ -1,12 +1,12 @@
 # 0003 · 用 LangChain 适配模型与工具，用 LangGraph 编排任务
 
-**状态** 已采纳，2026-12-23。计划从 [1.0.0 M2 至 M4](../plan/release_1.0.0/roadmap.md) 分步接入。M2 已引入 `langchain-core` 的工具接口，模型适配和图仍待 M3。
+**状态** 已采纳，2026-12-23。计划从 [1.0.0 M2 至 M4](../plan/release_1.0.0/roadmap.md) 分步接入。M2 已引入 `langchain-core` 的工具接口，合成票据已通过 LangGraph 验证循环。真实模型适配留待 M3。
 
 ## 背景与决定
 
 首版要让助手按文件内容选择不同工具，在等待人工审批时可退出，随后从原任务继续。模型可以换，文件处理规则和审批记录要保持稳定。
 
-- **LangChain** 适配模型、消息和工具。沿用 [LLMClient](../../packages/runtime/llm_client.py) 边界，将 Pydantic 参数模型暴露给已选定的工具。工具调用落地前再由 ALDER 校验名称、参数、目录范围和预算。
+- **LangChain** 适配模型、消息和工具。沿用 [Planner](../../src/alder/agent_loop/planner.py) 边界，将 Pydantic 参数模型暴露给已选定的工具。工具调用落地前再由 ALDER 校验名称、参数、目录范围和预算。
 - **LangGraph** 提供显式状态图、条件路由、快照和中断恢复。用 `run_id` 作为Sidecar 指定的 `thread_id`。在审批节点等待，恢复后只返回决定和对应计划标识。
 - **ALDER** 掌握任务、权限、上下文裁剪、审批记录、执行和撤销。只有 Sidecar 业务层可发起恢复与执行。前端、数据库业务表和执行器不依赖 SDK 消息类型。
 

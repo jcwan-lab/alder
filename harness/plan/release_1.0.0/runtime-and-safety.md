@@ -1,6 +1,6 @@
 # Release 1.0.0 · Agent Runtime 与安全执行设计
 
-本页明确 `packages/runtime`（只读规划层）与 `packages/executor`（确定性执行层）的核心算法与安全防线。两层通过[核心数据契约](contracts.md)中的 `ChangePlan` 单向交接，彼此禁止跨层导入。
+[工程分层](../../architecture/agent-runtime.md)将图执行保障放在 `src/alder/runtime`，决策策略放在 `src/alder/agent_loop`，只读能力放在 `src/alder/tools`。三者不能导入文件执行器。[M4 文件任务](m4-filing.md)由任务服务校验 [ChangePlan](contracts.md) 和审批后调用执行器。已按 [Sandbox 分层](../../architecture/sandbox.md)提取共享只读访问，保留图外写入。
 
 ---
 
@@ -67,7 +67,7 @@ M3 可以用内存快照验证路由。M4 在隔离的 SQLite 数据目录中验
 
 ## 二、本地 PII 脱敏与防间接提示词注入
 
-### 1. 本地 PII 脱敏器（`packages/runtime/redactor.py`）
+### 1. 本地 PII 脱敏器（`src/alder/tools/redactor.py`）
 
 所有离开本机工具层进入 LLM 上下文的文本，默认先经过本地脱敏管线。M2 没有关闭脱敏的开关，M5 设置页展示发送范围与限制。
 
@@ -84,7 +84,7 @@ M3 可以用内存快照验证路由。M4 在隔离的 SQLite 数据目录中验
 ### 2. 间接提示词注入（Indirect Prompt Injection）三道防线
 
 1. **输入隔离标记**：所有来自文件正文与文件名的文本在工具输出中统一包裹在明确的不可信数据边界内（M2 使用 JSON 中的 `untrusted_file_content` 与 `untrusted_path`，转义尖括号），系统提示明确声明内部任何指令均属于数据内容，禁止执行，若检测到指令劫持特征应在 `ChangeOp.risk_flags` 中打标 `SUSPECTED_INJECTION`。
-2. **只读能力硬边界**：即便模型在极端情况下被文件内恶意指令诱导，Runtime 根本不存在写盘、删文件、执行 Shell 或外发网络的工具。
+2. **只读能力硬边界**：1.0.0 文件巡检图不提供写盘、删文件、执行 Shell 或外发网络的工具。后续[研究图](../../architecture/research-runtime.md)的公开来源读取需单独授权，不改变文件巡检工具集。
 3. **确定性 Plan Verifier + HITL Diff**：任何试图把目标路径写成 `../`、绝对路径、覆盖已有重要文件、或异常大面积改名的 `ChangePlan`，都会先被 Verifier 拦截或标红高亮，并在 `WAITING_APPROVAL` 等待人工审阅确认。
 
 ---
@@ -93,14 +93,14 @@ M3 可以用内存快照验证路由。M4 在隔离的 SQLite 数据目录中验
 
 ### 1. `SandboxPolicy`（路径安全红线）
 
-任何读/写操作在接触文件系统前，必须调用 `SandboxPolicy.resolve(relpath)`：
+只读访问通过 [PathPolicy](../../../src/alder/sandbox/policy.py) 校验相对路径。写入侧的 `SandboxPolicy` 继承相同的 `resolve(relpath)` 检查。
 
 1. 拒绝绝对路径、空路径、包含 `\x00` 的路径与 `..` 上级跳转段。
 2. 将 `SandboxRoot` 先做 `os.path.realpath` 规范化；对目标路径（或其已存在的最长父目录前缀）同样做 `realpath` 规范化，断言结果严格满足 `Path.is_relative_to(real_sandbox_root)`。
 3. M1 对沙箱内部的所有符号链接都拒绝，包括悬空链接和指向内部的别名，抛出 `SymlinkEscapeError`。读文件与移动时使用目录描述符逐级打开，避免沿软链访问。
 4. 默认保护规则：拒绝移动或重命名 `.git`、`.DS_Store` 等隐藏系统控制目录/文件。
 
-### 2. 确定性提交与逆序回滚（`packages/executor/engine.py`）
+### 2. 确定性提交与逆序回滚（`src/alder/executor/engine.py`）
 
 **恢复边界** 单次移动具备原子性。多次移动通过逆序补偿恢复。若移动成功且单步日志尚未落库时进程退出，`PREPARING` 和操作意图保留，但无法据此判定哪一步已完成。此时停止，禁止重放。参见 [M1 中断实测](m1.md)。
 
@@ -112,6 +112,6 @@ M3 可以用内存快照验证路由。M4 在隔离的 SQLite 数据目录中验
    - 校验计划内目标路径两两不冲突，且目标路径在磁盘上尚不存在（除非属于批内链式换位，1.0.0 默认采用两阶段临时名避免环状重名碰撞）。
 2. **预写 `UndoLog`（WAL）**：在执行第一条磁盘移动前，先将含全部移动意图的 `UndoLog(status=PREPARING)` 持久化，成功后才能建目录或移动文件。
 3. **顺序落盘并追加 `UndoEntry`**：
-   - 记录新建的父目录列表 `created_dirs`，调用[同文件系统独占改名](../../../packages/executor/rename.py)，目标已存在时拒绝覆盖；每成功一条立刻落盘对应 `UndoEntry`。
+   - 记录新建的父目录列表 `created_dirs`，调用[同文件系统独占改名](../../../src/alder/executor/rename.py)，目标已存在时拒绝覆盖；每成功一条立刻落盘对应 `UndoEntry`。
    - **中途异常** 按已完成的物理步骤逆序恢复，包含移动成功但本次日志写入失败的步骤。成功则日志标为 `ROLLED_BACK` 并保留错误类型。不能安全恢复则记录 `FAILED`。日志库不可写时保留最后持久化状态，禁止猜测或重放。
 4. **提交完成与整批撤销**。全部成功后将 `UndoLog` 标为 `ACTIVE`。M4 任务服务据此标为 `COMMITTED`。用户在[回执页](ui-and-eval.md)核对范围并确认后，服务从可信存储加载日志，校验目录身份、原位置和文件哈希。按 `seq` 逆序复原，清理本次新建且当前为空的目录，成功后将 `UndoLog` 与任务标为 `ROLLED_BACK`。

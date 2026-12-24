@@ -2,18 +2,254 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field, TypeAdapter
 
-from packages.contracts.base import Contract
+from alder.contracts.base import Contract
+from alder.contracts.filing import (
+    Approval,
+    ConversationsPage,
+    ConversationTitle,
+    FileSnapshot,
+    FileStart,
+    Grant,
+    HistoryPage,
+    HistoryQuery,
+    HostSelection,
+    Resolve,
+    Revision,
+)
+from alder.contracts.settings import LocalModel
+from alder.contracts.tasks import (
+    ArtifactPage,
+    Control,
+    PageRequest,
+    Replay,
+    RunPage,
+    RunQuery,
+    RunRef,
+    SampleReport,
+    Snapshot,
+    StartRun,
+    Subscription,
+)
+from alder.contracts.workspaces import (
+    FolderPreview,
+    WorkspacePage,
+    WorkspaceQuery,
+    WorkspaceRecord,
+    WorkspaceRef,
+    WorkspaceSave,
+)
+from apps.sidecar.schemas.conversations import Answer, Connected, Disconnected, SendMessage
 
-MAX_FRAME = 4096
+MAX_FRAME = 32 * 1024
 RequestId = Annotated[int, Field(strict=True, ge=1, le=9007199254740991)]
 
 
-class Request(Contract):
+class RoutingHeader(BaseModel):
+    """Only to correlate rejected frames. Never passed to a service."""
+
+    id: RequestId
+    command: Literal[
+        "start_run",
+        "get_run",
+        "list_runs",
+        "subscribe_run",
+        "get_artifact_page",
+        "pause_run",
+        "resume_run",
+        "cancel_run",
+        "inspect_workspace",
+        "discard_workspace",
+        "save_workspace",
+        "list_workspaces",
+        "authorize_root",
+        "start_file_run",
+        "get_file_run",
+        "subscribe_file_run",
+        "resolve_decision",
+        "revise_plan",
+        "approve_plan",
+        "rollback_run",
+        "revoke_root",
+        "list_conversations",
+        "get_conversation",
+        "rename_conversation",
+    ]
+
+
+class Envelope(Contract):
     protocol: Annotated[int, Field(strict=True, ge=1, le=1)]
     id: RequestId
-    command: Literal["health"]
+
+
+class SimpleRequest(Envelope):
+    command: Literal["health", "inspect_sample", "disconnect_model"]
+
+
+class ConnectRequest(Envelope):
+    command: Literal["test_connection"]
+    payload: LocalModel
+
+
+class MessageRequest(Envelope):
+    command: Literal["send_message"]
+    payload: SendMessage
+
+
+class StartRunRequest(Envelope):
+    command: Literal["start_run"]
+    payload: StartRun
+
+
+class GetRunRequest(Envelope):
+    command: Literal["get_run"]
+    payload: RunRef
+
+
+class ListRunsRequest(Envelope):
+    command: Literal["list_runs"]
+    payload: RunQuery
+
+
+class SubscribeRunRequest(Envelope):
+    command: Literal["subscribe_run"]
+    payload: Subscription
+
+
+class GetArtifactPageRequest(Envelope):
+    command: Literal["get_artifact_page"]
+    payload: PageRequest
+
+
+class PauseRunRequest(Envelope):
+    command: Literal["pause_run"]
+    payload: Control
+
+
+class ResumeRunRequest(Envelope):
+    command: Literal["resume_run"]
+    payload: Control
+
+
+class CancelRunRequest(Envelope):
+    command: Literal["cancel_run"]
+    payload: Control
+
+
+class AuthorizeRootRequest(Envelope):
+    command: Literal["authorize_root"]
+    payload: HostSelection
+
+
+class StartFileRunRequest(Envelope):
+    command: Literal["start_file_run"]
+    payload: FileStart
+
+
+class GetFileRunRequest(Envelope):
+    command: Literal["get_file_run"]
+    payload: RunRef
+
+
+class SubscribeFileRunRequest(Envelope):
+    command: Literal["subscribe_file_run"]
+    payload: Subscription
+
+
+class ResolveDecisionRequest(Envelope):
+    command: Literal["resolve_decision"]
+    payload: Resolve
+
+
+class RevisePlanRequest(Envelope):
+    command: Literal["revise_plan"]
+    payload: Revision
+
+
+class ApprovePlanRequest(Envelope):
+    command: Literal["approve_plan"]
+    payload: Approval
+
+
+class RollbackRunRequest(Envelope):
+    command: Literal["rollback_run"]
+    payload: Control
+
+
+class RevokeRootRequest(Envelope):
+    command: Literal["revoke_root"]
+    payload: Control
+
+
+class InspectWorkspaceRequest(Envelope):
+    command: Literal["inspect_workspace"]
+    payload: HostSelection
+
+
+class DiscardWorkspaceRequest(Envelope):
+    command: Literal["discard_workspace"]
+    payload: WorkspaceRef
+
+
+class SaveWorkspaceRequest(Envelope):
+    command: Literal["save_workspace"]
+    payload: WorkspaceSave
+
+
+class ListWorkspacesRequest(Envelope):
+    command: Literal["list_workspaces"]
+    payload: WorkspaceQuery
+
+
+class ListConversationsRequest(Envelope):
+    command: Literal["list_conversations"]
+    payload: RunQuery
+
+
+class RenameConversationRequest(Envelope):
+    command: Literal["rename_conversation"]
+    payload: ConversationTitle
+
+
+class GetConversationRequest(Envelope):
+    command: Literal["get_conversation"]
+    payload: HistoryQuery
+
+
+TaskRequest = (
+    StartRunRequest
+    | GetRunRequest
+    | ListRunsRequest
+    | SubscribeRunRequest
+    | GetArtifactPageRequest
+    | PauseRunRequest
+    | ResumeRunRequest
+    | CancelRunRequest
+    | AuthorizeRootRequest
+    | StartFileRunRequest
+    | GetFileRunRequest
+    | SubscribeFileRunRequest
+    | ResolveDecisionRequest
+    | RevisePlanRequest
+    | ApprovePlanRequest
+    | RollbackRunRequest
+    | RevokeRootRequest
+    | InspectWorkspaceRequest
+    | DiscardWorkspaceRequest
+    | SaveWorkspaceRequest
+    | ListWorkspacesRequest
+    | ListConversationsRequest
+    | GetConversationRequest
+    | RenameConversationRequest
+)
+
+Request = TypeAdapter(
+    Annotated[
+        SimpleRequest | ConnectRequest | MessageRequest | TaskRequest,
+        Field(discriminator="command"),
+    ]
+)
 
 
 class Health(Contract):
@@ -25,10 +261,38 @@ class Health(Contract):
 class Reply(Contract):
     protocol: Literal[1] = 1
     id: RequestId
-    result: Health
+    result: (
+        Health
+        | SampleReport
+        | Connected
+        | Disconnected
+        | Answer
+        | Snapshot
+        | Replay
+        | ArtifactPage
+        | RunPage
+        | FileSnapshot
+        | Grant
+        | ConversationsPage
+        | HistoryPage
+        | ConversationTitle
+        | FolderPreview
+        | WorkspaceRef
+        | WorkspaceRecord
+        | WorkspacePage
+    )
 
 
 class Failure(Contract):
     protocol: Literal[1] = 1
     id: RequestId | None = None
-    error: Literal["invalid_request", "unavailable", "frame_too_large"]
+    error: Literal[
+        "invalid_request",
+        "unavailable",
+        "frame_too_large",
+        "model_unavailable",
+        "session_expired",
+        "run_conflict",
+        "plan_conflict",
+        "busy",
+    ]

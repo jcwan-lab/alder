@@ -3,11 +3,11 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from packages.contracts.enums import ApprovalStatus, ChangeOpType, FileReadStatus
-from packages.contracts.evals import EvalReport
-from packages.contracts.files import FileCard, RedactionRecord
-from packages.contracts.plan import ApprovalDecisionItem, ApprovalRequest, ChangeOp, ChangePlan
-from packages.contracts.trace import CheckpointState, RunTraceStep
+from alder.contracts.enums import ApprovalStatus, ChangeOpType, FileReadStatus
+from alder.contracts.evals import EvalReport
+from alder.contracts.files import FileCard, RedactionRecord
+from alder.contracts.plan import ApprovalDecisionItem, ApprovalRequest, ChangeOp, ChangePlan
+from alder.contracts.trace import CheckpointState, RunTraceStep
 
 
 def proposal() -> ChangeOp:
