@@ -1,1 +1,1 @@
-"""Unit and security tests for packages/executor (M1 target)."""
+"""Unit and security tests for src/alder/executor (M1 target)."""

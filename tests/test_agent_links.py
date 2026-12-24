@@ -2,7 +2,6 @@ import re
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-
 ROOT = Path(__file__).resolve().parents[1]
 INLINE_LINK = re.compile(r"\]\((?:<([^>]+)>|([^\s)]+))\)")
 
@@ -39,3 +38,32 @@ def test_agent_guides_and_readmes_link_to_existing_files() -> None:
                 broken.append(f"{guide.relative_to(ROOT)} -> {target.path}")
 
     assert not broken, "\n".join(broken)
+
+
+def test_release_plans_use_documented_routes_and_cover_milestones() -> None:
+    harness = ROOT / "harness"
+    navigation = (harness / "architecture/desktop-navigation.md").read_text(encoding="utf-8")
+    # Address examples such as /runs/R7 in a walkthrough aren't route templates.
+    route_pattern = re.compile(r"`(/[a-z][a-zA-Z0-9_/:?=\-]*)`")
+    documented = {
+        path
+        for row in navigation.splitlines()
+        if row.startswith("| ")
+        for path in route_pattern.findall(row)
+    }
+    used: set[str] = set()
+    for release in sorted((harness / "plan").glob("release_*")):
+        roadmap = (release / "roadmap.md").read_text(encoding="utf-8")
+        learning = (release / "learning.md").read_text(encoding="utf-8")
+        stages = re.findall(r"^## (M\d+) ·", roadmap, re.MULTILINE)
+        assert stages and stages == [f"M{i}" for i in range(1, len(stages) + 1)], release
+        for stage in stages:
+            assert re.search(rf"^(?:##+ |- \[.\] \*\*){stage}\b", learning, re.MULTILINE), (
+                release,
+                stage,
+            )
+        routes = set(route_pattern.findall(roadmap))
+        assert routes <= documented, (release, routes - documented)
+        used.update(routes)
+    # /settings redirects to its first section rather than being a separate feature.
+    assert documented - used <= {"/settings"}, documented - used

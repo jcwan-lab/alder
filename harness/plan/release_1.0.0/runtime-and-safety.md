@@ -1,28 +1,60 @@
 # Release 1.0.0 · Agent Runtime 与安全执行设计
 
-本页明确 `packages/runtime`（只读规划层）与 `packages/executor`（确定性执行层）的核心算法与安全防线。两层通过[核心数据契约](contracts.md)中的 `ChangePlan` 单向交接，彼此禁止跨层导入。
+[工程分层](../../architecture/agent-runtime.md)将图执行保障放在 `src/alder/runtime`，决策策略放在 `src/alder/agent_loop`，只读能力放在 `src/alder/tools`。三者不能导入文件执行器。[M4 文件任务](m4-filing.md)由任务服务校验 [ChangePlan](contracts.md) 和审批后调用执行器。已按 [Sandbox 分层](../../architecture/sandbox.md)提取共享只读访问，保留图外写入。
 
 ---
 
-## 一、自研只读 Agent Runtime 执行循环
+## 会话如何决定下一步
 
-不引入黑盒 Agent 编排框架，使用显式受控状态循环驱动推理，确保每一步都可观测、可中止、可复现：
+普通消息可以直接回答、澄清或提出查看资料的建议。无目录时不绑定文件工具，无 Skill 时仍可多轮交流。模型只能提出建议，只有服务收到明确的开始请求并校验授权后才建立文件任务。会话请求与暂停中的任务线程隔离，继续闲聊不会向图发送恢复命令。
 
-```text
-1. 初始化上下文：System 规则 + 用户整理目标 + SandboxRoot 摘要（不含全文）
-2. while step < max_steps (默认 20):
-   a. 构造裁剪后的消息列表（System + 目标 + 已沉淀 FileCard 索引 + 最近 K 步活跃对话）
-   b. 调用 OpenAI-compatible LLM（仅暴露只读工具 Schema + submit_change_plan）
-   c. 若返回纯文本未调工具：提醒必须调用工具或 submit_change_plan；连续 2 次无工具调用则安全终止
-   d. 校验工具名在只读白名单内，且参数通过 Pydantic extra="forbid" 校验
-   e. 检测重复调用签名（连续 2 次完全相同的 tool_name + args）：注入纠偏提示或强制标记目标文件为 NEEDS_REVIEW
-   f. 若为只读工具：执行（单步超时保护 + 失败降级）→ 经过本地 PII 脱敏与长度截断 → 沉淀/更新 FileCard → 发出 RunTraceStep
-   g. 若为 submit_change_plan：
-      - 运行确定性 Plan Verifier（校验所有源路径存在、哈希匹配、无越界路径、无重复目标覆盖冲突、无 DELETE 操作）
-      - 校验失败：将精确错误列表返回给模型做自我修正（最多允许修正 2 轮）
-      - 校验通过：落库 ChangePlan + CheckpointState，切换状态至 WAITING_APPROVAL，结束循环
-3. 若耗尽 max_steps 仍未提交合法计划：将未覆写完的文件标为 NEEDS_REVIEW 或置为 FAILED 并保留完整 Trace。
+## 一、一次文件整理怎样暂停和继续
+
+以下是 [1.0.0 规划](roadmap.md)。LangChain 负责模型和工具接口，LangGraph 的 `StateGraph` 负责任务流转。图中没有文件执行节点。
+
+```mermaid
+flowchart TD
+    A[构建上下文] --> B[模型选择工具]
+    B --> C{检查预算与请求}
+    C -->|执行只读工具| D[更新 FileCard]
+    D --> A
+    C -->|只读结果或无需修改| I[返回证据和结论]
+    C -->|关键分歧| J[保存问题并暂停]
+    J -->|服务验证选择| A
+    J -->|放弃| K[结束且文件不变]
+    C -->|提交计划| E{校验计划}
+    E -->|可修正| A
+    E -->|通过| F[等待审批 interrupt]
+    F -->|服务恢复| G[返回决定引用并结束]
+    C -->|耗尽或无法恢复| H[保留诊断信息并结束]
+    E -->|超过修正次数| H
 ```
+
+### M2 至 M3 · 从工具调用到计划
+
+1. 由服务注入路径校验、计划校验和工具白名单。LangChain 用 `bind_tools` 绑定当前任务可见的工具。模型只提出调用请求。注册表在执行前再次校验工具名、Pydantic 参数、权限和预算，拒绝未知字段。
+2. 图状态保存任务 ID、目录授权引用、步骤计数、最近调用签名、校验错误、文件摘要引用和计划版本。模型客户端、API Key、连接和未脱敏片段不进入图快照。提示词由授权任务、摘要和近期必要信息重建。
+3. 默认最多 20 个决策步骤。回答、提问和只读结论是有效输出。巡检中连续两次没有有效输出也不调用工具才停止。暂停不消耗步骤，恢复不重置预算。连续两次同名同参的无进展调用触发纠偏或转人工复核。模型请求和工具均设单步超时。图递归上限作为额外保护，与决策步数分开。
+4. 只读工具先限长、脱敏，更新 `FileCard` 并发出脱敏的 `RunTraceStep`。工具失败时可换取证方式或把文件标为 `NEEDS_REVIEW`。不得将原始 SDK 事件直接转发到桌面 IPC 事件流。
+5. 收到 `submit_change_plan` 时校验路径、哈希、重复目标、覆盖冲突和操作类型。最多给模型两轮修正。计划合法后进入独立的审批节点。预算耗尽仍无合法计划则结束为 `FAILED`，保留待复核项和轨迹，不执行文件变更。
+
+### M4 · 区分图快照、引导选择与审批记录
+
+按[会话协议](skeleton.md)分开处理两类中断。规划分歧时只暂停该任务，持久化问题，允许稍后处理。回答后按原范围继续，禁止进入执行器。用户要求重做时先使旧计划失效，再回到只读分支。以下审批流程仅适用于有效的新提案。
+
+| 记录 | 谁维护 | 回答的问题 |
+| --- | --- | --- |
+| LangGraph checkpoint | 本机持久化 checkpointer | 图停在哪一步，继续需要哪些状态 |
+| `DecisionPoint` | 任务服务与 SQLite | 哪个问题仍待选择，哪次回答已被采用 |
+| `CheckpointState`、`ChangePlan` 和审批决定 | Sidecar 与 SQLite | 用户看过哪版计划，批准了哪些操作 |
+| `UndoLog` | 文件执行器经存储接口维护 | 哪些文件操作已经生效，怎样安全撤销 |
+
+1. **挂起。** 服务将 `run_id` 绑定为 `thread_id`。独立节点用 `interrupt()` 返回可序列化的计划标识和版本。服务核对已保存的图快照，幂等落库计划和业务断点，进入 `WAITING_APPROVAL`。此后才能向界面发出 `checkpoint_ready`。
+2. **审批。** 服务检查任务状态、目录授权、`plan_version` 和逐项决定，重新校验修改后的路径。通过条件更新登记唯一决定。拒绝旧版本或重复请求并返回 `plan_conflict`。前端不能指定任意图线程或发送原始恢复指令。
+3. **继续。** 服务用同一线程和 `Command(resume=...)` 传入决定引用。中断节点会从头重跑，因此节点内仅处理状态和引用。驳回时服务记录 `REJECTED`。批准时服务在图结束后复核授权和决定，按目录互斥取得一次执行权，进入 `COMMITTING`，调用图外执行器。
+4. **恢复。** 重启时核对任务、计划版本、图中断记录和决定。已匹配的待审任务恢复界面，不重跑巡检。缺失或矛盾的记录禁止执行并提示核对。已进入 `COMMITTING` 的任务先核对撤销日志和磁盘状态，不能再次从审批节点发起写入。
+
+M3 可以用内存快照验证路由。M4 在隔离的 SQLite 数据目录中验证持久化、审批重放和重启恢复。参见 [ADR-0003 与 SDK 文档](../../decisions/0003-langchain-langgraph.md)。
 
 ### 关键控制机制
 
@@ -35,9 +67,9 @@
 
 ## 二、本地 PII 脱敏与防间接提示词注入
 
-### 1. 本地 PII 脱敏器（`packages/runtime/redactor.py`）
+### 1. 本地 PII 脱敏器（`src/alder/tools/redactor.py`）
 
-所有离开本机工具层进入 LLM 上下文的文本，默认先经过本地脱敏管线（用户可在 Settings 查看状态；接入本机 Ollama 时可按需选择关闭，但默认仍开启以防日志泄露）：
+所有离开本机工具层进入 LLM 上下文的文本，默认先经过本地脱敏管线。M2 没有关闭脱敏的开关，M5 设置页展示发送范围与限制。
 
 | 敏感类型 | 识别方式 | 替换占位符 |
 | --- | --- | --- |
@@ -51,24 +83,26 @@
 
 ### 2. 间接提示词注入（Indirect Prompt Injection）三道防线
 
-1. **输入隔离标记**：所有来自文件正文与文件名的文本在工具输出中统一包裹在明确的不可信数据边界内（如 `<untrusted_file_content>`），系统提示明确声明内部任何指令均属于数据内容，禁止执行，若检测到指令劫持特征应在 `ChangeOp.risk_flags` 中打标 `SUSPECTED_INJECTION`。
-2. **只读能力硬边界**：即便模型在极端情况下被文件内恶意指令诱导，Runtime 根本不存在写盘、删文件、执行 Shell 或外发网络的工具。
+1. **输入隔离标记**：所有来自文件正文与文件名的文本在工具输出中统一包裹在明确的不可信数据边界内（M2 使用 JSON 中的 `untrusted_file_content` 与 `untrusted_path`，转义尖括号），系统提示明确声明内部任何指令均属于数据内容，禁止执行，若检测到指令劫持特征应在 `ChangeOp.risk_flags` 中打标 `SUSPECTED_INJECTION`。
+2. **只读能力硬边界**：1.0.0 文件巡检图不提供写盘、删文件、执行 Shell 或外发网络的工具。后续[研究图](../../architecture/research-runtime.md)的公开来源读取需单独授权，不改变文件巡检工具集。
 3. **确定性 Plan Verifier + HITL Diff**：任何试图把目标路径写成 `../`、绝对路径、覆盖已有重要文件、或异常大面积改名的 `ChangePlan`，都会先被 Verifier 拦截或标红高亮，并在 `WAITING_APPROVAL` 等待人工审阅确认。
 
 ---
 
-## 三、确定性沙箱路径策略与 WAL 原子执行器
+## 三、确定性沙箱路径策略与执行器
 
 ### 1. `SandboxPolicy`（路径安全红线）
 
-任何读/写操作在接触文件系统前，必须调用 `SandboxPolicy.resolve(relpath)`：
+只读访问通过 [PathPolicy](../../../src/alder/sandbox/policy.py) 校验相对路径。写入侧的 `SandboxPolicy` 继承相同的 `resolve(relpath)` 检查。
 
 1. 拒绝绝对路径、空路径、包含 `\x00` 的路径与 `..` 上级跳转段。
 2. 将 `SandboxRoot` 先做 `os.path.realpath` 规范化；对目标路径（或其已存在的最长父目录前缀）同样做 `realpath` 规范化，断言结果严格满足 `Path.is_relative_to(real_sandbox_root)`。
-3. **禁止跟随指向沙箱外的符号链接**；发现异常软链直接拒绝并返回 `SYMLINK_ESCAPE` 错误。
+3. M1 对沙箱内部的所有符号链接都拒绝，包括悬空链接和指向内部的别名，抛出 `SymlinkEscapeError`。读文件与移动时使用目录描述符逐级打开，避免沿软链访问。
 4. 默认保护规则：拒绝移动或重命名 `.git`、`.DS_Store` 等隐藏系统控制目录/文件。
 
-### 2. 确定性提交与逆序回滚（`packages/executor/engine.py`）
+### 2. 确定性提交与逆序回滚（`src/alder/executor/engine.py`）
+
+**恢复边界** 单次移动具备原子性。多次移动通过逆序补偿恢复。若移动成功且单步日志尚未落库时进程退出，`PREPARING` 和操作意图保留，但无法据此判定哪一步已完成。此时停止，禁止重放。参见 [M1 中断实测](m1.md)。
 
 收到人工批准的 `ChangeOp` 子集（含微调后的 `target_relpath`）后，执行器按以下严格顺序工作：
 
@@ -76,8 +110,8 @@
    - 二次经 `SandboxPolicy` 校验所有 `source_relpath` 与 `target_relpath`；
    - 重新计算所有源文件 SHA-256，断言与 `ChangeOp.source_sha256` 一致（防止挂起审批期间文件被外部改动）；
    - 校验计划内目标路径两两不冲突，且目标路径在磁盘上尚不存在（除非属于批内链式换位，1.0.0 默认采用两阶段临时名避免环状重名碰撞）。
-2. **预写 `UndoLog`（WAL）**：在执行第一条磁盘移动前，先将 `UndoLog(status=PREPARING)` 落盘到数据库。
+2. **预写 `UndoLog`（WAL）**：在执行第一条磁盘移动前，先将含全部移动意图的 `UndoLog(status=PREPARING)` 持久化，成功后才能建目录或移动文件。
 3. **顺序落盘并追加 `UndoEntry`**：
-   - 记录新建的父目录列表 `created_dirs`，执行同文件系统 `os.replace` / 移动；每成功一条立刻落盘对应 `UndoEntry`。
-   - **中途异常自动自愈**：若第 $k$ 条失败，立即对已执行的 $k-1 \dots 1$ 条做逆序回滚，将任务标为 `FAILED` 并保留完整失败与回滚记录。
-4. **提交完成与一键回滚**：全部成功后将 `UndoLog` 标为 `ACTIVE`、任务标为 `COMMITTED`。后续人工触发回滚时，按 `seq` 逆序复原每条文件（回滚前校验当前文件哈希未被外部篡改），清理本次新建且当前为空的目录，最终将 `UndoLog` 与任务标为 `ROLLED_BACK`。
+   - 记录新建的父目录列表 `created_dirs`，调用[同文件系统独占改名](../../../src/alder/executor/rename.py)，目标已存在时拒绝覆盖；每成功一条立刻落盘对应 `UndoEntry`。
+   - **中途异常** 按已完成的物理步骤逆序恢复，包含移动成功但本次日志写入失败的步骤。成功则日志标为 `ROLLED_BACK` 并保留错误类型。不能安全恢复则记录 `FAILED`。日志库不可写时保留最后持久化状态，禁止猜测或重放。
+4. **提交完成与整批撤销**。全部成功后将 `UndoLog` 标为 `ACTIVE`。M4 任务服务据此标为 `COMMITTED`。用户在[回执页](ui-and-eval.md)核对范围并确认后，服务从可信存储加载日志，校验目录身份、原位置和文件哈希。按 `seq` 逆序复原，清理本次新建且当前为空的目录，成功后将 `UndoLog` 与任务标为 `ROLLED_BACK`。

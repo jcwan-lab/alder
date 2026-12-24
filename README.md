@@ -1,47 +1,120 @@
-<h1 align="center">ALDER</h1>
+# ALDER
 
-<p align="center">
-  <strong>A</strong>gentic <strong>L</strong>ocal <strong>D</strong>ocument <strong>E</strong>xecution &amp; <strong>R</strong>ollback
-</p>
+English · [简体中文](README_zh.md)
 
-<p align="center">
-  English | <a href="README_zh.md">简体中文</a>
-</p>
+**ALDER 1.0.0 is a personal research assistant for Mac.** Compare models, products or industry data using examples or your own tables. Trace a finding to the rows behind it, then bring the report into a project for discussion. Offline studies need no API key.
 
----
+[Build from source](#build-the-macos-desktop-app) · [Development progress](#development-progress) · [Architecture](harness/architecture/README.md)
 
-**ALDER** is a local-first vertical Agent workbench for safely organizing chaotic local files—downloads, invoices, receipts, contracts, PDFs, and screenshots. Instead of letting an LLM mutate your disk directly, ALDER separates **read-only agentic inspection & planning** from **deterministic, human-approved transactional execution with one-click rollback**.
+## Build the macOS desktop app
 
-| Letter | Meaning | Core Capability |
-| --- | --- | --- |
-| **A** | **Agentic · Autonomous Loop** | Controlled Plan / Inspect / Verify loop with bounded steps, loop detection, error recovery, and full trace replay |
-| **L** | **Local · Local-First & Sandboxed** | Files stay on your machine; local PII redaction before cloud API calls, or switch to local Ollama/vLLM for zero-egress |
-| **D** | **Document · Progressive Inspection** | Context-engineered inspection of PDFs, invoices, contracts, and mixed files without blowing up token budgets |
-| **E** | **Execution · Transactional HITL** | Read/write isolation: Agent proposes a structured `ChangePlan`, pauses at a checkpoint for Diff review, then commits atomically |
-| **R** | **Rollback · Recovery & Eval** | Write-Ahead Undo Log (`UndoLog`) for one-click rollback, plus a deterministic sandbox Eval harness for regression testing |
+This is the `v1.0.0` source release. Build on the Mac you intend to use. The build was checked on Apple Silicon. This release does not include a Developer ID signed and notarized installer.
 
-> **Current Stage**　Background & Architecture Bootstrapping · [Release 1.0.0 Plan](harness/plan/release_1.0.0/README.md) · [Agent Guide](AGENTS.md)
->
-> **Notice**　ALDER is currently in the initial design and documentation phase (`v1.0.0` planning). Core runtime and UI code have not been implemented yet.
+### 1. Prepare your Mac
 
----
+- Check for Xcode Command Line Tools with `xcode-select -p`. If missing, run `xcode-select --install` and finish the installation.
+- Install stable Rust with Cargo, Node.js 22.13 or newer with npm, and uv. The repository defaults to Python 3.12. Run `uv python install 3.12` if needed.
+- The first build downloads dependencies. The repository supplies the Tauri CLI and PyInstaller.
+
+### 2. Clone and build
+
+Copy the HTTPS clone URL from **Code** on the repository page. Replace `REPOSITORY_URL` below with that URL and run the commands in Terminal. If you already have the desired revision checked out, start at `uv sync` in the repository root.
+
+```sh
+git clone --branch v1.0.0 --depth 1 "REPOSITORY_URL" alder
+cd alder
+uv sync --locked --group desktop
+npm --prefix apps/web ci
+npm --prefix apps/web run tauri -- build --bundles app
+```
+
+The build packages the Python sidecar, compiles the React interface and bundles both into `ALDER.app` with Tauri. Running `npm --prefix apps/web run build` alone produces only web assets.
+
+### 3. Check and launch
+
+Run the following from the repository root in the same terminal.
+
+```sh
+APP="apps/web/src-tauri/target/release/bundle/macos/ALDER.app"
+"$APP/Contents/MacOS/alder" --check-sidecar
+open "$APP"
+```
+
+A healthy build prints the following before the window opens.
+
+```json
+{"status":"ok","version":"1.0.0","database_backend":"sqlite"}
+```
+
+Switch languages at the bottom of the sidebar. You can copy the entire `ALDER.app` to Applications. The app runs without a separate Python installation or development server. For development, run `./dev/start.sh` after installing dependencies. Restart that command after editing Python. See the [developer guide](dev/README.md).
+
+**Upgrading from a preview build?** The app now has a new identifier and uses a separate data directory and Keychain entry. Earlier data stays in place. Reconfigure your model in Settings.
 
 ## Development Progress
 
-| Milestone | Scope | Status |
-| --- | --- | --- |
-| **Phase 0 · Foundation** | Project background, domain model, `AGENTS.md`, `harness/` governance, ADR-0001, and automated doc-link tests | In Progress |
-| **Release 1.0.0 · MVP** | Local-first FastAPI + SQLite/PostgreSQL + React workbench, read-only inspection runtime with local PII redaction, HITL Diff approval, atomic commit & rollback, baseline sandbox Eval | Planned |
-| **Release 1.1.0 · Deep Agent Engineering** | Multi-MCP Client orchestration, long-term user rule memory, context-compaction ablations, indirect prompt-injection Eval suite | Planned |
+### Try a study
 
----
+Choose **Capabilities → Compare AI models → View example → Start research**. Check the 3 percentage point accuracy difference and the 25 ms P95 latency difference. Open the source rows to see why a result from a different dataset appears separately.
 
-## Why ALDER?
+- **Models, competing products, industry reports and technical options** accept samples or six-column tables. Only comparable rows contribute to differences.
+- **Creator research and content experiments** accept four-column tables. The current metric is likes after seven days. Select a bar to inspect individual posts.
+- All six analyses run locally. They do not browse the web, fetch papers, call a model or read your folder for research data. [Research guide](harness/architecture/research-experience.md) · [Task service](harness/plan/release_1.0.0/m4-tasks.md)
 
-Everyday local folders (`Downloads/`, invoices, scanned contracts, technical PDFs) suffer from ambiguous filenames, mixed formats, duplicates, and silent accumulation.
+### Workspaces, projects and conversations
 
-- **Why fixed scripts fall short**: Rule-based scripts can only sort by file extension or modified date; they cannot tell an invoice from a lease contract, cross-check existing folder conventions, or resolve naming conflicts based on content.
-- **Why bare LLM wrappers are unsafe**: Feeding raw folders or untrusted PDFs to an agent with direct filesystem write tools invites context explosion, silent mis-moves, and indirect prompt injection.
-- **ALDER's architecture**: Keep the Agent strictly read-only, compress document evidence into structured `FileCard`s, suspend execution at a persistent Human-in-the-Loop checkpoint with a tree Diff preview, and execute approved operations through a deterministic transactional engine backed by an `UndoLog`.
+Choose **Workspaces → New workspace**. Describe what you are working on and your goal in separate fields. Pick how you like to receive answers during co-design. All three are optional.
 
-For detailed background, architecture boundaries, and MVP acceptance criteria, see [harness/plan/release_1.0.0/background.md](harness/plan/release_1.0.0/background.md) and [README_zh.md](README_zh.md).
+After confirmation, pick a suggested project or create your own. Select a question inside the project to fill the composer. **Add background** inserts notes you can edit before sending. You can request Agent recommendations from a connected local model at confirmation. Offline suggestions are available without a model.
+
+When you choose a folder, ALDER looks only for these three files at its root. Missing files are fine.
+
+```text
+MyWorkspace/
+├── README.md
+├── AGENTS.md
+└── BACKGROUND.md
+```
+
+Use `README.md` for an overview, `AGENTS.md` for working preferences and `BACKGROUND.md` for context and goals. ALDER does not read or migrate older nested background files. To reuse notes, put the relevant content in the root `BACKGROUND.md`. Review and deselect excerpts before deciding whether to send them to your local model.
+
+The project editor previews Markdown. Connect a model to refine a document or select a passage and choose **Refine quote**. Compare the changes, accept them into the draft, then apply them to the project. **The editor leaves files on disk unchanged.**
+
+### What survives closing the window
+
+| Data | Retention |
+| --- | --- |
+| Confirmed folder-linked workspace | The link and settings stay on this Mac. Restarting does not reopen the folder. |
+| Temporary workspaces, projects, project chats, drafts and pasted tables | Cleared on close, including links between projects and reports |
+| Standalone sample studies and standalone model chats | Explicitly saved records can be reopened. Old messages are never resent automatically. |
+| Model configuration and credentials | Optional macOS Keychain storage after a successful test. Test again to reconnect after restarting. |
+
+Expand **Projects** to find chats by project. **Recent** starts expanded and shows the five latest chats. Right-click a chat to rename it or use the search icon in the top bar to find older chats and reports.
+
+### Optional local model
+
+In **Settings → Models**, enter a trusted loopback server such as `http://localhost:11434` and an installed model ID. Select **Test and use model**. Only HTTP loopback addresses are supported. Supply a key only if your server requires one. Check that the server does not forward messages. Ordinary chat has no file tools. Disconnecting clears model context. [Setup and troubleshooting](dev/README.md)
+
+New file organization tasks are paused. Existing tasks remain available for review and eligible undo operations in **Search records → File tasks**. [Approval and recovery](harness/plan/release_1.0.0/m4-filing.md)
+
+## Roadmap
+
+The following items are planned. See the [1.0.0 plan](harness/plan/release_1.0.0/README.md) for release scope and outstanding acceptance work.
+
+| Planned release | Goal |
+| --- | --- |
+| [Research MVP · internal stage 1.0.1](harness/plan/release_1.0.1/README.md) | Compare authorized local material and public sources, review evidence and revisit reports |
+| [1.1.0 · Personal memory](harness/plan/release_1.1.0/README.md) | Save a filing preference for a folder, inspect it, edit it or forget it |
+| [1.2.0 · Skills and MCP](harness/plan/release_1.2.0/README.md) | Discover, use or skip duplicate checks and invoice matching with authorized read-only tools |
+| [1.3.0 · macOS integration](harness/plan/release_1.3.0/README.md) | Open ALDER from the macOS menu bar or a shortcut and return to pending reviews from notifications |
+| [1.4.0 · Proactive suggestions](harness/plan/release_1.4.0/README.md) | Opt in to folder events or scheduled reminders, group duplicates and pause suggestions |
+| [1.5.0 · Work context](harness/plan/release_1.5.0/README.md) | Find earlier work, inspect its sources, choose what to resume and save repeatable steps |
+
+## Development
+
+The [desktop app](apps/web/) and [Python Sidecar](apps/sidecar/) live under `apps/`. The [Python core](src/alder/) is installed as `alder` by `uv sync --locked`. [Synthetic examples and sandbox evaluations](evals/) live outside the core package.
+
+[Follow the release-by-release study plan](harness/plan/README.md). The [first exercise](harness/plan/release_1.0.0/learning.md) uses temporary folders to check file access boundaries without a model account.
+
+[Run the desktop app locally](dev/README.md) · [Release plans](harness/plan/README.md) · [Architecture and source map](harness/architecture/README.md) · [Contributor guide](AGENTS.md)
+
+Design notes and release plans are maintained in Chinese.

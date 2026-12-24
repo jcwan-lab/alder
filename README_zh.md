@@ -1,50 +1,118 @@
-<h1 align="center">ALDER</h1>
+# ALDER
 
-<p align="center">
-  <strong>A</strong>gentic <strong>L</strong>ocal <strong>D</strong>ocument <strong>E</strong>xecution &amp; <strong>R</strong>ollback
-</p>
+[English](README.md) · 简体中文
 
-<p align="center">
-  <a href="README.md">English</a> | 简体中文
-</p>
+**ALDER 1.0.0 是一款在 Mac 上运行的个人研究助手。** 你可以用示例或自己的表格比较模型、产品和行业数据，点开结论核对原始行，再把报告放进项目里继续讨论。体验离线研究无需 API Key。
 
----
+[从源码构建](#从源码构建-macos-桌面应用) · [开发进度与当前能力](#开发进度与当前能力) · [架构与源码入口](harness/architecture/README.md)
 
-**ALDER** 是一个本地优先（Local-First）的垂域 Agent 工作台，专注于安全治理个人电脑中杂乱无章的本地文件——如 `Downloads/`、电子发票、合同、扫描件、技术 PDF 与截图。ALDER 不允许大模型直接修改磁盘，而是将**只读 Agent 巡检规划**与**人工审批后的确定性事务执行及一键回滚**彻底解耦。
+## 从源码构建 macOS 桌面应用
 
-| 字母 | 含义 | 对应的核心能力 |
-| --- | --- | --- |
-| **A** | **Agentic · 受控执行循环** | 自研轻量 Agent Runtime：有限步规划、工具调用、死循环检测、失败恢复与全链路 Trace 回放 |
-| **L** | **Local · 本地优先与隐私脱敏** | 原始文件留在本地；调用云端 API 前先做最小片段裁剪与本地 PII 脱敏，或切换本机 Ollama/vLLM 实现物理零外发 |
-| **D** | **Document · 渐进式文档抽读** | 面向大目录与长文档的上下文工程：按需读取元数据与片段，提炼结构化 `FileCard` 并裁剪原始文本 |
-| **E** | **Execution · 事务化 HITL 执行** | 读写严格隔离：Agent 仅产出结构化 `ChangePlan`，经断点挂起与前端 Diff 审批后由确定性执行器原子提交 |
-| **R** | **Rollback · 一键回滚与沙箱评测** | 写入前落盘 `UndoLog` 支持一键回滚；配套类 SWE-bench 的确定性沙箱 Eval 基准量化每次改动收益 |
+这是 `v1.0.0` 源码版。请在目标 Mac 上原生构建。本次在 Apple Silicon 上验证，未提供经过 Developer ID 签名和公证的安装包。
 
-> **当前阶段**　背景定义与 Harness 建制中 · [1.0.0 版本计划](harness/plan/release_1.0.0/README.md) · [项目背景说明](harness/plan/release_1.0.0/background.md) · [Agent 工作指南](AGENTS.md)
->
-> **使用提示**　ALDER 目前处于初始立项与架构文档阶段，业务代码尚未开始实现。所有设计以 `harness/` 下文档为准。
+### 1. 准备工具
 
----
+- 安装 Xcode Command Line Tools。可用 `xcode-select -p` 检查，缺少时执行 `xcode-select --install` 并等待安装完成。
+- 准备稳定版 Rust 和 Cargo、Node.js 22.13 或更新版本及 npm、uv。仓库默认使用 Python 3.12，缺少时可用 `uv python install 3.12` 安装。
+- 第一次构建需要联网下载依赖。Tauri CLI 和 PyInstaller 由项目依赖提供。
+
+### 2. 拉取指定版本并构建
+
+在仓库页面点击 **Code**，复制 HTTPS 克隆地址。用它替换下面的 `REPOSITORY_URL`，再到终端运行。已有源码时，确认位于目标版本的仓库根目录，从 `uv sync` 开始即可。
+
+```sh
+git clone --branch v1.0.0 --depth 1 "REPOSITORY_URL" alder
+cd alder
+uv sync --locked --group desktop
+npm --prefix apps/web ci
+npm --prefix apps/web run tauri -- build --bundles app
+```
+
+构建脚本会打包 Python 后台进程、编译 React 界面，再由 Tauri 生成 `ALDER.app`。单独执行 `npm --prefix apps/web run build` 只生成网页资源。
+
+### 3. 自检并打开
+
+在同一个终端、仓库根目录执行以下命令。
+
+```sh
+APP="apps/web/src-tauri/target/release/bundle/macos/ALDER.app"
+"$APP/Contents/MacOS/alder" --check-sidecar
+open "$APP"
+```
+
+自检成功时会打印以下内容。
+
+```json
+{"status":"ok","version":"1.0.0","database_backend":"sqlite"}
+```
+
+窗口默认是英文，可在侧栏底部切换中文。可以将整个 `ALDER.app` 复制到「应用程序」。运行打包版无需单独安装 Python 或启动开发服务器。要边改边看，在安装依赖后执行 `./dev/start.sh`。修改 Python 后需重新启动开发命令。更多步骤见[开发与排障](dev/README.md)。
+
+**从预览版升级时请注意**，新版应用标识已变更，使用独立的数据目录和钥匙串条目。旧数据仍保留在原处，不会自动迁移。请到设置中重新配置模型。
 
 ## 开发进度与当前能力
 
-| 阶段 | 范围 | 状态 |
-| --- | --- | --- |
-| **Phase 0 · 立项与 Harness 基建** | 项目背景、核心术语、架构蓝图、首份 ADR、`AGENTS.md`、风险分级与文档路由校验测试 | 进行中 |
-| **Release 1.0.0 · 本地 MVP 闭环** | 本地 FastAPI + SQLite/PostgreSQL + React 工作台、带本地 PII 脱敏的只读巡检 Runtime、Checkpoint HITL Diff 审批、原子执行与一键回滚、基础沙箱 Eval | 规划中 |
-| **Release 1.1.0 · 进阶 Agent 工程** | 多本地 MCP Server 编排、长期归档规则记忆、上下文裁剪消融对比、间接提示词注入安全 Eval 套件 | 规划中 |
+### 第一次研究
 
----
+选择「能力 → 学术研究 · 模型对比 → 查看示例 → 开始研究」。打开报告，核对准确率相差 3 个百分点、P95 延迟相差 25 ms，查看为什么另一个数据集的结果被单列。
 
-## 为什么做 ALDER？
+- **模型、公司竞品、行业报告、技术选型**支持示例和六列表格。只有口径匹配的行才会计算差值。
+- **同行研究、内容选题与实验**支持四列作品表，目前比较发布后第七天的点赞数。点图表可回查原始行。
+- 六种研究都在本机计算。当前不会自动搜索论文、抓取网页、调用模型或将目录文件作为研究数据。[研究交互](harness/architecture/research-experience.md) · [任务服务](harness/plan/release_1.0.0/m4-tasks.md)
 
-几乎每个人电脑里都有失控的下载目录、电子发票、合同扫描件和未命名 PDF：
+### 个人工作站、项目与会话
 
-1. **固定脚本解决不了**：按后缀名或日期归档毫无语义，脚本分不清一份 PDF 是“高铁报销发票”“租房合同”还是“技术论文”，也无法结合已有目录习惯和文件内容冲突动态调整方案。
-2. **裸奔调大模型太危险**：直接把大目录和不可信 PDF 塞进上下文，既会引发上下文膨胀（Context Rot）和 Token 浪费，又可能因幻觉或文档内藏的间接提示词注入导致误删、错移文件。
-3. **ALDER 的工程解法**：
-   - **本地优先、最小外发**：原始文件与目录不托管到任何第三方 SaaS；连云端模型 API 时仅发送经截断与本地 PII 脱敏的最小片段，且 Trace 全程透明可审计；切换至本机 Ollama/vLLM 端点即可实现物理零外发。
-   - **架构级读写隔离**：Agent 运行时仅持只读工具，产出结构化 `ChangePlan` 后持久化状态并挂起；只有经你在本地 Web 界面逐条审阅 Diff 并批准的操作，才会交由确定性事务引擎原子落地并记录 `UndoLog`。
-   - **确定性沙箱 Eval 驱动迭代**：每次优化 Prompt、上下文策略或工具链路，都在隔离沙箱目录上跑自动化状态树断言与安全测试，用客观指标证明改动确实变好。
+在「个人工作站 → 创建工作站」选择类型，分别回答「你做的是什么？」和「你的目标是什么？」。在 Agent 共创中可以多选回答偏好。这些内容都可以跳过。
 
-更完整的立项背景、非目标边界与分阶段验收标准，见 [项目背景与问题边界](harness/plan/release_1.0.0/background.md) 和 [1.0.0 版本计划](harness/plan/release_1.0.0/README.md)。
+确认后，从推荐卡片创建项目或自定义项目。进入项目后点击推荐问题，只会填入草稿。点「带入背景」可在发送前编辑项目资料。连接本机模型后可以在确认页选择让 Agent 推荐，离线时显示本地建议。
+
+选择已有文件夹时，ALDER 只在根目录查找以下三份文件，缺少文件也能继续。
+
+```text
+MyWorkspace/
+├── README.md
+├── AGENTS.md
+└── BACKGROUND.md
+```
+
+`README.md` 介绍项目，`AGENTS.md` 说明协作偏好，`BACKGROUND.md` 记录背景和目标。旧版子目录里的背景不会被自动读取或迁移。如需沿用，请自行将所需内容放入根目录的 `BACKGROUND.md`。可预览并取消勾选片段，再决定是否发给本机模型。
+
+项目编辑器可预览 Markdown，连接模型后可以润色全文或选中文字引用润色。核对差异后先采纳到草稿，再应用到当前项目。**编辑器不会改写磁盘上的文件。**
+
+### 哪些内容会保留
+
+| 内容 | 关闭窗口后 |
+| --- | --- |
+| 已确认关联本地文件夹的工作站 | 本机保留目录关联和设置，启动时不重新读取文件 |
+| 临时工作站、项目、项目会话、编辑草稿和粘贴的表格 | 清空，项目与报告的关联也会消失 |
+| 独立示例研究和独立模型对话 | 主动保存的记录可重新打开，历史消息不会自动重发 |
+| 模型配置与密钥 | 测试成功后可选择保存到 macOS 钥匙串。重启后需重新测试连接 |
+
+侧栏「项目」按项目分组，「最近」默认展开最近五条会话。右键会话可重命名，顶栏搜索可查找更早的会话和报告。
+
+### 可选本机模型
+
+在「设置 → 模型」填写可信的本机服务地址，例如 `http://localhost:11434`，以及已安装的模型名，点「测试并启用模型」。仅支持本机 HTTP 回环地址。只在本机服务要求时填写密钥。请确认该服务不会转发消息。普通对话无文件工具，断开连接即清除本轮模型上下文。[连接和排障](dev/README.md)
+
+新建文件整理任务的入口已暂停，可从「搜索记录 → 文件任务」查看已有任务及可用的撤销操作。[审批与恢复规则](harness/plan/release_1.0.0/m4-filing.md)
+
+## 后续计划
+
+以下为规划。当前版本的范围和待验收项见 [1.0.0 计划](harness/plan/release_1.0.0/README.md)。
+
+| 计划版本 | 目标 |
+| --- | --- |
+| [研究 MVP · 内部阶段 1.0.1](harness/plan/release_1.0.1/README.md) | 对比获准的本地资料和公开来源，追溯证据并回看报告 |
+| [1.1.0 · 个人记忆](harness/plan/release_1.1.0/README.md) | 记住指定目录的归档偏好，随时查看、修改或删除 |
+| [1.2.0 · Skills 与 MCP](harness/plan/release_1.2.0/README.md) | 发现、选用或跳过查重和报销核对方法，按需连接已授权的只读工具 |
+| [1.3.0 · macOS 系统集成](harness/plan/release_1.3.0/README.md) | 从 macOS 菜单栏或快捷键唤起助手，在通知中打开待审计划 |
+| [1.4.0 · 主动建议](harness/plan/release_1.4.0/README.md) | 选择监听目录或提醒时间，合并重复提示，随时暂停 |
+| [1.5.0 · 工作上下文](harness/plan/release_1.5.0/README.md) | 查找上次的资料，核对来源，选择要继续的任务或保存常用步骤 |
+
+## 参与开发
+
+[桌面应用](apps/web/)和 [Python Sidecar](apps/sidecar/) 在 `apps/` 下。运行 `uv sync --locked` 后即可用 `alder` 导入 [Python 核心](src/alder/)。[合成样例与沙箱评测](evals/) 独立于核心包。
+
+[分版本开发与学习路线](harness/plan/README.md)按阶段配对开发任务和动手实验。[第一项练习](harness/plan/release_1.0.0/learning.md)用临时目录验证路径边界，无需模型账号。
+
+从[本地开发](dev/README.md)启动开发环境。查看[版本计划](harness/plan/README.md)了解交付顺序，查看[架构与源码入口](harness/architecture/README.md)了解职责和权限边界。开发约定见 [AGENTS.md](AGENTS.md)。

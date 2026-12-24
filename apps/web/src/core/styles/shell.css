@@ -1,0 +1,332 @@
+.rail {
+  flex: 0 0 clamp(224px, 21vw, 254px);
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+  padding: 0 14px 15px;
+  overflow: auto;
+  transition: padding 0.18s ease;
+}
+.brand {
+  height: 78px;
+  flex-shrink: 0;
+  padding: 0 6px;
+  gap: 9px;
+}
+.brand img {
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1px var(--glass-line),
+    0 4px 10px var(--shadow);
+}
+.brand strong {
+  letter-spacing: 0.13em;
+  font-size: 16px;
+  font-weight: 720;
+}
+.navitem {
+  height: 40px;
+  gap: 11px;
+  border-radius: 12px;
+  padding: 0 12px;
+  color: var(--secondary);
+  font-weight: 500;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+}
+.navitem b {
+  margin-left: auto;
+  font-size: 11px;
+  background: var(--badge);
+  color: var(--accent);
+  border-radius: 7px;
+  padding: 2px 7px;
+}
+.navitem[aria-current="page"] {
+  background: var(--lavender);
+  color: var(--accent);
+}
+nav .navitem:first-child {
+  font-weight: 570;
+  margin-bottom: 12px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  color: var(--accent);
+}
+nav .navitem:first-child:is([aria-current], :hover) {
+  color: white;
+  background: linear-gradient(111deg, #6152d7, #7665ed);
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 0 #ffffff35,
+    0 4px 12px #5040ad24;
+}
+.recent {
+  border-top: 1px solid var(--line);
+  margin: 17px 0;
+  min-height: 52px;
+  overflow: auto;
+}
+.recent h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--rail);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0;
+}
+.project-rail h2 {
+  padding: 13px 12px 7px;
+}
+.project-rail + div {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+.recent-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  margin: 6px 0 4px;
+  border-radius: 12px;
+  font: inherit;
+  color: inherit;
+}
+.recent-toggle:hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+.recent-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.recent-empty {
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.recent .navitem {
+  font-size: 13px;
+  font-weight: 430;
+  height: 34px;
+  gap: 10px;
+}
+.recent .navitem svg {
+  color: var(--quiet);
+}
+.railfoot {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  justify-content: space-between;
+}
+.railfoot .navitem {
+  margin: 0;
+  padding: 0 7px;
+  gap: 8px;
+}
+.languages {
+  padding: 3px;
+  gap: 1px;
+  background: var(--line);
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.languages button {
+  padding: 4px 6px;
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--secondary);
+  font-weight: 600;
+}
+.languages button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--accent);
+  box-shadow: 0 1px 4px var(--shadow);
+}
+.collapsed {
+  flex-basis: 68px;
+  padding-inline: 9px;
+}
+.collapsed :is(.brand strong, .recent, .navitem span, .navitem b) {
+  display: none;
+}
+.collapsed :is(.brand, .railfoot, .languages) {
+  flex-direction: column;
+  height: auto;
+  padding-block: 12px;
+}
+.collapsed .navitem {
+  justify-content: center;
+}
+.collapsed .toggle {
+  margin: 0;
+}
+.top {
+  padding: 0 25px;
+  height: 62px;
+  flex: none;
+  color: var(--secondary);
+  font-size: 13px;
+  gap: 10px;
+}
+.top strong {
+  font-weight: 560;
+}
+.top-symbol {
+  color: var(--accent);
+}
+.health,
+.appearance {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-line);
+  background: var(--glass);
+  border-radius: 18px;
+  box-shadow: 0 1px 4px #25234a09;
+  height: 32px;
+}
+.health {
+  padding: 0 10px 0 14px;
+  font-size: 12px;
+  gap: 8px;
+  white-space: nowrap;
+}
+.appearance {
+  width: 32px;
+  color: var(--secondary);
+}
+.health:hover,
+.appearance:hover {
+  color: var(--accent);
+  background: var(--paper);
+}
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--quiet);
+  box-shadow: 0 0 0 3px #9a99b221;
+  flex: none;
+}
+.dot.ready {
+  background: #21b68b;
+  box-shadow: 0 0 0 3px #21b68b20;
+}
+.dot.failed {
+  background: #ed8963;
+}
+.dot.checking {
+  background: #e2b355;
+}
+
+@media (max-width: 740px) {
+  .rail {
+    flex-basis: 68px;
+    padding-inline: 9px;
+  }
+  .rail :is(.brand strong, .recent, .navitem span, .navitem b, .toggle) {
+    display: none;
+  }
+  .rail :is(.brand, .railfoot, .languages) {
+    flex-direction: column;
+    height: auto;
+    padding-block: 12px;
+  }
+  .rail .navitem {
+    justify-content: center;
+  }
+  .top {
+    padding-inline: 16px;
+  }
+}
+@media (max-height: 550px) {
+  .top {
+    height: 48px;
+  }
+  .recent {
+    margin-top: 8px;
+  }
+}
+
+.chat-group {
+  position: relative;
+}
+.chat-group:has(details) > a {
+  padding-right: 47px;
+}
+.chat-group summary {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  justify-content: center;
+  cursor: pointer;
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 40px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.chat-group summary::-webkit-details-marker {
+  display: none;
+}
+.chat-group summary:hover {
+  background: var(--hover);
+}
+.chat-group details[open] summary svg {
+  transform: rotate(90deg);
+}
+.recent details .navitem {
+  padding-left: 26px;
+  gap: 7px;
+  font-size: 12.5px;
+  height: 31px;
+  margin-bottom: 2px;
+}
+
+.chat-menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 148px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 24px var(--shadow);
+}
+.chat-menu button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.chat-menu button:is(:hover, :focus-visible) {
+  background: var(--lavender);
+  color: var(--accent);
+}
+dialog.rename-chat h2 {
+  margin-top: 0;
+  font-size: 18px;
+}
+dialog.rename-chat small {
+  color: var(--muted);
+}
+dialog.rename-chat [role="alert"] {
+  color: var(--alert);
+}
+dialog.rename-chat .row:last-child button.primary {
+  margin-left: 0;
+}
+dialog.rename-chat .row button {
+  min-width: 68px;
+  justify-content: center;
+}

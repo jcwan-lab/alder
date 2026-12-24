@@ -1,0 +1,76 @@
+import { TaskStatus } from "../enums/index.ts";
+import { normalizeProfile, type ProjectProfile } from "./projectTemplates.ts";
+import type { Station, Report } from "./research.ts";
+import type { PreviewState } from "./workspace.ts";
+
+type Profile = ProjectProfile;
+export type ProjectChange =
+  | { kind: "createStation"; profile: Profile }
+  | { kind: "editStation"; stationId: string; profile: Profile }
+  | { kind: "create"; stationId: string; profile: Profile; reportId?: string }
+  | { kind: "edit"; profile: Profile; projectId: string }
+  | { kind: "link"; projectId: string; reportId: string }
+  | { kind: "dismiss"; reportId: string };
+
+export function reportProject(report: Report) {
+  return report.projectId ?? report.linkedProjectId;
+}
+
+export function nextProjectId(projects: PreviewState["projects"]) {
+  return "W" + (projects.length + 1);
+}
+
+export function nextStationId(stations: Station[]) {
+  return "WS" + (stations.length + 1);
+}
+
+// Copy editable defaults once. Later station edits cannot rewrite a project's context.
+export function projectDraft(station: Station): ProjectProfile {
+  const { template, objective, background, stage, interests, guide } = station;
+  return { name: "", template, objective, background, stage, interests: interests?.slice(), guide };
+}
+
+export function changeProject(state: PreviewState, change: ProjectChange): PreviewState {
+  if ("stationId" in change && !state.stations.some((s) => s.id === change.stationId)) return state;
+  if (change.kind === "createStation" || change.kind === "editStation") {
+    const profile = normalizeProfile({ ...change.profile, opener: undefined });
+    if (!profile || profile.excluded) return state;
+    const stations =
+      change.kind === "createStation"
+        ? [{ ...profile, id: nextStationId(state.stations) }, ...state.stations]
+        : state.stations.map((s) => (s.id === change.stationId ? { ...profile, id: s.id } : s));
+    return { ...state, stations };
+  }
+  if (change.kind === "create" && !change.stationId) return state;
+  const reportId = "reportId" in change ? change.reportId : undefined;
+  if (reportId !== undefined) {
+    const report = state.reports.find((r) => r.id === reportId);
+    if (
+      !report ||
+      reportProject(report) ||
+      report.syncFailed ||
+      (report.backend && report.backend.status !== TaskStatus.COMPLETED)
+    )
+      return state;
+  }
+  let projects = state.projects;
+  if ("projectId" in change && !projects.some((p) => p.id === change.projectId)) return state;
+  if ("profile" in change) {
+    const profile = normalizeProfile(change.profile);
+    if (!profile) return state;
+    projects =
+      change.kind === "create"
+        ? [{ id: nextProjectId(projects), stationId: change.stationId, ...profile }, ...projects]
+        : projects.map((p) =>
+            p.id === change.projectId ? { id: p.id, stationId: p.stationId, ...profile } : p,
+          );
+  }
+  if (reportId === undefined) return { ...state, projects };
+  const reports = state.reports.map((report) => {
+    if (report.id !== reportId) return report;
+    if (change.kind === "dismiss") return { ...report, dismissedProjectPrompt: true };
+    const linkedProjectId = change.kind === "create" ? projects[0].id : change.projectId;
+    return { ...report, linkedProjectId, dismissedProjectPrompt: false };
+  });
+  return { ...state, reports, projects };
+}

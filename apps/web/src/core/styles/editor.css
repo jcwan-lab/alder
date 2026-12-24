@@ -1,0 +1,300 @@
+.project-tabs .editor-link,
+.editor-toolbar,
+.editor-toolbar button,
+.editor-caption,
+.editor-caption strong,
+.editor-refine-actions,
+.editor-refine-actions label,
+.editor-files strong,
+.editor-files button,
+.editor-footer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.project-editor.card {
+  overflow: visible;
+  border-radius: 17px;
+}
+.editor-toolbar,
+.editor-footer {
+  padding: 12px 16px;
+  flex-wrap: wrap;
+}
+.editor-toolbar {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+  border-radius: 17px 17px 0 0;
+}
+.editor-toolbar .folder-switch {
+  margin: 0;
+}
+.editor-toolbar span {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: auto;
+}
+.editor-layout {
+  display: grid;
+  grid-template-columns: minmax(170px, 29%) minmax(0, 1fr);
+}
+.editor-files {
+  background: color-mix(in srgb, var(--canvas) 62%, var(--paper));
+  border-right: 1px solid var(--line);
+  border-radius: 0 0 0 17px;
+  padding: 16px 10px;
+}
+.editor-files strong {
+  margin: 4px 9px 16px;
+  font-size: 13px;
+}
+.editor-files button {
+  text-align: left;
+  padding: 10px 9px;
+  width: 100%;
+  border-radius: 10px;
+  font-size: 13px;
+  align-items: flex-start;
+  margin-bottom: 4px;
+}
+.editor-files svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.editor-files button:hover {
+  background: var(--hover);
+}
+.editor-files button[aria-pressed="true"] {
+  background: var(--lavender);
+  color: var(--accent);
+  font-weight: 550;
+}
+.editor-files small,
+.editor-refine small,
+.editor-document > small,
+.editor-footer small {
+  display: block;
+  font-size: 11.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  color: var(--muted);
+}
+.editor-files > small {
+  margin: 18px 10px;
+}
+.editor-document {
+  padding: 12px 20px 20px;
+  min-width: 0;
+}
+.editor-document-head,
+.editor-document-head button,
+.editor-quote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.editor-document-head {
+  position: sticky;
+  top: 60px;
+  padding-top: 8px;
+  background: var(--paper);
+  z-index: 1;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 2px 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.editor-document-head small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.editor-document-head button {
+  background: var(--lavender);
+  color: var(--accent);
+  font-size: 12px;
+  padding: 8px 12px;
+}
+.editor-document pre {
+  user-select: text;
+  -webkit-user-select: text;
+  font-size: 13px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}
+.editor-section {
+  margin-bottom: 12px;
+}
+.editor-caption,
+.editor-footer,
+.editor-refine-actions {
+  justify-content: space-between;
+}
+.editor-caption {
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.editor-caption .subtle {
+  color: var(--accent);
+  font-size: 12px;
+  padding: 5px 8px;
+}
+.editor-caption .subtle[aria-expanded="true"] {
+  background: var(--lavender);
+}
+.editor-section textarea,
+.editor-refine input[type="text"] {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 10px;
+  line-height: 1.7;
+  font-size: 13.5px;
+  padding: 9px 12px;
+  color: var(--ink);
+  scroll-margin-top: 86px;
+}
+.editor-section textarea:focus,
+.editor-refine input[type="text"]:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--edge);
+  border-color: var(--accent);
+}
+.editor-refine {
+  padding: 10px 13px 13px;
+  border-radius: 12px;
+  background: var(--canvas);
+  border: 1px solid var(--edge);
+  margin: 2px 0 16px;
+  scroll-margin-top: 78px;
+}
+.editor-refine .editor-caption {
+  color: var(--accent);
+}
+.editor-refine .editor-caption strong {
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.editor-quote {
+  background: var(--paper);
+  border-left: 3px solid var(--accent);
+  padding: 9px 10px;
+  margin: 8px 0 12px;
+  border-radius: 3px 8px 8px 3px;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.editor-quote button {
+  white-space: nowrap;
+  color: var(--accent);
+  font-size: 12px;
+  padding: 3px;
+}
+.editor-refine .editor-quote blockquote {
+  margin: 0;
+  line-height: 1.65;
+  max-height: 10em;
+  overflow: auto;
+}
+.editor-refine a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.editor-refine-actions {
+  margin: 9px 0;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.editor-refine label {
+  cursor: pointer;
+}
+.editor-refine p,
+.editor-refine blockquote {
+  font-size: 13px;
+  color: var(--secondary);
+  white-space: pre-wrap;
+  margin: 4px 0 9px;
+  overflow-wrap: anywhere;
+}
+.editor-refine [role="alert"] {
+  color: var(--alert);
+}
+.editor-comparison {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 8px;
+}
+.editor-change {
+  font-size: 13px;
+  margin: 5px 0 12px;
+}
+.editor-change strong {
+  display: block;
+  margin-bottom: 6px;
+}
+.editor-comparison p {
+  line-height: 1.65;
+}
+.editor-comparison .editor-suggestion {
+  color: var(--mint);
+  font-weight: 500;
+}
+.editor-comparison .editor-refine-actions {
+  margin-bottom: 0;
+}
+.editor-toolbar button,
+.editor-refine-actions button,
+.editor-footer button {
+  padding: 7px 11px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.editor-footer {
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 840px) {
+  .editor-layout {
+    display: block;
+  }
+  .editor-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    border: none;
+    border-radius: 0;
+    padding: 8px 12px;
+  }
+  .editor-files > small,
+  .editor-files strong,
+  .editor-files span small {
+    display: none;
+  }
+  .editor-files button {
+    width: auto;
+    font-size: 12px;
+    padding: 7px;
+    margin: 0;
+  }
+  .editor-document {
+    padding: 10px 14px 14px;
+  }
+  .editor-toolbar {
+    padding: 8px 12px;
+  }
+  .project-tabs {
+    gap: 14px;
+  }
+}

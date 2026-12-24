@@ -1,0 +1,178 @@
+mod commands;
+mod profiles;
+mod sidecar;
+use commands::*;
+use profiles::{forget_model_profile, get_model_profile, test_connection, ProfileStore};
+
+use sidecar::{Answer, Disconnected, Health, Message, SampleReport, Sidecar};
+use tauri::Manager;
+
+#[tauri::command]
+async fn health(state: tauri::State<'_, Sidecar>) -> Result<Health, &'static str> {
+    state.health().await
+}
+
+fn main() {
+    // Exercise the actual packaged executable and its sibling without opening a WebView.
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--check-sidecar")) {
+        let result = tauri::async_runtime::block_on(async {
+            let sidecar = Sidecar::default();
+            let result = sidecar.health().await;
+            sidecar.shutdown().await;
+            result
+        });
+        match result {
+            Ok(health) => println!("{}", serde_json::to_string(&health).unwrap()),
+            Err(code) => {
+                eprintln!("{code}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
+    tauri::Builder::default()
+        .setup(|app| {
+            app.manage(ProfileStore::new(&app.config().identifier));
+            app.manage(Sidecar::new(app.path().app_data_dir()?));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            health,
+            inspect_sample,
+            choose_folder_label,
+            test_connection,
+            send_message,
+            disconnect_model,
+            start_run,
+            get_run,
+            list_runs,
+            subscribe_run,
+            get_artifact_page,
+            pause_run,
+            resume_run,
+            cancel_run,
+            inspect_workspace,
+            discard_workspace,
+            save_workspace,
+            list_workspaces,
+            authorize_root,
+            start_file_run,
+            get_file_run,
+            subscribe_file_run,
+            resolve_decision,
+            revise_plan,
+            approve_plan,
+            rollback_run,
+            revoke_root,
+            list_conversations,
+            get_conversation,
+            rename_conversation,
+            get_model_profile,
+            forget_model_profile
+        ])
+        .build(tauri::generate_context!())
+        .expect("Unable to initialize ALDER")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                tauri::async_runtime::block_on(app.state::<Sidecar>().shutdown());
+            }
+        });
+}
+
+#[tauri::command]
+async fn send_message(
+    state: tauri::State<'_, Sidecar>,
+    payload: Message,
+) -> Result<Answer, &'static str> {
+    state.send(&payload).await
+}
+
+#[tauri::command]
+async fn disconnect_model(state: tauri::State<'_, Sidecar>) -> Result<Disconnected, &'static str> {
+    state.disconnect().await
+}
+
+#[tauri::command]
+async fn inspect_sample(state: tauri::State<'_, Sidecar>) -> Result<SampleReport, &'static str> {
+    state.inspect_sample().await
+}
+
+/// Preview only. No path is retained, granted to Python, or sent to a model.
+#[tauri::command]
+fn choose_folder_label() -> Result<Option<String>, &'static str> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
+        let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or("not_main_thread")?);
+        panel.setCanChooseDirectories(true);
+        panel.setCanChooseFiles(false);
+        panel.setCanCreateDirectories(false);
+        panel.setResolvesAliases(false);
+        if panel.runModal() != NSModalResponseOK {
+            return Ok(None);
+        }
+        Ok(panel
+            .URL()
+            .and_then(|url| url.lastPathComponent())
+            .map(|name| name.to_string()))
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("unsupported")
+}
+
+fn pick_folder() -> Result<Option<sidecar::filing::HostSelection>, &'static str> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
+        let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or("not_main_thread")?);
+        panel.setCanChooseDirectories(true);
+        panel.setCanChooseFiles(false);
+        panel.setCanCreateDirectories(false);
+        panel.setResolvesAliases(false);
+        if panel.runModal() != NSModalResponseOK {
+            return Ok(None);
+        }
+        let path = panel
+            .URL()
+            .and_then(|u| u.path())
+            .ok_or("invalid_folder")?
+            .to_string();
+        Ok(Some(sidecar::filing::HostSelection { path }))
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err("unsupported")
+}
+
+/// Only an explicit native selection can mint a one-use folder reference.
+#[tauri::command]
+fn authorize_root(
+    state: tauri::State<'_, Sidecar>,
+) -> Result<Option<sidecar::filing::Grant>, &'static str> {
+    let Some(input) = pick_folder()? else {
+        return Ok(None);
+    };
+    match tauri::async_runtime::block_on(
+        state.request(sidecar::CommandKind::AuthorizeRoot(&input)),
+    )? {
+        sidecar::Response::Grant(grant) => Ok(Some(grant)),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+fn inspect_workspace(
+    state: tauri::State<'_, Sidecar>,
+) -> Result<Option<sidecar::workspaces::FolderPreview>, &'static str> {
+    let Some(input) = pick_folder()? else {
+        return Ok(None);
+    };
+    match tauri::async_runtime::block_on(
+        state.request(sidecar::CommandKind::InspectWorkspace(&input)),
+    )? {
+        sidecar::Response::FolderPreview(preview) => Ok(Some(preview)),
+        _ => Err("invalid_reply"),
+    }
+}
