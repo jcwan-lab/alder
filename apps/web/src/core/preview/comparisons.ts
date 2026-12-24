@@ -38,9 +38,9 @@ export const templates: Record<ComparisonGoal, Template> = {
       "对齐地区、套餐档位、计费周期和生效日期。",
     ],
     subjects: [
-      ["Pine · Pro", "松林公司 · 专业版"],
-      ["Brook · Pro", "山溪公司 · 专业版"],
-      ["Vale · Pro", "山谷公司 · 专业版"],
+      ["Product A · Pro", "产品 A · 专业版"],
+      ["Product B · Pro", "产品 B · 专业版"],
+      ["Product C · Pro", "产品 C · 专业版"],
     ],
     metrics: [
       ["Price per seat", "每席单价"],

@@ -16,8 +16,8 @@ export const workspaceQuestions: Record<CoachingField, Copy> = {
 const examples: Record<TemplateId, { background: Copy; objective: Copy }> = {
   creator: {
     background: [
-      "I make short videos about my cartoon character, Apple Bunny.",
-      "我在做一个叫苹果兔的动漫 IP，平时拍它的日常短剧。",
+      "I make short videos about an original cartoon character.",
+      "我在创作一个动画角色，平时拍它的日常短剧。",
     ],
     objective: [
       "I want to publish two videos a week and learn which stories viewers like.",

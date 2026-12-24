@@ -17,7 +17,7 @@ import { sample } from "../src/core/preview/research.ts";
 
 const zh = (_, chinese) => chinese;
 const en = (english) => english;
-const profile = { name: "苹果兔", template: "creator", background: "学生", stage: "验证", interests: [1] };
+const profile = { name: "动画工作室", template: "creator", background: "学生", stage: "验证", interests: [1] };
 const reply = {
   reply: "需要哪些证据？",
   changes: { objective: "验证选题", guide: "先问目标", background: "在校学生" },

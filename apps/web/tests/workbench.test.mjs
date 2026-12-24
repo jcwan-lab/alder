@@ -18,7 +18,7 @@ test("model connections are restricted to loopback ports and local model IDs", (
   ]) {
     assert.equal(validLocalEndpoint(url), false);
   }
-  assert.ok(validLocalModel("acme/small:1"));
+  assert.ok(validLocalModel("sample/small:1"));
   for (const name of ["", "small:cloud", "example-cloud", "a b", "x".repeat(129)]) {
     assert.equal(validLocalModel(name), false);
   }

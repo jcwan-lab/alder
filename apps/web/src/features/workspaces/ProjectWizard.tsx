@@ -284,7 +284,7 @@ export function ProjectWizard(props: WizardProps) {
                 }}
                 placeholder={
                   stationMode
-                    ? say("e.g. My creator studio", "例如，苹果兔 IP")
+                    ? say("e.g. My creator studio", "例如，我的动画工作室")
                     : say("e.g. Content ideas or weekly review", "例如，IP 灵感或每周复盘")
                 }
               />

@@ -284,7 +284,7 @@ mod tests {
     #[ignore = "requires an unlocked macOS login keychain"]
     async fn isolated_keychain_roundtrip() {
         let id = format!(
-            "com.jcwanlab.alder.test.{}.{}",
+            "app.alder.desktop.test.{}.{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

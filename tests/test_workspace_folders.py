@@ -18,7 +18,7 @@ from apps.sidecar.__main__ import dispatch
 from apps.sidecar.protocol import Failure
 from apps.sidecar.services.tasks import Conflict, TaskService
 
-PROFILE = WorkspaceProfile(name="Apple", template="creator", objective="Plan the next study")
+PROFILE = WorkspaceProfile(name="Studio", template="creator", objective="Plan the next study")
 
 
 def save(key: str) -> WorkspaceSave:
@@ -26,9 +26,9 @@ def save(key: str) -> WorkspaceSave:
 
 
 def test_workspace_confirm_restart_without_reloading_files(tmp_path: Path) -> None:
-    root = tmp_path / "Apple"
+    root = tmp_path / "Studio"
     root.mkdir()
-    (root / "README.md").write_text("Example hello@example.org " + "x" * 500)
+    (root / "README.md").write_text("Example test@example.invalid " + "x" * 500)
     (root / "AGENTS.md").write_text("api_key: synthetic")
     (root / "BACKGROUND.md").write_text("Audience: students")
     (root / ".hidden").write_text("never inspect me")
@@ -38,7 +38,7 @@ def test_workspace_confirm_restart_without_reloading_files(tmp_path: Path) -> No
         assert not svc.list_workspaces(WorkspaceQuery()).workspaces
         intro, guide, background = preview.sources
         assert intro.truncated and intro.redactions and "EMAIL" in intro.excerpt
-        assert "hello@example.org" not in preview.model_dump_json()
+        assert "test@example.invalid" not in preview.model_dump_json()
         assert guide.state == SourceState.SKIPPED and not guide.excerpt
         assert background.excerpt == "Audience: students"
         assert str(root) not in preview.model_dump_json()
@@ -50,7 +50,7 @@ def test_workspace_confirm_restart_without_reloading_files(tmp_path: Path) -> No
         with pytest.raises(Conflict):
             svc.save_workspace(save("0" * 32))
     assert b"Audience: students" not in db.read_bytes()
-    assert "hello@example.org" in (root / "README.md").read_text()
+    assert "test@example.invalid" in (root / "README.md").read_text()
     root.rename(tmp_path / "moved")
     with TaskService(db) as svc:
         assert svc.list_workspaces(WorkspaceQuery()).workspaces == (result,)
@@ -61,7 +61,7 @@ def test_workspace_confirm_restart_without_reloading_files(tmp_path: Path) -> No
                 profile=WorkspaceProfile(name="New", template="creator"),
             )
         )
-        assert edited.profile.name == "New" and edited.label == "Apple"
+        assert edited.profile.name == "New" and edited.label == "Studio"
 
 
 def test_only_top_level_background_is_read_and_tracked(tmp_path: Path) -> None:

@@ -2,7 +2,7 @@
 
 [会话与引导契约](skeleton.md)位于任务状态机之外。自由问答只产生消息。只有用户明确开始整理后才进入下述流程。待选问题、改案和只读结束分支将在 M4 评审，以下保留 M1 的实际枚举。
 
-**先看一个能走通的例子**：用户在 `SandboxRoot = /Users/alice/DemoBox` 发起一次整理任务（`run_01`）。任务从 `PENDING` 进入 `INSPECTING`，抽读 `scan_009.pdf` 后脱敏 1 个手机号并沉淀为 `FileCard`，最终提交包含 3 条 `ChangeOp` 的 `ChangePlan`（`plan_version = 1`），系统保存 `CheckpointState` 并停在 `WAITING_APPROVAL`。用户在界面微调第 2 条目标文件名、驳回第 3 条并点“批准执行”，状态经 `COMMITTING` 写入 `UndoLog` 后到达 `COMMITTED`。若用户点击回滚，执行器按 `UndoLog` 逆序复原后转入 `ROLLED_BACK`。
+**先看一个能走通的例子**：用户在 `SandboxRoot = /tmp/DemoBox` 发起一次整理任务（`run_01`）。任务从 `PENDING` 进入 `INSPECTING`，抽读 `scan_009.pdf` 后脱敏 1 个手机号并沉淀为 `FileCard`，最终提交包含 3 条 `ChangeOp` 的 `ChangePlan`（`plan_version = 1`），系统保存 `CheckpointState` 并停在 `WAITING_APPROVAL`。用户在界面微调第 2 条目标文件名、驳回第 3 条并点“批准执行”，状态经 `COMMITTING` 写入 `UndoLog` 后到达 `COMMITTED`。若用户点击回滚，执行器按 `UndoLog` 逆序复原后转入 `ROLLED_BACK`。
 
 以上为目标流程。M1 可直接调用 [Python 契约与执行器](m1.md)，测试用合成的审批决定。任务服务、图恢复和界面在后续阶段接入。M1 的共享契约位于 `src/alder/contracts/`（Python Pydantic v2，`extra="forbid"`）并同步映射到 `apps/web/src/core/types/`。
 

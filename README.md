@@ -18,10 +18,10 @@ This is the `v1.0.0` source release. Build on the Mac you intend to use. The bui
 
 ### 2. Clone and build
 
-Run these commands in Terminal. If you already have the desired revision checked out, start at `uv sync` in the repository root.
+Copy the HTTPS clone URL from **Code** on the repository page. Replace `REPOSITORY_URL` below with that URL and run the commands in Terminal. If you already have the desired revision checked out, start at `uv sync` in the repository root.
 
 ```sh
-git clone --branch v1.0.0 --depth 1 https://github.com/jcwan-lab/alder.git
+git clone --branch v1.0.0 --depth 1 "REPOSITORY_URL" alder
 cd alder
 uv sync --locked --group desktop
 npm --prefix apps/web ci
@@ -48,6 +48,8 @@ A healthy build prints the following before the window opens.
 
 Switch languages at the bottom of the sidebar. You can copy the entire `ALDER.app` to Applications. The app runs without a separate Python installation or development server. For development, run `./dev/start.sh` after installing dependencies. Restart that command after editing Python. See the [developer guide](dev/README.md).
 
+**Upgrading from a preview build?** The app now has a new identifier and uses a separate data directory and Keychain entry. Earlier data stays in place. Reconfigure your model in Settings.
+
 ## Development Progress
 
 ### Try a study
@@ -67,7 +69,7 @@ After confirmation, pick a suggested project or create your own. Select a questi
 When you choose a folder, ALDER looks only for these three files at its root. Missing files are fine.
 
 ```text
-AppleBunny/
+MyWorkspace/
 ├── README.md
 ├── AGENTS.md
 └── BACKGROUND.md

@@ -20,7 +20,7 @@ import {
 import { detail } from "../src/app/navigation/paths.ts";
 const en = (english) => english;
 const zh = (_, chinese) => chinese;
-const profile = { name: "苹果兔 IP", template: "creator" };
+const profile = { name: "我的动画工作室", template: "creator" };
 const turn = previewTurn(["Compare creators", "分析同行"]);
 const study = { goal: "peers", input: sample };
 const first = changeProject(

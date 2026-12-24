@@ -65,7 +65,7 @@
 | 1.0.0 | [M1–M6](release_1.0.0/roadmap.md) | [会话、工具、引导、审批与评测](release_1.0.0/learning.md) | 项目向导和会话走查、合成树差异、应用包自检、沙箱回滚与模型输入对照 |
 | 1.0.1 | [M1–M6](release_1.0.1/roadmap.md) | [方法包、工具、研究图、规则、模型复核与评测](release_1.0.1/learning.md) | 初始化回执、本次参考、证据链、Judge 与人工分歧、可用性和故障轨迹 |
 | 1.1.0 | [M1–M3](release_1.1.0/roadmap.md) | [偏好、作用范围与遗忘](release_1.1.0/learning.md) | 项目、目录与方法版本隔离，忘记偏好实验 |
-| 1.2.0 | [M1–M8](release_1.2.0/roadmap.md) | [MCP、LangChain、工具检索与 Skills](release_1.2.0/learning.md) | 自定义包校验和回退、工具规模对照与 CEDAR 回环联调记录 |
+| 1.2.0 | [M1–M8](release_1.2.0/roadmap.md) | [MCP、LangChain、工具检索与 Skills](release_1.2.0/learning.md) | 自定义包校验和回退、工具规模对照与评估服务回环联调记录 |
 | 1.3.0 | [M1–M4](release_1.3.0/roadmap.md) | [菜单栏、快捷键和通知](release_1.3.0/learning.md) | 后台预算、通知重入和工具与评审调用计数 |
 | 1.4.0 | [M1–M4](release_1.4.0/roadmap.md) | [事件合并、调度与建议](release_1.4.0/learning.md) | 可控时钟下的复盘提醒、零自动执行与确认后任务数 |
 | 1.5.0 | [M1–M4](release_1.5.0/roadmap.md) | [检索、来源核对与任务续办](release_1.5.0/learning.md) | 两期报告差异、多方法冲突与总预算、个人方法预览 |

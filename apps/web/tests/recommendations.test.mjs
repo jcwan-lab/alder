@@ -12,7 +12,7 @@ const zh = (_, s) => s;
 const en = (s) => s;
 const profile = {
   id: "private-id",
-  name: "苹果兔",
+  name: "动画工作室",
   folder: "secret-path",
   guide: "private-style",
   template: "creator",

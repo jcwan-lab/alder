@@ -72,7 +72,7 @@ IPC 是进程间通信。WebView 与 Rust 使用 Tauri 命令，Rust 与 Python 
 
 ## 窗口与语言
 
-[桌面侧栏](../../apps/web/src/app/Sidebar.tsx) 参考 CEDAR 的折叠导航、浅灰紫背景和靛蓝选中态。[界面文案](../../apps/web/src/core/locale.ts) 默认英文，简体中文可选。右上角[外观开关](../../apps/web/src/app/AppearanceToggle.tsx)可切换浅色与深色。WebView 只持久化语言与外观偏好，未保存的研究随本次会话清空。Python 管理主动保存的独立示例、问答及本机整理任务。
+[桌面侧栏](../../apps/web/src/app/Sidebar.tsx) 采用折叠导航、浅灰紫背景和靛蓝选中态。[界面文案](../../apps/web/src/core/locale.ts) 默认英文，简体中文可选。右上角[外观开关](../../apps/web/src/app/AppearanceToggle.tsx)可切换浅色与深色。WebView 只持久化语言与外观偏好，未保存的研究随本次会话清空。Python 管理主动保存的独立示例、问答及本机整理任务。
 
 ## 文件整理的业务边界
 

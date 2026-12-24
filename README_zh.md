@@ -18,10 +18,10 @@
 
 ### 2. 拉取指定版本并构建
 
-在终端执行以下命令。已有源码时，确认位于目标版本的仓库根目录，从 `uv sync` 开始即可。
+在仓库页面点击 **Code**，复制 HTTPS 克隆地址。用它替换下面的 `REPOSITORY_URL`，再到终端运行。已有源码时，确认位于目标版本的仓库根目录，从 `uv sync` 开始即可。
 
 ```sh
-git clone --branch v1.0.0 --depth 1 https://github.com/jcwan-lab/alder.git
+git clone --branch v1.0.0 --depth 1 "REPOSITORY_URL" alder
 cd alder
 uv sync --locked --group desktop
 npm --prefix apps/web ci
@@ -48,6 +48,8 @@ open "$APP"
 
 窗口默认是英文，可在侧栏底部切换中文。可以将整个 `ALDER.app` 复制到「应用程序」。运行打包版无需单独安装 Python 或启动开发服务器。要边改边看，在安装依赖后执行 `./dev/start.sh`。修改 Python 后需重新启动开发命令。更多步骤见[开发与排障](dev/README.md)。
 
+**从预览版升级时请注意**，新版应用标识已变更，使用独立的数据目录和钥匙串条目。旧数据仍保留在原处，不会自动迁移。请到设置中重新配置模型。
+
 ## 开发进度与当前能力
 
 ### 第一次研究
@@ -67,7 +69,7 @@ open "$APP"
 选择已有文件夹时，ALDER 只在根目录查找以下三份文件，缺少文件也能继续。
 
 ```text
-AppleBunny/
+MyWorkspace/
 ├── README.md
 ├── AGENTS.md
 └── BACKGROUND.md
