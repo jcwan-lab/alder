@@ -146,32 +146,47 @@ fn pick_folder() -> Result<Option<sidecar::filing::HostSelection>, &'static str>
     Err("unsupported")
 }
 
+async fn pick_folder_async(
+    app: &tauri::AppHandle,
+) -> Result<Option<sidecar::filing::HostSelection>, &'static str> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(pick_folder());
+    })
+    .map_err(|_| "not_main_thread")?;
+    rx.await.map_err(|_| "not_main_thread")?
+}
+
 /// Only an explicit native selection can mint a one-use folder reference.
 #[tauri::command]
-fn authorize_root(
+async fn authorize_root(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Sidecar>,
 ) -> Result<Option<sidecar::filing::Grant>, &'static str> {
-    let Some(input) = pick_folder()? else {
+    let Some(input) = pick_folder_async(&app).await? else {
         return Ok(None);
     };
-    match tauri::async_runtime::block_on(
-        state.request(sidecar::CommandKind::AuthorizeRoot(&input)),
-    )? {
+    match state
+        .request(sidecar::CommandKind::AuthorizeRoot(&input))
+        .await?
+    {
         sidecar::Response::Grant(grant) => Ok(Some(grant)),
         _ => Err("invalid_reply"),
     }
 }
 
 #[tauri::command]
-fn inspect_workspace(
+async fn inspect_workspace(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Sidecar>,
 ) -> Result<Option<sidecar::workspaces::FolderPreview>, &'static str> {
-    let Some(input) = pick_folder()? else {
+    let Some(input) = pick_folder_async(&app).await? else {
         return Ok(None);
     };
-    match tauri::async_runtime::block_on(
-        state.request(sidecar::CommandKind::InspectWorkspace(&input)),
-    )? {
+    match state
+        .request(sidecar::CommandKind::InspectWorkspace(&input))
+        .await?
+    {
         sidecar::Response::FolderPreview(preview) => Ok(Some(preview)),
         _ => Err("invalid_reply"),
     }

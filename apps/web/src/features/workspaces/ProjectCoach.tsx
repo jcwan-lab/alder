@@ -116,8 +116,10 @@ export function ProjectCoach({ draft, replace, busy, setBusy, setUnsent }: Props
     setUnsent(!!value.trim());
   }
   function submit() {
-    if (!text.trim() || busy || !local.active) return;
-    const request = coachingRequest(draft, text, say);
+    const submittedText = text.trim();
+    if (!submittedText || busy || !local.active) return;
+    const submittedDraft = draft;
+    const request = coachingRequest(submittedDraft, submittedText, say);
     if (!request) return setProblem(say("Please shorten the draft or feedback.", "请缩短草稿或本轮补充。"));
     setProblem("");
     // A private, unsaved chat. Never use the workbench's persisted send path.
@@ -135,8 +137,8 @@ export function ProjectCoach({ draft, replace, busy, setBusy, setUnsent }: Props
           ),
         );
       }
-      setRounds([...rounds, { message: text.trim(), answer: result.reply, previous: draft }]);
-      replace({ ...draft, ...result.changes });
+      setRounds((prev) => [...prev, { message: submittedText, answer: result.reply, previous: submittedDraft }]);
+      replace({ ...submittedDraft, ...result.changes });
       input("");
     });
     if (sent) setBusy(true);

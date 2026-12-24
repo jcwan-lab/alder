@@ -34,13 +34,19 @@ class Conversations:
     def disconnect(self) -> Disconnected:
         self._chats.clear()
         self._session = None
-        self._model = None
+        if self._model is not None:
+            self._model.close()
+            self._model = None
         return Disconnected()
 
     def connect(self, config: LocalModel) -> Connected:
         self.disconnect()
         model = LocalChat(server=config)
-        model.test_connection()
+        try:
+            model.test_connection()
+        except Exception:
+            model.close()
+            raise
         self._model = model
         self._session = uuid4().hex
         return Connected(session=self._session)

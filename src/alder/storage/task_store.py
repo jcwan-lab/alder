@@ -57,45 +57,49 @@ class TaskStore:
         with closing(sqlite3.connect(target)) as other:
             self.db.backup(other)
 
+    def _load_row(self, schema: str, row: sqlite3.Row) -> Checkpoint:
+        run_id = row["id"]
+        value = Checkpoint.model_validate_json(row["payload"])
+        if (
+            value.start.request_id != run_id
+            or value.start.keep != (schema == "main")
+            or value.seq != row["seq"]
+            or value.status != row["status"]
+            or value.start.message_id != row["message"]
+        ):
+            raise Conflict
+        if (
+            value.start.keep
+            and not self.db.execute(
+                "SELECT 1 FROM messages WHERE id=? AND owner=? AND run_id=?",
+                (value.start.message_id, value.start.conversation_id, run_id),
+            ).fetchone()
+        ):
+            raise Conflict
+        latest = self.db.execute(
+            f"SELECT seq,payload FROM {schema}.events WHERE id=? ORDER BY seq DESC LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        if (
+            not latest
+            or latest["seq"] != value.seq
+            or Event.model_validate_json(latest["payload"])
+            != Event(
+                run_id=run_id,
+                conversation_id=value.start.conversation_id,
+                seq=value.seq,
+                status=value.status,
+                phase=value.phase,
+            )
+        ):
+            raise Conflict
+        return value
+
     def find(self, run_id: str) -> Checkpoint | None:
         for schema in ("temp", "main"):
             row = self.db.execute(f"SELECT * FROM {schema}.tasks WHERE id=?", (run_id,)).fetchone()
             if row:
-                value = Checkpoint.model_validate_json(row["payload"])
-                if (
-                    value.start.request_id != run_id
-                    or value.start.keep != (schema == "main")
-                    or value.seq != row["seq"]
-                    or value.status != row["status"]
-                    or value.start.message_id != row["message"]
-                ):
-                    raise Conflict
-                if (
-                    value.start.keep
-                    and not self.db.execute(
-                        "SELECT 1 FROM messages WHERE id=? AND owner=? AND run_id=?",
-                        (value.start.message_id, value.start.conversation_id, run_id),
-                    ).fetchone()
-                ):
-                    raise Conflict
-                latest = self.db.execute(
-                    f"SELECT seq,payload FROM {schema}.events WHERE id=? ORDER BY seq DESC LIMIT 1",
-                    (run_id,),
-                ).fetchone()
-                if (
-                    not latest
-                    or latest["seq"] != value.seq
-                    or Event.model_validate_json(latest["payload"])
-                    != Event(
-                        run_id=run_id,
-                        conversation_id=value.start.conversation_id,
-                        seq=value.seq,
-                        status=value.status,
-                        phase=value.phase,
-                    )
-                ):
-                    raise Conflict
-                return value
+                return self._load_row(schema, row)
         return None
 
     def unfinished(self) -> list[str]:
@@ -109,16 +113,11 @@ class TaskStore:
 
     def retained(self, query: RunQuery) -> RunPage:
         rows = self.db.execute(
-            """SELECT position,id FROM main.tasks WHERE (?=0 OR position<?)
+            """SELECT * FROM main.tasks WHERE (?=0 OR position<?)
             ORDER BY position DESC LIMIT ?""",
             (query.before, query.before, query.limit + 1),
         ).fetchall()
-        runs = []
-        for row in rows[: query.limit]:
-            value = self.find(row["id"])
-            if not value:
-                raise Conflict
-            runs.append(value.snapshot())
+        runs = [self._load_row("main", row).snapshot() for row in rows[: query.limit]]
         return RunPage(
             runs=tuple(runs),
             next_before=rows[query.limit - 1]["position"] if len(rows) > query.limit else None,

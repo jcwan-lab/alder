@@ -231,7 +231,7 @@ def test_message_boundary(bad: dict[str, object]) -> None:
         "command": "send_message",
         "payload": {"session": CHAT, "conversation_id": CHAT, "text": "hello", "turn": 1, **bad},
     }
-    assert dispatch(json.dumps(frame).encode()) == Failure(error="invalid_request")
+    assert dispatch(json.dumps(frame).encode()) == Failure(id=1, error="invalid_request")
 
 
 def test_context_keeps_whole_recent_turns_and_bounds_output() -> None:
@@ -304,7 +304,7 @@ def test_invalid_credential_is_rejected_without_echo(bad: str | int) -> None:
         "payload": {**CONFIG.model_dump(), "api_key": bad},
     }
     result = dispatch(json.dumps(frame).encode())
-    assert isinstance(result, Failure) and result.error == "invalid_request"
+    assert isinstance(result, Failure) and result.id == 2 and result.error == "invalid_request"
 
 
 def test_key_only_reaches_authorization_header(monkeypatch: pytest.MonkeyPatch) -> None:

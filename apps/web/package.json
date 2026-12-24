@@ -13,6 +13,7 @@
     "prepare:dev": "npm run sidecar && npm run dev",
     "prepare:bundle": "npm run sidecar && npm run build",
     "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

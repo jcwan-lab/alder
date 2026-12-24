@@ -8,7 +8,7 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langsmith import tracing_context
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, PrivateAttr, ValidationError
 
 from alder.contracts.settings import LocalModel
 
@@ -39,6 +39,21 @@ class _Completion(BaseModel):
 class LocalChat(BaseChatModel):
     server: LocalModel
     cache: bool = False
+    _client: httpx.Client | None = PrivateAttr(default=None)
+
+    def _http_client(self) -> httpx.Client:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.Client(
+                trust_env=False,
+                follow_redirects=False,
+                timeout=httpx.Timeout(40, connect=3),
+            )
+        return self._client
+
+    def close(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            self._client.close()
+        self._client = None
 
     @property
     def _llm_type(self) -> str:
@@ -79,17 +94,12 @@ class LocalChat(BaseChatModel):
         if key is not None:
             headers["Authorization"] = f"Bearer {key.get_secret_value()}"
         try:
-            with (
-                httpx.Client(
-                    trust_env=False, follow_redirects=False, timeout=httpx.Timeout(40, connect=3)
-                ) as client,
-                client.stream(
-                    "POST",
-                    self.server.endpoint + "/chat/completions",
-                    json=payload,
-                    headers=headers,
-                ) as response,
-            ):
+            with self._http_client().stream(
+                "POST",
+                self.server.endpoint + "/chat/completions",
+                json=payload,
+                headers=headers,
+            ) as response:
                 if (
                     response.status_code != 200
                     or response.headers.get("content-encoding", "identity") != "identity"

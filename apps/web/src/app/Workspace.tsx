@@ -25,6 +25,7 @@ import {
   type Study,
   example,
   initialWorkspace,
+  nextPrefixedId,
   previewTurn,
   transition,
   type Changes,
@@ -209,14 +210,21 @@ function useStateModel() {
       void restoreStations();
     }
   }, [connection.phase]);
+  const runsRef = useRef(runs);
+  runsRef.current = runs;
+  const inflightFiles = useRef(new Set<string>());
+  const activeFileKey = runs
+    .filter((r) => r.file && ["planning", "applying", "undoing"].includes(r.file.stage))
+    .map((r) => `${r.file!.run_id}:${r.file!.version}`)
+    .join(",");
   useEffect(() => {
-    const active = runs.flatMap((r) =>
-      r.file && ["planning", "applying", "undoing"].includes(r.file.stage) ? [r.file] : [],
-    );
-    if (!active.length) return;
+    if (!activeFileKey) return;
     let stopped = false;
-    const inflight = new Set<string>();
+    const inflight = inflightFiles.current;
     const timer = setInterval(() => {
+      const active = runsRef.current.flatMap((r) =>
+        r.file && ["planning", "applying", "undoing"].includes(r.file.stage) ? [r.file] : [],
+      );
       for (const file of active) {
         if (inflight.has(file.run_id)) continue;
         inflight.add(file.run_id);
@@ -237,17 +245,35 @@ function useStateModel() {
       stopped = true;
       clearInterval(timer);
     };
-  }, [runs]);
+  }, [activeFileKey]);
   const syncStudy = useCallback((previous: Snapshot, next?: Snapshot) => {
-    update((old) => ({
-      ...old,
-      reports: old.reports.map((report) => {
+    update((old) => {
+      let changed = false;
+      const reports = old.reports.map((report) => {
         const current = report.backend;
         if (!current || current.run_id !== previous.run_id) return report;
-        if (next && sameStudy(current, next)) return { ...report, backend: next, syncFailed: false };
-        return previous === current ? { ...report, syncFailed: true } : report;
-      }),
-    }));
+        if (next && sameStudy(current, next)) {
+          if (
+            !report.syncFailed &&
+            current.version === next.version &&
+            current.last_seq === next.last_seq &&
+            current.status === next.status &&
+            current.phase === next.phase &&
+            current.size === next.size
+          ) {
+            return report;
+          }
+          changed = true;
+          return { ...report, backend: next, syncFailed: false };
+        }
+        if (previous === current && !report.syncFailed) {
+          changed = true;
+          return { ...report, syncFailed: true };
+        }
+        return report;
+      });
+      return changed ? { ...old, reports } : old;
+    });
   }, []);
   function prepare(options: Study) {
     conversationScope(state, options.chatId, options.projectId);
@@ -255,9 +281,13 @@ function useStateModel() {
   }
   async function study(options: Study, payload: ReturnType<typeof prepare>) {
     if (!desktop) {
-      const next = addStudy(state, options);
-      update(next);
-      return next.reports[0].id;
+      let createdId = "";
+      update((old) => {
+        const next = addStudy(old, options);
+        createdId = next.reports[0]?.id ?? "";
+        return next;
+      });
+      return createdId;
     }
     const backend = await tasks.start(payload);
     update((old) => addStudy(old, { ...options, backend }));
@@ -296,7 +326,7 @@ function useStateModel() {
   function send(text: string, chatId?: string, requestedProject?: string) {
     const projectId = conversationScope(state, chatId, requestedProject);
     if (!text.trim() || local.busy) return;
-    const id = chatId ?? (desktop ? tasks.key() : "C" + (chats.length + 1));
+    const id = chatId ?? (desktop ? tasks.key() : nextPrefixedId("C", chats.map((c) => c.id), 1));
     const messageId = local.active && saveChat && !projectId ? tasks.key() : undefined;
     const user: Copy = [text, text];
     const turn: Turn = local.active
@@ -327,7 +357,7 @@ function useStateModel() {
   }
   function start(chatId: string, focus: Focus) {
     const scenario = scenarios.find((item) => item.id === focus);
-    const id = "R" + (runs.length + 7);
+    const id = nextPrefixedId("R", runs.map((r) => r.id), 7);
     const title: Copy = scenario
       ? [scenario.name[0] + " · Sample", scenario.name[1] + " · 示例"]
       : ["Sample receipts", "示例票据"];
@@ -448,17 +478,30 @@ function StudySubscription({
 }) {
   useEffect(() => {
     let stopped = false;
-    const timer = window.setTimeout(async () => {
+    let timer: number | undefined;
+    const poll = async () => {
       try {
         const next = await tasks.follow(snapshot);
-        if (!stopped) publish(snapshot, next);
+        if (stopped) return;
+        const unchanged =
+          next.version === snapshot.version &&
+          next.last_seq === snapshot.last_seq &&
+          next.status === snapshot.status &&
+          next.phase === snapshot.phase &&
+          next.size === snapshot.size;
+        if (unchanged && tasks.active(next)) {
+          timer = window.setTimeout(poll, 350);
+          return;
+        }
+        publish(snapshot, next);
       } catch {
         if (!stopped) publish(snapshot);
       }
-    }, 350);
+    };
+    timer = window.setTimeout(poll, 350);
     return () => {
       stopped = true;
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [snapshot, publish]);
   return null;

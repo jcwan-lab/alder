@@ -159,14 +159,15 @@ def _handle(
 
 def serve(reader: BinaryIO, writer: BinaryIO) -> None:
     tasks = TaskSession()
+    chats = Conversations()
     try:
-        _serve(reader, writer, tasks)
+        _serve(reader, writer, tasks, chats)
     finally:
+        chats.disconnect()
         tasks.close()
 
 
-def _serve(reader: BinaryIO, writer: BinaryIO, tasks: TaskSession) -> None:
-    chats = Conversations()
+def _serve(reader: BinaryIO, writer: BinaryIO, tasks: TaskSession, chats: Conversations) -> None:
     output = Lock()
     capacity = BoundedSemaphore(8)
 

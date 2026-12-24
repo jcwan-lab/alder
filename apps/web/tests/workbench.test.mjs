@@ -4,7 +4,13 @@ import { detail, historyPath, paths } from "../src/app/navigation/paths.ts";
 import { RunStatus } from "../src/core/enums/index.ts";
 import { validLocalEndpoint, validLocalModel } from "../src/core/localModel.ts";
 import { matchesFocus, prioritize, samplePrompt, scenarios } from "../src/core/preview/fileOrganization.ts";
-import { filingDemo, previewTurn, transition, validChanges } from "../src/core/preview/workspace.ts";
+import {
+  filingDemo,
+  nextPrefixedId,
+  previewTurn,
+  transition,
+  validChanges,
+} from "../src/core/preview/workspace.ts";
 
 test("model connections are restricted to loopback ports and local model IDs", () => {
   assert.ok(validLocalEndpoint("http://localhost:11434"));
@@ -114,4 +120,11 @@ test("review priority keeps all four files and leaves the original plan untouche
   }
   assert.deepEqual(prioritize(files, "all"), files);
   assert.deepEqual(run, before);
+});
+
+test("prefixed IDs avoid collisions when existing records are non-sequential", () => {
+  assert.equal(nextPrefixedId("C", [], 1), "C1");
+  assert.equal(nextPrefixedId("R", [], 7), "R7");
+  assert.equal(nextPrefixedId("C", ["C2"], 1), "C3");
+  assert.equal(nextPrefixedId("S", ["S1", "S3", "S4"], 1), "S5");
 });

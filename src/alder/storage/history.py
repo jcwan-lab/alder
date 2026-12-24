@@ -67,9 +67,15 @@ def append(
 class History:
     def __init__(self, db: sqlite3.Connection) -> None:
         self.db = db
-        # Additive metadata for existing v2 stores. Keep message sequence and activity untouched.
+        # Additive metadata and indexes for existing v2 stores. Keep message sequence untouched.
         db.execute("""CREATE TABLE IF NOT EXISTS conversation_titles (
             owner TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL)""")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_messages_owner_pos ON messages(owner, position)"
+        )
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_file_runs_owner_stage ON file_runs(owner, stage)"
+        )
 
     def rename(self, change: ConversationTitle) -> ConversationTitle:
         with self.db:

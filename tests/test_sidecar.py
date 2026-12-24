@@ -107,3 +107,25 @@ def test_inspection_is_limited_to_synthetic_data(
     assert [f.name for f in reply.result.files if f.duplicate] == ["scan_02_copy.pdf"]
     assert "Railway" in reply.result.files[0].evidence
     assert not list(tmp_path.iterdir())
+
+
+def test_routing_header_covers_all_protocol_commands() -> None:
+    from typing import get_args
+
+    from apps.sidecar.protocol import (
+        ConnectRequest,
+        MessageRequest,
+        RoutingHeader,
+        SimpleRequest,
+        TaskRequest,
+    )
+
+    routed = set(get_args(RoutingHeader.model_fields["command"].annotation))
+    all_models = (SimpleRequest, ConnectRequest, MessageRequest, *get_args(TaskRequest))
+    declared: set[str] = set()
+    for model in all_models:
+        declared.update(get_args(model.model_fields["command"].annotation))
+    assert declared == routed
+    for command in ("health", "inspect_sample", "disconnect_model", "test_connection"):
+        bad = f'{{"protocol":1,"id":42,"command":"{command}","extra":true}}'.encode()
+        assert dispatch(bad) == Failure(id=42, error="invalid_request")

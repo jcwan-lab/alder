@@ -20,11 +20,12 @@ export function useFolderSetup() {
   const [values, setValues] = useState<CoachingReply["changes"]>({});
   const [generated, setGenerated] = useState(false);
   const current = useRef(0);
+  const saved = useRef(false);
   const withModel = !!local.active && model;
   useEffect(() => {
     return () => {
       current.current++;
-      if (folder) void discardWorkspace(folder.workspace_id).catch(() => {});
+      if (folder && !saved.current) void discardWorkspace(folder.workspace_id).catch(() => {});
     };
   }, [folder]);
 
@@ -39,6 +40,7 @@ export function useFolderSetup() {
         void discardWorkspace(preview.workspace_id).catch(() => {});
         return;
       }
+      saved.current = false;
       setFolder(preview);
       setSelected(preview.sources.filter((s) => s.state === "read").map((s) => s.document));
       return preview.label.slice(0, 60);
@@ -116,6 +118,9 @@ export function useFolderSetup() {
     setError("");
     setBusy(false);
   }
+  function markSaved() {
+    saved.current = true;
+  }
   return {
     folder,
     busy,
@@ -133,6 +138,7 @@ export function useFolderSetup() {
     setValues,
     generated,
     resetReview,
+    markSaved,
   };
 }
 type Setup = ReturnType<typeof useFolderSetup>;

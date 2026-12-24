@@ -51,6 +51,11 @@ class RoutingHeader(BaseModel):
 
     id: RequestId
     command: Literal[
+        "health",
+        "inspect_sample",
+        "disconnect_model",
+        "test_connection",
+        "send_message",
         "start_run",
         "get_run",
         "list_runs",

@@ -22,7 +22,7 @@ import { ProjectDialog } from "./ProjectDialog";
 const ProjectEditor = lazy(() => import("./ProjectEditor"));
 
 export function ProjectHome({ project, chatsOnly }: { project: Project; chatsOnly: boolean }) {
-  const { say, label, locale, chats, reports, stations, editorDrafts } = useDesk();
+  const { say, label, chats, reports, stations, editorDrafts } = useDesk();
   const [editing, setEditing] = useState(false);
   const editor = useMatch(paths.projectEditor);
   const studies = reports.filter((r) => reportProject(r) === project.id);
@@ -66,7 +66,7 @@ export function ProjectHome({ project, chatsOnly }: { project: Project; chatsOnl
         </nav>
         {editor ? (
           <Suspense fallback={<p role="status">{say("Loading editor…", "正在打开编辑器…")}</p>}>
-            <ProjectEditor key={project.id + locale} project={project} />
+            <ProjectEditor key={project.id} project={project} />
           </Suspense>
         ) : (
           <>

@@ -132,6 +132,7 @@ export function ProjectWizard(props: WizardProps) {
         setSaveError("");
         try {
           await registerStation(stationId, profile, !!props.station);
+          setup.markSaved();
         } catch {
           committed.current = false;
           setSaving(false);

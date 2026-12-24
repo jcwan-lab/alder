@@ -244,12 +244,24 @@ export function appendTurn(state: PreviewState, id: string, turn: Turn, projectI
   return { ...state, chats: [chat, ...state.chats.filter((c) => c.id !== id)] };
 }
 
+export function nextPrefixedId(prefix: string, existing: Iterable<string>, start = 1): string {
+  const taken = new Set(existing);
+  let index = Math.max(start, taken.size + start);
+  while (taken.has(prefix + index)) index++;
+  return prefix + index;
+}
+
 export function addStudy(state: PreviewState, study: Study): PreviewState {
   const { goal, input } = study;
   const projectId = conversationScope(state, study.chatId, study.projectId);
   if (!input.posts.length && !input.facts?.length) throw new Error("A study needs posts");
-  const chatId = study.chatId ?? study.backend?.conversation_id ?? "C" + (state.chats.length + 1);
-  const id = study.backend?.run_id ?? "S" + (state.reports.length + 1);
+  const chatId =
+    study.chatId ??
+    study.backend?.conversation_id ??
+    nextPrefixedId("C", state.chats.map((c) => c.id), 1);
+  const id =
+    study.backend?.run_id ??
+    nextPrefixedId("S", state.reports.map((r) => r.id), 1);
   if (state.reports.some((r) => r.id === id)) return state;
   const title = goals[goal];
   const report: Report = { ...input, id, chatId, projectId, goal, title, backend: study.backend };

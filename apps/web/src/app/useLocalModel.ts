@@ -18,33 +18,39 @@ export function useLocalModel() {
   const [busy, setBusy] = useState<Operation>();
   const [problem, setProblem] = useState<Copy>();
   const lock = useRef(false);
+  const generation = useRef(0);
   const conversations = useRef(new Map<string, Cursor>());
 
-  function begin(operation: Operation) {
-    if (lock.current) return false;
+  function begin(operation: Operation, force = false) {
+    if (lock.current && !force) return false;
     lock.current = true;
     setBusy(operation);
     setProblem(undefined);
     return true;
   }
-  function finish() {
+  function finish(gen: number) {
+    if (gen !== generation.current) return;
     lock.current = false;
     setBusy(undefined);
   }
 
   async function configure(config?: ConnectRequest) {
-    if (!begin(config ? "connect" : "disconnect")) return;
+    const disconnecting = !config;
+    if (!begin(disconnecting ? "disconnect" : "connect", disconnecting)) return;
+    const gen = ++generation.current;
     conversations.current.clear();
     setActive(undefined);
     try {
       if (config) {
         const result = await connectModel(config);
+        if (gen !== generation.current) return false;
         setActive({ endpoint: config.endpoint, model: config.model, session: result.session });
       } else {
         await disconnectModel();
       }
       return true;
     } catch (reason) {
+      if (gen !== generation.current) return false;
       if (reason === "credential_unavailable" || reason === "profile_changed") {
         setProblem([
           "Saved settings unavailable. Check Keychain or use a temporary connection.",
@@ -61,7 +67,7 @@ export function useLocalModel() {
           : ["Connection lost. Demo mode is active.", "连接已断开，已返回演示模式。"],
       );
     } finally {
-      finish();
+      finish(gen);
     }
   }
 
@@ -72,6 +78,7 @@ export function useLocalModel() {
     options: ChatOptions = {},
   ) {
     if (!active || !begin("send")) return false;
+    const gen = generation.current;
     const cursor = (!options.one_shot ? conversations.current.get(chatId) : undefined) ?? {
       id: chatId,
       turn: 0,
@@ -86,10 +93,12 @@ export function useLocalModel() {
     sendMessage(payload)
       .then(
         (result) => {
+          if (gen !== generation.current) return;
           if (!options.one_shot) conversations.current.set(chatId, { id: cursor.id, turn: result.turn });
           done([result.text, result.text], false);
         },
         (reason: unknown) => {
+          if (gen !== generation.current) return;
           const error: Copy =
             reason === "model_unavailable"
               ? [
@@ -108,7 +117,7 @@ export function useLocalModel() {
           done(error, true);
         },
       )
-      .finally(finish);
+      .finally(() => finish(gen));
     return true;
   }
   return { active, busy, problem, configure, ask };

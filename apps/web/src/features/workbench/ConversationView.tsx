@@ -19,8 +19,17 @@ export function ConversationView() {
   const last = chat?.turns.at(-1);
   const suggested = last?.research === "suggested" ? recommendGoal(last.user[0]) : undefined;
   const feed = useRef<HTMLDivElement>(null);
+  const lastConversation = useRef(conversationId);
+  const lastTurns = useRef(chat?.turns.length ?? 0);
   useLayoutEffect(() => {
-    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+    const el = feed.current;
+    if (!el) return;
+    const switched = lastConversation.current !== conversationId;
+    const appended = (chat?.turns.length ?? 0) > lastTurns.current;
+    lastConversation.current = conversationId;
+    lastTurns.current = chat?.turns.length ?? 0;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 120;
+    if (switched || appended || nearBottom) el.scrollTop = el.scrollHeight;
   }, [conversationId, chat?.turns.length, chat?.turns.at(-1)?.phase]);
   if (!chat) return <Navigate replace to={paths.history} state={{ missing: true }} />;
   return (
@@ -39,7 +48,7 @@ export function ConversationView() {
             const run = runs.find((r) => r.id === turn.runId);
             const report = reports.find((r) => r.id === turn.runId);
             return (
-              <article key={i} className="turn">
+              <article key={turn.messageId ?? turn.runId ?? i} className="turn">
                 <p className="bubble">{label(turn.user)}</p>
                 <div className="reply">
                   <img src="/alder.svg" width="27" height="27" alt="ALDER" />
