@@ -1,5 +1,6 @@
 import { desktop } from "../../core/ipc/sample";
 import { lazy, Suspense, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Link,
   Navigate,
@@ -20,7 +21,10 @@ import {
   Sparkles,
   Pencil,
   Plus,
+  Trash2,
 } from "lucide-react";
+import { ActionMenu, type Point } from "../../app/ChatLink";
+import { DeleteWorkspaceDialog } from "./DeleteDialogs";
 import { choiceKey } from "../../app/useModelChoices";
 import { useDesk } from "../../app/Workspace";
 import { detail, paths, reportPath } from "../../app/navigation/paths";
@@ -44,6 +48,8 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
   const location = useLocation();
   const { say, label, stations, projects, reports, stationError, restoreStations, projectDrafts, movedDraft } = useDesk();
   const [open, setOpen] = useState(false);
+  const [stationMenu, setStationMenu] = useState<{ station: Station; point: Point }>();
+  const [deletingStation, setDeletingStation] = useState<Station>();
   if (projectId) {
     const project = projects.find((p) => p.id === projectId);
     if (project && newChat) return <WorkbenchView key={location.key} project={project} />;
@@ -91,14 +97,18 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
     <div className="scroll">
       <section className="content projects">
         <h1 className="workspace-heading">
-          <Layers3 size={25} aria-hidden="true" />
+          <span className="workspace-heading-icon" aria-hidden="true">
+            <Layers3 size={16} />
+          </span>
           {say("Personal workspaces", "个人工作站")}
         </h1>
         <div className="card project-overview project-start project-create-bar">
           <div className="row">
             <div className="project-create-copy">
               <strong>
-                <FolderTree size={17} aria-hidden="true" />
+                <span className="project-create-icon" aria-hidden="true">
+                  <FolderTree size={15} />
+                </span>
                 {say("One workspace, many projects", "一个工作站，多个项目")}
               </strong>
               <small>
@@ -108,7 +118,11 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
                 )}
               </small>
             </div>
-            <button className="primary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <button
+              className="primary accent-action"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
               <Plus size={15} />
               {say("New workspace", "创建工作站")}
             </button>
@@ -126,7 +140,15 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
             const count = projects.filter((p) => p.stationId === s.id).length;
             const Icon = folder ? FolderOpen : Layers3;
             return (
-              <Link className="card project-item" to={detail("station", s.id)} key={s.id}>
+              <Link
+                className="card project-item"
+                to={detail("station", s.id)}
+                key={s.id}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  setStationMenu({ station: s, point: { x: event.clientX, y: event.clientY } });
+                }}
+              >
                 <div className="row">
                   <Icon size={17} />
                   <small>
@@ -143,15 +165,41 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
                 <strong>{s.name}</strong>
                 {!folder && s.objective && <p>{s.objective}</p>}
                 <small>
-                  {count}{" "}
-                  {folder
-                    ? say(count === 1 ? "task" : "tasks", "个任务")
-                    : say(count === 1 ? "project" : "projects", "个项目")}
+                  {count} {say(count === 1 ? "project" : "projects", "个项目")}
                 </small>
               </Link>
             );
           })}
         </div>
+        {stationMenu &&
+          createPortal(
+            <ActionMenu
+              point={stationMenu.point}
+              label={say("Workspace actions", "工作站操作")}
+              close={() => setStationMenu(undefined)}
+              dismiss={() => setStationMenu(undefined)}
+            >
+              <button
+                role="menuitem"
+                className="delete-project"
+                onClick={() => {
+                  const target = stationMenu.station;
+                  setStationMenu(undefined);
+                  setDeletingStation(target);
+                }}
+              >
+                <Trash2 size={15} />
+                {say("Delete workspace", "删除工作站")}
+              </button>
+            </ActionMenu>,
+            document.body,
+          )}
+        {deletingStation && (
+          <DeleteWorkspaceDialog
+            station={deletingStation}
+            close={() => setDeletingStation(undefined)}
+          />
+        )}
         {visible.length > 0 && (
           <>
             <h2>{say("Unassigned reports", "未归入项目的报告")}</h2>
@@ -177,6 +225,7 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
 function StationHome({ station }: { station: Station }) {
   const { say, label, projects, chats, local, recommendations, editorDrafts } = useDesk();
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const go = useNavigate();
   const start = (question?: string) =>
     void go(detail("newProject", station.id), { state: { question } });
@@ -209,10 +258,21 @@ function StationHome({ station }: { station: Station }) {
         <div className="row">
           <h1>{station.name}</h1>
           {!editor && !editorDrafts.current.has(station.id) && (
-            <button className="subtle" onClick={() => setEditing(true)}>
-              <Pencil size={14} />
-              {say("Workspace wizard", "工作站向导")}
-            </button>
+            <>
+              <button className="subtle" onClick={() => setEditing(true)}>
+                <Pencil size={14} />
+                {say("Workspace wizard", "工作站向导")}
+              </button>
+              <button
+                type="button"
+                className="subtle danger-subtle"
+                aria-haspopup="dialog"
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 size={14} />
+                {say("Delete workspace", "删除工作站")}
+              </button>
+            </>
           )}
         </div>
         <nav className="project-tabs" aria-label={say("Workspace pages", "工作站页面")}>
@@ -255,8 +315,8 @@ function StationHome({ station }: { station: Station }) {
                     ? say("Projects", "我的项目")
                     : say("Create your first project", "先创建一个项目")}
                 </strong>
-                <button className="primary" onClick={() => start()}>
-                  <Plus size={15} />
+                <button className="primary accent-action" onClick={() => start()}>
+                  <Plus size={14} />
                   {say("New project", "新建项目")}
                 </button>
               </div>
@@ -336,6 +396,9 @@ function StationHome({ station }: { station: Station }) {
         )}
         {editing && (
           <ProjectWizard kind="station" station={station} close={() => setEditing(false)} />
+        )}
+        {deleting && (
+          <DeleteWorkspaceDialog station={station} close={() => setDeleting(false)} />
         )}
       </section>
     </div>

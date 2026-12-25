@@ -59,6 +59,35 @@ export function withoutProject(state: PreviewState, id: string): PreviewState {
   };
 }
 
+export function withoutChat(state: PreviewState, id: string): PreviewState {
+  if (!state.chats.some((c) => c.id === id)) return state;
+  return {
+    ...state,
+    chats: state.chats.filter((c) => c.id !== id),
+  };
+}
+
+export function withoutStation(state: PreviewState, id: string): PreviewState {
+  if (!state.stations.some((s) => s.id === id)) return state;
+  const childIds = new Set(state.projects.filter((p) => p.stationId === id).map((p) => p.id));
+  return {
+    ...state,
+    stations: state.stations.filter((s) => s.id !== id),
+    projects: state.projects.filter((p) => p.stationId !== id),
+    chats: state.chats.map((chat) =>
+      chat.projectId && childIds.has(chat.projectId)
+        ? { ...chat, projectId: undefined, turns: chat.turns.map((turn) => ({ ...turn, privateTurn: true })) }
+        : chat,
+    ),
+    reports: state.reports.map((report) => {
+      const pid = reportProject(report);
+      return pid && childIds.has(pid)
+        ? { ...report, projectId: undefined, linkedProjectId: undefined }
+        : report;
+    }),
+  };
+}
+
 export function changeProject(state: PreviewState, change: ProjectChange): PreviewState {
   if ("stationId" in change && !state.stations.some((s) => s.id === change.stationId)) return state;
   if (change.kind === "createStation" || change.kind === "editStation") {

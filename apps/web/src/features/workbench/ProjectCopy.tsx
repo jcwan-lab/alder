@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Select } from "../../components/Select";
 import { useDesk } from "../../app/Workspace";
 import { detail } from "../../app/navigation/paths";
 import { choiceKey } from "../../app/useModelChoices";
@@ -46,29 +47,32 @@ export function ProjectCopy({ chat }: { chat: Chat }) {
             "只复制已保存的可复用问答。原会话不变，不带入授权或附件，不自动发送。",
           )}
         </p>
-        <select
-          aria-label={say("Project", "项目")}
-          value={project}
-          onChange={(e) => setProject(e.target.value)}
-        >
-          <option value="">{say("Choose project", "选择项目")}</option>
-          {projects.map((p) => (
-            <option value={p.id} key={p.id}>
-              {stations.find((s) => s.id === p.stationId)?.name} · {p.name} · {p.id.slice(0, 6)}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label={say("Range", "范围")}
-          value={count}
-          onChange={(e) => setCount(Number(e.target.value))}
-        >
-          {eligible.slice(-6).map((_, i) => (
-            <option value={i + 1} key={i}>
-              {say("Last ", "最近 ") + (i + 1) + say(" turns", " 轮")}
-            </option>
-          ))}
-        </select>
+        <div className="source-search">
+          <Select
+            ariaLabel={say("Project", "项目")}
+            value={project}
+            placeholder={say("Choose project", "选择项目")}
+            options={[
+              { value: "", label: say("Choose project", "选择项目") },
+              ...projects.map((p) => ({
+                value: p.id,
+                label: `${stations.find((s) => s.id === p.stationId)?.name ?? ""} · ${p.name}`,
+                meta: p.id.slice(0, 6),
+              })),
+            ]}
+            onChange={setProject}
+          />
+          <Select
+            size="compact"
+            ariaLabel={say("Range", "范围")}
+            value={String(count)}
+            options={eligible.slice(-6).map((_, i) => ({
+              value: String(i + 1),
+              label: say("Last ", "最近 ") + (i + 1) + say(" turns", " 轮"),
+            }))}
+            onChange={(val) => setCount(Number(val))}
+          />
+        </div>
         <small>{preview}</small>
         {combined.length > 12000 && (
           <p role="alert">

@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { Select } from "../../components/Select";
 import { desktop } from "../../core/ipc/sample";
 import { ResearchChoices } from "./ResearchChoices";
 import { Steps } from "../workbench/run/TaskProgress";
@@ -425,14 +426,17 @@ function StudyGuide({
           {!chatId && !projectId && projects.length > 0 && (
             <label className="line">
               {say("Project", "项目")}
-              <select disabled={busy} value={project} onChange={(e) => setProject(e.target.value)}>
-                <option value="">{say("One-time study", "仅本次")}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.id}
-                  </option>
-                ))}
-              </select>
+              <Select
+                size="compact"
+                disabled={busy}
+                ariaLabel={say("Project", "项目")}
+                value={project}
+                options={[
+                  { value: "", label: say("One-time study", "仅本次") },
+                  ...projects.map((p) => ({ value: p.id, label: p.name, meta: p.id.slice(0, 6) })),
+                ]}
+                onChange={setProject}
+              />
             </label>
           )}
           {desktop && (

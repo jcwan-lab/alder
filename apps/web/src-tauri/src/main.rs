@@ -63,6 +63,7 @@ fn main() {
             desk_action,
             inspect_workspace,
             discard_workspace,
+            delete_workspace,
             save_workspace,
             list_workspaces,
             save_project,
@@ -88,6 +89,7 @@ fn main() {
             list_conversations,
             get_conversation,
             rename_conversation,
+            delete_conversation,
             get_model_profile,
             list_model_profiles,
             import_model_profile,
@@ -115,8 +117,13 @@ async fn list_models(
 async fn send_message(
     state: tauri::State<'_, Sidecar>,
     payload: Message,
+    on_event: tauri::ipc::Channel<sidecar::StreamEvent>,
 ) -> Result<Answer, &'static str> {
-    state.send(&payload).await
+    state
+        .send_stream(&payload, move |event| {
+            let _ = on_event.send(event);
+        })
+        .await
 }
 
 #[tauri::command]

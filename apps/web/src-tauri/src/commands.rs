@@ -206,6 +206,20 @@ pub async fn rename_conversation(
 }
 
 #[tauri::command]
+pub async fn delete_conversation(
+    state: tauri::State<'_, Sidecar>,
+    payload: ConversationRef,
+) -> Result<ConversationRef, &'static str> {
+    match state
+        .request(CommandKind::DeleteConversation(&payload))
+        .await?
+    {
+        Response::ConversationRef(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
 pub async fn get_conversation(
     state: tauri::State<'_, Sidecar>,
     payload: HistoryQuery,
@@ -228,6 +242,19 @@ pub async fn discard_workspace(
 ) -> Result<WorkspaceRef, &'static str> {
     match state
         .request(CommandKind::DiscardWorkspace(&payload))
+        .await?
+    {
+        Response::WorkspaceRef(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+#[tauri::command]
+pub async fn delete_workspace(
+    state: tauri::State<'_, Sidecar>,
+    payload: WorkspaceRef,
+) -> Result<WorkspaceRef, &'static str> {
+    match state
+        .request(CommandKind::DeleteWorkspace(&payload))
         .await?
     {
         Response::WorkspaceRef(result) => Ok(result),

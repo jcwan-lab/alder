@@ -9,8 +9,8 @@ import { RunStatus } from "../core/enums";
 import { desktopState } from "../core/ipc/desktop";
 import { checkHealth } from "../core/ipc/client";
 import { confirmMemory, deleteProject, listProjects, saveProject, type MemoryPreview } from "../core/ipc/projects";
-import type { Project } from "../core/preview/research";
-import { listWorkspaces, saveWorkspace } from "../core/ipc/workspaces";
+import type { Project, Station } from "../core/preview/research";
+import { deleteWorkspace, listWorkspaces, saveWorkspace } from "../core/ipc/workspaces";
 import * as prefIpc from "../core/ipc/preferences";
 import {
   applyLocalPreferenceUpdate,
@@ -23,12 +23,19 @@ import { fileRecord, type FileSnapshot } from "../core/ipc/filingTypes";
 import * as tasks from "../core/ipc/tasks";
 import { comparison, exampleFacts } from "../core/preview/comparisons";
 import type { ProjectProfile } from "../core/preview/projectTemplates";
-import { changeProject, withoutProject, type ProjectChange } from "../core/preview/projects";
+import {
+  changeProject,
+  withoutChat,
+  withoutProject,
+  withoutStation,
+  type ProjectChange,
+} from "../core/preview/projects";
 import { sameStudy } from "../core/preview/taskView";
 import type { Snapshot, Result } from "../core/ipc/taskTypes";
 import { sample,tableDraft } from "../core/preview/research";
 import { chatTitle, withTitle, hasSavedMessages } from "../core/preview/recentChats";
 import { initialLocale, messages, saveLocale, type Locale } from "../core/locale";
+import { initialMaxTokens, saveMaxTokens } from "../core/tokenLimit";
 import type { HealthResponse } from "../core/types";
 import { useRecommendations } from "./useRecommendations";
 import { useMemoryHints } from "./useMemoryHints";
@@ -44,8 +51,10 @@ import {
   previewTurn,
   transition,
   type Changes,
+  type Chat,
   type Copy,
   type Run,
+  type ThinkingStep,
   type Turn,
 } from "../core/preview/workspace";
 
@@ -53,6 +62,8 @@ type Connection =
   { phase: "checking" | "failed" | "preview" } | { phase: "ready"; health: HealthResponse; time: Date };
 function useStateModel() {
   const [locale, setLocale] = useState(initialLocale);
+  const [maxTokens, setMaxTokensState] = useState(initialMaxTokens);
+  const setMaxTokens = (value: number) => setMaxTokensState(saveMaxTokens(value));
   const [saved, setSaved] = useState(true);
   const [connection, setConnection] = useState<Connection>({ phase: desktop ? "checking" : "preview" });
   const [attempt, setAttempt] = useState(0);
@@ -210,6 +221,57 @@ function useStateModel() {
     setPreferences((old) => old.filter((p) => p.scope_type !== "project" || p.scope_id !== project.id));
     update((old) => withoutProject(old, project.id));
     if (project.revision) void refreshContext();
+  }
+  async function removeChat(chat: Chat) {
+    const busyRun = runs.some(
+      (r) =>
+        r.chatId === chat.id &&
+        (r.status === RunStatus.WAITING_APPROVAL ||
+          r.status === RunStatus.COMMITTING ||
+          r.status === RunStatus.INSPECTING),
+    );
+    if (busyRun || chat.turns.some((turn) => turn.phase === "sending")) {
+      throw new Error("chat_busy");
+    }
+    if (desktop && /^[0-9a-f]{32}$/.test(chat.id)) {
+      await filing.deleteConversation(chat.id);
+    }
+    memoryHints.cancel();
+    const scope = choiceKey(chat.id, chat.projectId);
+    projectDrafts.current.delete(scope);
+    desktopState.draft(scope, "");
+    update((old) => withoutChat(old, chat.id));
+  }
+  async function removeStation(station: Station) {
+    const childIds = new Set(projects.filter((p) => p.stationId === station.id).map((p) => p.id));
+    const editing =
+      editorDrafts.current.has(station.id) ||
+      Array.from(childIds).some((pid) => editorDrafts.current.has(pid));
+    const sending = chats.some(
+      (chat) =>
+        chat.projectId &&
+        childIds.has(chat.projectId) &&
+        chat.turns.some((turn) => turn.phase === "sending"),
+    );
+    if (editing || sending) throw new Error("station_busy");
+    if (desktop && /^[0-9a-f]{32}$/.test(station.id)) {
+      await deleteWorkspace(station.id);
+    }
+    memoryHints.cancel();
+    for (const pid of childIds) {
+      const scope = choiceKey(undefined, pid);
+      projectDrafts.current.delete(scope);
+      desktopState.draft(scope, "");
+    }
+    setPreferences((old) =>
+      old.filter(
+        (p) =>
+          !(p.scope_type === "workspace" && p.scope_id === station.id) &&
+          !(p.scope_type === "project" && childIds.has(p.scope_id)),
+      ),
+    );
+    update((old) => withoutStation(old, station.id));
+    if (desktop) void refreshContext();
   }
   async function applyMemory(review: MemoryPreview) {
     const changed = await confirmMemory(review);
@@ -537,7 +599,7 @@ function useStateModel() {
     const startedAt = Date.now();
     const started = performance.now();
     const turn: Turn = local.active
-      ? { user, startedAt, messageId, answer: ["Thinking…", "正在回复…"], phase: "sending", model: selection?.model ?? local.active.model }
+      ? { user, startedAt, messageId, answer: ["", ""], phase: "sending", model: selection?.model ?? local.active.model }
       : { ...previewTurn(user, project), timing: { completed_at_ms: Date.now(), elapsed_ms: Math.round(performance.now() - started) } };
     // SQLite owns regular model turns. Project and demo turns have no SQLite message.
     if (policy.privateTurn) turn.privateTurn = true;
@@ -548,26 +610,98 @@ function useStateModel() {
       const existing = chats.find((chat) => chat.id === chatId);
       const canName = saveChat && !review?.private_turn && !tableDraft(text) &&
         (!existing || (!existing.renamed && existing.turns.every((t) => t.phase === "failed")));
+      let streamed = "";
+      let thinkingText = "";
+      let steps: ThinkingStep[] = [];
+      let raf = 0;
+      const markStep = (kind: ThinkingStep["kind"]) => {
+        const now = Date.now();
+        const last = steps[steps.length - 1];
+        if (last?.kind === kind) return;
+        const closed = last && !last.finishedAt ? [...steps.slice(0, -1), { ...last, finishedAt: now }] : steps;
+        steps = [...closed, { kind, startedAt: now }];
+      };
+      const flushStream = () => {
+        raf = 0;
+        const answerSnap = streamed;
+        const thinkingSnap = thinkingText;
+        const stepsSnap = steps;
+        update((old) => ({
+          ...old,
+          chats: old.chats.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  turns: c.turns.map((t) =>
+                    t.phase === "sending" && t.startedAt === startedAt
+                      ? {
+                          ...t,
+                          answer: [answerSnap, answerSnap],
+                          thinking: thinkingSnap || undefined,
+                          steps: stepsSnap.length ? stepsSnap : undefined,
+                        }
+                      : t,
+                  ),
+                }
+              : c,
+          ),
+        }));
+      };
       const sent = local.ask(
         conversationId,
         text,
         (answer, failed, number, receipt, timing) => {
+          if (raf) {
+            window.cancelAnimationFrame(raf);
+            raf = 0;
+          }
+          const finishedNow = Date.now();
+          const finalSteps = steps.map((s) => (s.finishedAt ? s : { ...s, finishedAt: finishedNow }));
           if (!failed) {
             void suggest?.afterReply(number);
             if (canName) void nameConversation(id, session, text, !!messageId);
           }
+          const finalAnswer: Copy =
+            failed && streamed.trim() && answer[0].startsWith("Stopped.")
+              ? [streamed + "\n\n*(Stopped)*", streamed + "\n\n*(已停止生成)*"]
+              : answer;
           const completed: Turn = {
-            ...turn, answer, receipt, phase: failed ? "failed" : "answered",
+            ...turn,
+            answer: finalAnswer,
+            thinking: thinkingText.trim() ? thinkingText : undefined,
+            steps: finalSteps.length ? finalSteps : undefined,
+            receipt,
+            phase: failed ? "failed" : "answered",
             timing: timing ?? { completed_at_ms: Date.now(), elapsed_ms: Math.round(performance.now() - started) },
           };
           update((old) => ({
             ...old,
             chats: old.chats.map((c) =>
-              c.id === id ? { ...c, turns: c.turns.map((t) => (t === turn ? completed : t)) } : c,
+              c.id === id
+                ? {
+                    ...c,
+                    turns: c.turns.map((t) =>
+                      t === turn || (t.phase === "sending" && t.startedAt === startedAt)
+                        ? completed
+                        : t,
+                    ),
+                  }
+                : c,
             ),
           }));
         },
-        { request_id: messageId, memory: suggest?.binding, selection,review },
+        { request_id: messageId, memory: suggest?.binding, selection, review, max_tokens: maxTokens },
+        (event) => {
+          if (event.event === "chunk") {
+            streamed += event.delta;
+          } else if (event.event === "thinking") {
+            thinkingText += event.delta;
+            if (!steps.some((s) => s.kind === "thinking")) markStep("thinking");
+          } else if (event.event === "step") {
+            markStep(event.step);
+          }
+          if (!raf) raf = window.requestAnimationFrame(flushStream);
+        },
       );
       if (!sent) return;
       local.choices.bind(scope, id, selection);
@@ -641,6 +775,8 @@ function useStateModel() {
     registerStation,
     registerProject,
     removeProject,
+    removeChat,
+    removeStation,
     applyMemory,
     memoryHints,
     restored,
@@ -675,6 +811,8 @@ function useStateModel() {
     availableHistory: (chat?: string) => chat ? local.availableHistory(owners.current.get(chat) ?? chat) : 0,
     modelDraft,
     setModelDraft,
+    maxTokens,
+    setMaxTokens,
     local,
     send,
     start,

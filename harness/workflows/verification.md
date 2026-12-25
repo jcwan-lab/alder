@@ -35,6 +35,7 @@
 
 ## M3 本地验证记录
 
+- **2026-12-26 · release/1.1.0 收尾回归**：Python 372 项通过（含原生无 System Prompt 对话、SSE 三轨流式 `chunk/thinking/step`、`<thought>` 分离、`max_tokens` 边界校验、`delete_conversation` / `delete_workspace` 级联清理且本地文件零改动）、Ruff 0 告警；前端 94 项通过（含 `withoutChat` / `withoutStation`、`clampOutputTokens`），生产构建通过；Rust + 打包 `alder-sidecar` 集成测试 20 项通过（1 项需解锁钥匙串测试跳过）；桌面包 `--check-sidecar` 返回 `ok`、`1.1.0`、`sqlite`。原生应用内已使用真实 Gemini 模型实测流式展开、思考时间线、上限提示与删除流程；OpenAI / DeepSeek / Claude / 本机 Ollama 实机账号与多窗口并发仍标记为待验。
 - [后端用例](../../tests/test_desk.py)覆盖临时 SQLite 库、空白与同名项目、两个客户端的版本失效、撤权、授权到期、文件变更、引用隔离和取消。Python 358 项通过。
 - Web 81 项通过，生产资源构建通过。Chrome 中文界面以模拟原生桥连接真实 Python Sidecar、合成目录与回环模型。走通两种注册、命名、手查、模型选工具、引用、建议手改与应用、遗忘、撤权、表格改动重确认和页面重载。重连追问含获准的标记，未含已遗忘背景或未选文件正文。
 - 打包桥 Rust 18 项通过，1 项需要解锁钥匙串的测试跳过。桌面包 `--check-sidecar` 返回 `ok`、`1.1.0`、`sqlite`。本机原生面板、真实模型和真实多窗口见[人工验收清单](../plan/release_1.1.0/acceptance.md)。没有对个人目录或已安装应用执行升级。

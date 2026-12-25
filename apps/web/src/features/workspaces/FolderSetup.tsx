@@ -73,8 +73,8 @@ export function WorkspaceStart({ busy, setBusy, startBlank, registered }: StartP
             <small>
               {desktop
                 ? say(
-                    "Start a task right away. Choosing a folder gives all tasks here ongoing read-only search of its code and documents.",
-                    "选好目录就能开始任务。此工作站下的所有任务都可持续只读检索其中的代码和文档。",
+                    "Start a project right away. Choosing a folder gives all projects here ongoing read-only search of its code and documents.",
+                    "选好目录就能开始项目。此工作站下的所有项目都可持续只读检索其中的代码和文档。",
                   )
                 : say(
                     "Open the desktop app to register a local folder.",

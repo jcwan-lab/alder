@@ -14,6 +14,7 @@ import {
   type ReplyTiming,
   type Effort,
   type ConnectRequest,
+  type StreamEvent,
 } from "../core/ipc/chat";
 import type { Copy } from "../core/preview/workspace";
 
@@ -150,6 +151,7 @@ export function useLocalModel() {
     text: string,
     done: (answer: Copy, failed: boolean, turn?: number, receipt?: Receipt, timing?: ReplyTiming) => void,
     options: ChatOptions = {},
+    onStream?: (event: StreamEvent) => void,
   ) {
     if (!active || blocked(chatId)) return false;
     const stop = () =>
@@ -169,7 +171,15 @@ export function useLocalModel() {
       turn: cursor.turn + 1,
       text,
     };
-    sendMessage(payload)
+    sendMessage(
+      payload,
+      onStream
+        ? (event) => {
+            if (pending.current.get(chatId) !== stop) return;
+            onStream(event);
+          }
+        : undefined,
+    )
       .then(
         (result) => {
           if (pending.current.get(chatId) !== stop) return;

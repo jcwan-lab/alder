@@ -1,5 +1,6 @@
 """In-memory chat connection with opt-in, bounded workspace reads."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from threading import Event, Lock
 from time import monotonic, time_ns
@@ -33,6 +34,7 @@ from alder.models.local_chat import (
     LocalChat,
     ModelUnavailable,
     PartialAnswer,
+    StreamCancelled,
 )
 from alder.storage.history import PlanConflict
 from apps.sidecar.schemas.conversations import Answer, Connected, Disconnected, SendMessage
@@ -218,7 +220,14 @@ class Conversations:
         self._session = uuid4().hex
         return Connected(session=self._session)
 
-    def send(self, message: SendMessage, tasks: TaskService | None = None) -> Answer:
+    def send(
+        self,
+        message: SendMessage,
+        tasks: TaskService | None = None,
+        on_delta: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+        on_step: Callable[[str], None] | None = None,
+    ) -> Answer:
         with self._lock:
             if message.session != self._session or not self._model:
                 raise SessionExpired
@@ -228,7 +237,14 @@ class Conversations:
             stop = Event()
             self._running[key] = stop
         try:
-            return self._send(message, tasks, stop)
+            return self._send(
+                message,
+                tasks,
+                stop,
+                on_delta=on_delta,
+                on_thinking=on_thinking,
+                on_step=on_step,
+            )
         finally:
             with self._lock:
                 self._running.pop(key, None)
@@ -259,7 +275,16 @@ class Conversations:
                 flag.set()
             self._chats.pop(key, None)
 
-    def _send(self, message: SendMessage, tasks: TaskService | None, stop: Event) -> Answer:
+    def _send(
+        self,
+        message: SendMessage,
+        tasks: TaskService | None,
+        stop: Event,
+        *,
+        on_delta: Callable[[str], None] | None = None,
+        on_thinking: Callable[[str], None] | None = None,
+        on_step: Callable[[str], None] | None = None,
+    ) -> Answer:
         model = self._model
         if model is None or self._session != message.session:
             raise SessionExpired
@@ -355,6 +380,7 @@ class Conversations:
             started = monotonic()
             try:
                 truncated = False
+                truncated_in_thought = False
                 omitted = 0
                 access: AutoAccess | None = None
                 auto_partial: bool | None = None
@@ -365,10 +391,13 @@ class Conversations:
                     if review and review.auto_grant and isinstance(model.server, GeminiModel)
                     else None
                 )
+                effective_limit = message.max_tokens if message.max_tokens is not None else workspace_limit
                 if review:
                     workspace: WorkspaceContext | None = None
                     quotes = tasks.desk.verify(review) if tasks else ()
                     if review.auto_grant and tasks:
+                        if on_step is not None:
+                            on_step("workspace_search")
                         access = tasks.desk.automatic(
                             review,
                             message.session,
@@ -394,7 +423,7 @@ class Conversations:
                         review,
                         quotes,
                         workspace=workspace,
-                        output=workspace_limit or 4096,
+                        output=effective_limit or 4096,
                     )
                     context = window.messages
                     omitted = window.omitted
@@ -404,16 +433,36 @@ class Conversations:
                     raise Conflict
                 if access:
                     access.check()
-                if workspace_limit:
+                if on_delta is not None:
+                    text, receipt = model.stream_complete(
+                        context,
+                        message.selection,
+                        output_limit=effective_limit,
+                        on_delta=on_delta,
+                        on_thinking=on_thinking,
+                        on_step=on_step,
+                        stop=stop,
+                    )
+                elif effective_limit:
                     text, receipt = model.complete(
-                        context, message.selection, output_limit=workspace_limit
+                        context, message.selection, output_limit=effective_limit
                     )
                 elif message.selection:
                     text, receipt = model.complete(context, message.selection)
                 else:
                     text, receipt = model.answer(context), None
+            except StreamCancelled:
+                if not chat.turn:
+                    with self._lock:
+                        self._chats.pop(key, None)
+                raise Conflict from None
             except PartialAnswer as partial:
-                text, receipt, truncated = partial.text, partial.receipt, True
+                text, receipt, truncated, truncated_in_thought = (
+                    partial.text,
+                    partial.receipt,
+                    True,
+                    partial.in_thought,
+                )
             except Exception:
                 if not chat.turn:
                     with self._lock:
@@ -433,7 +482,10 @@ class Conversations:
                 epoch=review.epoch if review else None,
                 input_estimate=sum(cost(m.text) for m in context),
                 output_estimate=cost(text),
+                max_tokens=effective_limit
+                or (4096 if message.selection and message.selection.effort not in (None, "off") else 1024),
                 truncated=truncated,
+                truncated_in_thought=truncated_in_thought,
                 omitted=omitted,
                 endpoint=review.endpoint if review else None,
                 model=review.model if review else None,

@@ -17,6 +17,11 @@ import {
 } from "./research.ts";
 
 export type Copy = readonly [string, string];
+export type ThinkingStep = {
+  kind: import("../ipc/chat.ts").StreamStepKind;
+  startedAt: number;
+  finishedAt?: number;
+};
 export type Turn = {
   privateTurn?:boolean;
   citations?:{path:string;version:string;first:number;last:number}[];
@@ -26,6 +31,8 @@ export type Turn = {
   messageId?: string;
   user: Copy;
   answer: Copy;
+  thinking?: string;
+  steps?: ThinkingStep[];
   runId?: string;
   research?: "suggested" | "report";
   focus?: Focus;

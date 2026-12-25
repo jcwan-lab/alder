@@ -69,9 +69,12 @@
   background: var(--hover);
 }
 .editor-files button[aria-pressed="true"] {
-  background: var(--selected);
+  background: var(--violet-soft);
   color: var(--ink);
-  font-weight: 550;
+  font-weight: 500;
+}
+.editor-files button[aria-pressed="true"] svg {
+  color: var(--violet);
 }
 .editor-files small,
 .editor-refine small,
@@ -170,14 +173,14 @@
 .editor-section textarea:focus,
 .editor-refine input[type="text"]:focus {
   outline: none;
-  box-shadow: 0 0 0 3px var(--edge);
-  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--violet-line);
 }
 .editor-refine {
   padding: 10px 13px 13px;
   border-radius: 12px;
-  background: var(--canvas);
-  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--violet-soft) 45%, var(--canvas));
+  border: 1px solid var(--violet-line);
   margin: 2px 0 16px;
   scroll-margin-top: 78px;
 }
@@ -190,7 +193,7 @@
 }
 .editor-quote {
   background: var(--paper);
-  border-left: 3px solid var(--ink);
+  border-left: 2.5px solid var(--violet);
   padding: 9px 10px;
   margin: 8px 0 12px;
   border-radius: 3px 8px 8px 3px;

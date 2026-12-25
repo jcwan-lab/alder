@@ -97,7 +97,7 @@ pub(super) fn validate(response: &Response, cmd: CommandKind<'_>) -> bool {
                             && (item.state == "read" || item.excerpt.is_empty())
                     })
         }
-        (Response::WorkspaceRef(r), CommandKind::DiscardWorkspace(q)) => {
+        (Response::WorkspaceRef(r), CommandKind::DiscardWorkspace(q) | CommandKind::DeleteWorkspace(q)) => {
             key(&r.workspace_id) && r.workspace_id == q.workspace_id
         }
         (Response::WorkspaceRecord(r), CommandKind::SaveWorkspace(q)) => {

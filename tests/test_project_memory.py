@@ -313,3 +313,40 @@ def test_delete_matches_revision_preserves_siblings_and_rejects_replay(tmp_path:
         with pytest.raises(PlanConflict):
             service.delete_project(ref)
         assert service.save_project(create(parent)).station_id == parent
+
+
+def test_delete_workspace_and_conversation_preserve_user_files(tmp_path: Path) -> None:
+    from alder.contracts.filing import ConversationRef, ConversationTitle
+    from alder.contracts.tasks import RunQuery
+    from alder.contracts.workspaces import WorkspaceRef
+
+    path = tmp_path / "tasks.sqlite3"
+    folder = tmp_path / "workspace"
+    with TaskService(path) as service:
+        parent = station(service, folder)
+        marker = folder / "keep.txt"
+        marker.write_text("intact")
+        child = service.save_project(create(parent))
+        service.save_preference(rule(child))
+        chat_id = uuid4().hex
+        msg_id = uuid4().hex
+        service.reserve(chat_id, msg_id, "hello", 1, allow_new=True)
+        service.finish(chat_id, msg_id, "world")
+        service.rename_conversation(ConversationTitle(conversation_id=chat_id, title="Named"))
+        assert len(service.list_conversations(RunQuery()).conversations) == 1
+
+        chat_ref = ConversationRef(conversation_id=chat_id)
+        assert service.delete_conversation(chat_ref) == chat_ref
+        assert service.list_conversations(RunQuery()).conversations == ()
+
+        ws_ref = WorkspaceRef(workspace_id=parent)
+        epoch = service.desk.epoch()
+        assert service.delete_workspace(ws_ref) == ws_ref
+        assert service.desk.epoch() > epoch
+        assert marker.read_text() == "intact"
+    with TaskService(path) as service:
+        assert service.list_workspaces(WorkspaceQuery()).workspaces == ()
+        assert service.list_projects(WorkspaceQuery()).projects == ()
+        assert service.list_preferences(PreferenceQuery()).preferences == ()
+        with pytest.raises(PlanConflict):
+            service.delete_workspace(ws_ref)

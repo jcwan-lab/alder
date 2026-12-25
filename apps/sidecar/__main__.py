@@ -2,6 +2,7 @@
 
 import sqlite3
 import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
@@ -21,6 +22,9 @@ from apps.sidecar.protocol import (
     Request,
     RoutingHeader,
     SimpleRequest,
+    StreamChunk,
+    StreamStep,
+    StreamThinking,
     TaskRequest,
 )
 from apps.sidecar.services.conversations import (
@@ -59,7 +63,12 @@ def _parse(frame: bytes) -> ValidRequest | Failure:
 
 
 def _handle(
-    request: ValidRequest, chats: Conversations | None, tasks: TaskSession | None
+    request: ValidRequest,
+    chats: Conversations | None,
+    tasks: TaskSession | None,
+    on_delta: Callable[[str], None] | None = None,
+    on_thinking: Callable[[str], None] | None = None,
+    on_step: Callable[[str], None] | None = None,
 ) -> Reply | Failure:
     if isinstance(request, TaskRequest):
         if not tasks:
@@ -86,6 +95,8 @@ def _handle(
                 )
             if request.command == "discard_workspace":
                 return Reply(id=request.id, result=service.discard_workspace(request.payload))
+            if request.command == "delete_workspace":
+                return Reply(id=request.id, result=service.delete_workspace(request.payload))
             if request.command == "save_workspace":
                 return Reply(id=request.id, result=service.save_workspace(request.payload))
             if request.command == "list_workspaces":
@@ -136,6 +147,8 @@ def _handle(
                 return Reply(id=request.id, result=service.list_conversations(request.payload))
             if request.command == "rename_conversation":
                 return Reply(id=request.id, result=service.rename_conversation(request.payload))
+            if request.command == "delete_conversation":
+                return Reply(id=request.id, result=service.delete_conversation(request.payload))
             if request.command == "get_conversation":
                 return Reply(id=request.id, result=service.get_conversation(request.payload))
             if request.command == "start_run":
@@ -186,6 +199,9 @@ def _handle(
                         or request.payload.review
                     )
                     else None,
+                    on_delta=None if request.payload.one_shot else on_delta,
+                    on_thinking=None if request.payload.one_shot else on_thinking,
+                    on_step=None if request.payload.one_shot else on_step,
                 ),
             )
         if request.command == "disconnect_model":
@@ -234,7 +250,14 @@ def serve(reader: BinaryIO, writer: BinaryIO) -> None:
         tasks.close()
 
 
-def _route(request: ValidRequest, pool: ModelSessions, tasks: TaskSession) -> Reply | Failure:
+def _route(
+    request: ValidRequest,
+    pool: ModelSessions,
+    tasks: TaskSession,
+    on_delta: Callable[[str], None] | None = None,
+    on_thinking: Callable[[str], None] | None = None,
+    on_step: Callable[[str], None] | None = None,
+) -> Reply | Failure:
     try:
         if isinstance(request, ConnectRequest):
             return Reply(id=request.id, result=pool.connect(request.payload))
@@ -251,7 +274,14 @@ def _route(request: ValidRequest, pool: ModelSessions, tasks: TaskSession) -> Re
         client = pool.get(session) if session else None
         if request.command == "suggest_memory" and not session:
             client = Conversations()  # offline rule matching
-        return _handle(request, client, tasks)
+        return _handle(
+            request,
+            client,
+            tasks,
+            on_delta=on_delta,
+            on_thinking=on_thinking,
+            on_step=on_step,
+        )
     except SessionExpired:
         return Failure(id=request.id, error="session_expired")
     except ModelUnavailable:
@@ -275,9 +305,53 @@ def _serve(reader: BinaryIO, writer: BinaryIO, tasks: TaskSession, chats: ModelS
             writer.write(data)
             writer.flush()
 
+    def emit_chunk(request_id: int, delta: str) -> None:
+        if not delta:
+            return
+        for start in range(0, len(delta), 8192):
+            piece = delta[start : start + 8192]
+            data = StreamChunk(id=request_id, delta=piece).model_dump_json().encode() + b"\n"
+            if len(data) <= MAX_FRAME:
+                with output:
+                    writer.write(data)
+                    writer.flush()
+
+    def emit_thinking(request_id: int, delta: str) -> None:
+        if not delta:
+            return
+        for start in range(0, len(delta), 8192):
+            piece = delta[start : start + 8192]
+            data = StreamThinking(id=request_id, delta=piece).model_dump_json().encode() + b"\n"
+            if len(data) <= MAX_FRAME:
+                with output:
+                    writer.write(data)
+                    writer.flush()
+
+    def emit_step(request_id: int, step: str) -> None:
+        if step not in ("workspace_search", "thinking", "answering"):
+            return
+        data = StreamStep(id=request_id, step=step).model_dump_json().encode() + b"\n"
+        if len(data) <= MAX_FRAME:
+            with output:
+                writer.write(data)
+                writer.flush()
+
     def model_call(request: ValidRequest) -> None:
         try:
-            respond(_route(request, chats, tasks))
+            streaming = isinstance(request, MessageRequest) and not request.payload.one_shot
+            on_delta = (lambda delta: emit_chunk(request.id, delta)) if streaming else None
+            on_thinking = (lambda delta: emit_thinking(request.id, delta)) if streaming else None
+            on_step = (lambda step: emit_step(request.id, step)) if streaming else None
+            respond(
+                _route(
+                    request,
+                    chats,
+                    tasks,
+                    on_delta=on_delta,
+                    on_thinking=on_thinking,
+                    on_step=on_step,
+                )
+            )
         finally:
             if request.command == "suggest_memory":
                 extraction.release()

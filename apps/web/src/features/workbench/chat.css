@@ -1,7 +1,7 @@
 .chat-age {
   margin-left: auto;
   flex: none;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 .in-chat .thread .content,
@@ -39,9 +39,10 @@
 }
 .user-turn .bubble {
   background: var(--hover);
-  padding: 9px 15px;
-  border-radius: 21px;
-  font-size: 15px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--ink);
 }
 :root:not([data-appearance="night"]) .user-turn .bubble {
@@ -55,7 +56,7 @@
   align-items: center;
   gap: 8px;
   color: var(--secondary);
-  font-size: 13px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
 .reply-meta,
@@ -86,9 +87,149 @@
 .reply-source {
   overflow-wrap: anywhere;
 }
-.reply .answer-text {
-  font-size: 15px;
+.truncation-notice {
+  margin-top: 12px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--violet-line);
+  background: color-mix(in srgb, var(--violet-soft) 55%, var(--paper));
+}
+.truncation-notice-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.truncation-notice-head svg {
+  color: var(--violet);
+}
+.truncation-notice p {
+  margin: 6px 0 11px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--secondary);
+}
+.truncation-notice-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.truncation-notice-actions .secondary {
+  font-size: 12.5px;
+  padding: 6px 11px;
+}
+.thinking-timeline {
+  margin: 0 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--canvas) 75%, var(--paper));
+  overflow: hidden;
+}
+.thinking-timeline[data-active="true"] {
+  border-color: var(--violet-line);
+  background: color-mix(in srgb, var(--violet-soft) 45%, var(--paper));
+}
+.thinking-summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--secondary);
+  text-align: left;
+}
+.thinking-summary:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.thinking-summary svg:first-child {
+  color: var(--violet);
+}
+.thinking-chevron {
+  margin-left: auto;
+  color: var(--quiet);
+  transition: transform 0.16s ease;
+}
+.thinking-timeline[data-open="true"] .thinking-chevron {
+  transform: rotate(90deg);
+}
+.thinking-steps {
+  list-style: none;
+  margin: 0;
+  padding: 4px 14px 12px 16px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+.thinking-steps li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 4px;
+}
+.thinking-steps li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 15px;
+  bottom: -12px;
+  width: 1.5px;
+  background: var(--violet-line);
+}
+.thinking-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--violet-line);
+}
+.thinking-steps li[data-active="true"] .thinking-dot {
+  background: var(--violet);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.thinking-step-body {
+  flex: 1;
+  min-width: 0;
+}
+.thinking-step-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--secondary);
+}
+.thinking-step-head strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+.thinking-step-head small {
+  font-size: 11.5px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.thinking-prose {
+  margin-top: 5px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
   line-height: 1.65;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.reply .answer-text {
+  font-size: 13px;
+  line-height: 1.62;
   font-weight: 400;
   overflow-wrap: anywhere;
 }
@@ -99,15 +240,15 @@
 }
 .reply .answer-text strong {
   font-size: inherit;
-  font-weight: 700;
+  font-weight: 600;
 }
 .answer-text > * + * {
-  margin-top: 0.8em !important;
+  margin-top: 0.65em !important;
 }
 .answer-text :is(h1, h2, h3, h4, h5, h6) {
-  font-size: 1.09em;
-  line-height: 1.5;
-  font-weight: 620;
+  font-size: 1.06em;
+  line-height: 1.45;
+  font-weight: 600;
 }
 .answer-text ul,
 .answer-text ol {
@@ -131,7 +272,7 @@
 }
 .answer-text blockquote {
   padding-left: 1em;
-  border-left: 3px solid color-mix(in srgb, var(--quiet) 55%, var(--line));
+  border-left: 2.5px solid var(--violet-line);
   color: var(--secondary);
 }
 .answer-text hr {
@@ -143,12 +284,14 @@
   background: var(--hover);
   border-radius: 5px;
   padding: 2px 5px;
-  font-size: 0.92em;
+  font-size: 12px;
 }
 .answer-text pre {
-  padding: 14px;
+  padding: 12px 14px;
   overflow: auto;
   border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--canvas);
   white-space: pre;
 }
 
@@ -162,7 +305,7 @@
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.95em;
+  font-size: 12.5px;
 }
 .answer-table :is(th, td) {
   padding: 6px 18px;
@@ -171,7 +314,7 @@
 }
 .answer-table th {
   background: color-mix(in srgb, var(--selected) 65%, var(--paper));
-  font-weight: 550;
+  font-weight: 500;
   text-align: left;
 }
 .answer-table th:first-child {
@@ -184,7 +327,7 @@
   border-bottom: 1px solid var(--line);
 }
 .answer-table td:first-child {
-  font-weight: 550;
+  font-weight: 500;
 }
 .answer-table td:not(:first-child) > svg {
   display: none;
@@ -200,69 +343,61 @@
 }
 .composer-shell {
   position: relative;
-  padding: 4px;
+  padding: 0;
   border: 1px solid var(--line);
-  border-radius: 26px;
-  background: var(--rail);
-  box-shadow: 0 5px 18px var(--shadow);
-  transition: border-color 0.2s, box-shadow 0.2s;
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow:
+    0 2px 8px rgba(17, 18, 26, 0.04),
+    0 8px 24px rgba(17, 18, 26, 0.03);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 .composer-shell::before {
   content: "";
   position: absolute;
-  inset: -2px 22px auto;
-  height: 2px;
-  border-radius: 50%;
-  background: linear-gradient(90deg, transparent, var(--composer-accent) 15% 85%, transparent);
-  opacity: 0.6;
+  inset: -1px 28px auto;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--composer-accent) 20% 80%, transparent);
+  opacity: 0.45;
   pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.composer-shell:hover {
+  border-color: var(--line-strong);
 }
 .composer-shell:focus-within {
-  border-color: color-mix(in srgb, var(--composer-accent) 60%, var(--line));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--composer-accent) 16%, transparent),
-    0 5px 18px var(--shadow);
+  border-color: var(--violet-line);
+  box-shadow:
+    0 0 0 3px var(--focus-ring),
+    0 6px 20px var(--shadow);
+}
+.composer-shell:focus-within::before {
+  opacity: 0.9;
 }
 .composer-area .composer {
-  --corner-glow: color-mix(in srgb, var(--composer-accent) 22%, transparent);
-  isolation: isolate;
-  background:
-    radial-gradient(ellipse 180px 100px at right top, var(--corner-glow), transparent),
-    radial-gradient(ellipse 110px 70px at left bottom, var(--corner-glow), transparent),
-    var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  padding: 10px 7px 6px;
-  box-shadow: 0 1px 3px var(--shadow);
-  color: var(--ink);
-}
-/* Keep the two textured corners behind the text without clipping popovers. */
-.composer::before,
-.composer::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
+  position: relative;
+  background: transparent;
+  border: 0;
   border-radius: inherit;
-  background: var(--composer-accent);
-  mask: url("/composer-corner.png") top right / min(350px, 85%) auto no-repeat;
-}
-.composer::after {
-  transform: rotate(180deg);
-  mask-size: min(235px, 60%) auto;
+  padding: 13px 14px 10px;
+  box-shadow: none;
+  color: var(--ink);
 }
 .composer-area .composer textarea {
   field-sizing: content;
   height: auto;
-  min-height: 28px;
-  max-height: min(165px, 22dvh);
-  font-size: 14px;
-  line-height: 1.5;
-  padding: 2px 6px;
+  min-height: 40px;
+  max-height: min(180px, 24dvh);
+  font-size: 14.5px;
+  line-height: 1.58;
+  padding: 2px 4px;
 }
 .composer-area .actions {
   gap: 4px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 .composer .actions :is(.study-button, .subtle) {
   border: 0;
@@ -271,25 +406,29 @@
   align-items: center;
   gap: 6px;
   font-weight: 400;
-  font-size: 13px;
+  font-size: 12.5px;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 9px;
   color: var(--secondary);
   background: transparent;
-  border-radius: 20px;
+  border-radius: 9px;
 }
 .composer .actions :is(.study-button, .subtle):hover,
 .composer .actions :is(.model-options, .model-trigger, .access-trigger):has(+ dialog[open]) {
   color: var(--ink);
-  background: var(--selected);
+  background: var(--hover);
 }
 .composer .actions .model {
   position: relative;
   margin: 0;
   min-width: 0;
+  font-weight: 500;
 }
 .composer .actions .model-options {
   flex: none;
+  width: 30px;
+  padding: 0;
+  justify-content: center;
   color: var(--muted);
 }
 .model-options svg:last-child:not(:first-child) {
@@ -300,26 +439,29 @@
   max-width: min(32cqw, 260px);
 }
 .composer .model b {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
-  font-weight: 450;
+  font-weight: 500;
 }
 .composer .actions .access-trigger {
   margin-left: auto;
   flex-shrink: 0;
+  color: var(--muted);
 }
 .composer .actions .send {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: var(--action);
   color: var(--action-ink);
 }
 .composer .actions .send:disabled {
-  opacity: 0.45;
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  opacity: 1;
 }
 .composer .actions .send:enabled:hover {
-  background: var(--secondary);
+  background: var(--action-hover);
 }
 .composer .study-button {
   flex-shrink: 0;
@@ -351,6 +493,11 @@
   .composer .actions :is(.study-button, .subtle) {
     padding-inline: 5px;
     gap: 4px;
+  }
+}
+@container (max-width:460px) {
+  .composer .actions .effort-pill {
+    display: none;
   }
 }
 @container (max-width:370px) {

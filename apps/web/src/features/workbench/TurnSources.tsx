@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Paperclip, X, FolderOpen, Search, Trash2 } from "lucide-react";
+import { Select } from "../../components/Select";
 import { useDesk } from "../../app/Workspace";
 import {
   binding,
@@ -497,17 +498,20 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
                             </button>
                             {proposal !== undefined && (
                               <>
-                                <select
+                                <Select
+                                  ariaLabel={say("Target scope", "保存范围")}
                                   value={target}
-                                  onChange={(e) =>
-                                    setTarget(e.target.value === "project" ? "project" : "station")
+                                  options={[
+                                    { value: "project", label: say("This project", "仅当前项目") },
+                                    {
+                                      value: "station",
+                                      label: say("Workspace · future projects", "工作站 · 仅影响未来项目"),
+                                    },
+                                  ]}
+                                  onChange={(val) =>
+                                    setTarget(val === "project" ? "project" : "station")
                                   }
-                                >
-                                  <option value="project">{say("This project", "仅当前项目")}</option>
-                                  <option value="station">
-                                    {say("Workspace · future projects", "工作站 · 仅影响未来项目")}
-                                  </option>
-                                </select>
+                                />
                                 <small>
                                   {say("Before · ", "原文 · ") +
                                     ((target === "project" ? project?.background : parent.background) ||

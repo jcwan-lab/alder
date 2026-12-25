@@ -2,7 +2,7 @@
   color: var(--slate);
 }
 .tabs.settings-tabs a[aria-current="page"] {
-  background: color-mix(in srgb, var(--violet) 10%, var(--paper));
+  background: var(--violet-soft);
 }
 .tabs.settings-tabs a[aria-current="page"] > svg {
   color: var(--violet);
@@ -55,9 +55,9 @@
   background: var(--hover);
 }
 .settings .provider-strip button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--violet) 7%, var(--paper));
+  background: var(--violet-soft);
   color: var(--ink);
-  border-color: color-mix(in srgb, var(--violet) 68%, var(--line));
+  border-color: var(--violet-line);
 }
 .settings .connected-model strong {
   display: flex;
@@ -77,22 +77,50 @@
   flex-wrap: wrap;
   justify-content: space-between;
 }
-.settings label.default-effort select {
-  width: auto;
-  min-width: min(150px, 100%);
-  margin-top: 0;
+.token-limit-box {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
 }
-.settings label .provider-field {
-  position: relative;
+.token-limit-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
 }
-.provider-field .provider-icon {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
+.token-limit-head > div {
+  flex: 1 1 240px;
+  min-width: 0;
 }
-.settings .provider-field select {
-  width: 100%;
-  padding-left: 38px;
+.token-limit-head strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.token-limit-head small {
+  display: block;
+  margin-top: 4px;
+}
+.settings input.token-limit-input {
+  width: 112px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.token-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.token-presets button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.token-presets button[aria-pressed="true"] {
+  background: var(--violet-soft);
+  border-color: var(--violet-line);
+  color: var(--ink);
 }

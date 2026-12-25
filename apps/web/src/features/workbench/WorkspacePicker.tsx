@@ -71,8 +71,8 @@ export function WorkspacePicker({ selected, choose, focus }: Props) {
           </header>
           <small>
             {say(
-              "Choose a workspace, then name your project or task.",
-              "选择工作站，再填写项目或任务名称。",
+              "Choose a workspace, then name your project.",
+              "选择工作站，再填写项目名称。",
             )}
           </small>
           <div

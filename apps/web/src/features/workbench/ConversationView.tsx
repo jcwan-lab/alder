@@ -1,6 +1,7 @@
 import { retrySource, type InsertDraft } from "../../core/preview/turnContext";
 import { ProjectCopy } from "./ProjectCopy";
-import { ArrowDown, ArrowRight, FolderOpen } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowRight, Folder, FolderOpen, Settings2, Trash2 } from "lucide-react";
+import { DeleteChatDialog } from "../workspaces/DeleteDialogs";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useDesk } from "../../app/Workspace";
@@ -27,6 +28,7 @@ export function ConversationView() {
   const feed = useRef<HTMLDivElement>(null);
   const followReply = useRef(true);
   const [showLatest, setShowLatest] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const lastConversation = useRef(conversationId);
   const lastTurns = useRef(chat?.turns.length ?? 0);
   useLayoutEffect(() => {
@@ -64,17 +66,33 @@ export function ConversationView() {
       </p>
     );
   if (!chat) return <Navigate replace to={paths.history} state={{ missing: true }} />;
+  const sending = chat.turns.some((t) => t.phase === "sending");
   return (
     <div className="thread">
-      {!project && !!projects.length && <ProjectCopy key={chat.id} chat={chat} />}
-      {project && (
-        <Link className="project-return" to={detail("project", project.id)}>
-          <span>
-            {say("Project", "项目")} · {project.name}
-          </span>
-          <ArrowRight size={14} />
-        </Link>
-      )}
+      <div className="chat-header-bar">
+        {!project && !!projects.length && <ProjectCopy key={chat.id} chat={chat} />}
+        {project && (
+          <Link className="project-return" to={detail("project", project.id)}>
+            <span className="project-return-kind">
+              <Folder size={12} aria-hidden="true" />
+              {say("Project", "项目")}
+            </span>
+            <span className="project-return-name">{project.name}</span>
+            <ArrowRight size={13} aria-hidden="true" />
+          </Link>
+        )}
+        <button
+          type="button"
+          className="subtle danger-subtle"
+          disabled={sending}
+          aria-haspopup="dialog"
+          onClick={() => setDeleting(true)}
+        >
+          <Trash2 size={14} />
+          {say("Delete chat", "删除会话")}
+        </button>
+      </div>
+      {deleting && <DeleteChatDialog chat={chat} close={() => setDeleting(false)} />}
       <div
         className="scroll"
         ref={feed}
@@ -128,22 +146,67 @@ export function ConversationView() {
                   </>
                 )}
                 {turn.timing?.truncated && (
-                  <button
-                    className="subtle"
-                    onClick={() => {
-                      const tail = Array.from(label(turn.answer)).slice(-1200).join("");
-                      insert.current?.(
-                        say(
-                          "Continue after this excerpt. Check any required references again.",
-                          "请接着这段回答继续，如需引用资料请重新核对。",
-                        ) +
-                          "\n\n" +
-                          tail,
-                      );
-                    }}
-                  >
-                    {say("Reply cut short · Review continuation draft", "回复已截断 · 预览续写草稿")}
-                  </button>
+                  <div className="truncation-notice" role="status">
+                    <div className="truncation-notice-head">
+                      <AlertCircle size={15} aria-hidden="true" />
+                      <strong>
+                        {turn.timing.truncated_in_thought
+                          ? say(
+                              `Output limit reached during thinking (${(turn.timing.max_tokens ?? 1024).toLocaleString()} tokens)`,
+                              `思考阶段已耗尽输出上限（${(turn.timing.max_tokens ?? 1024).toLocaleString()} tokens）`,
+                            )
+                          : say(
+                              `Reply paused at output limit (${(turn.timing.max_tokens ?? 1024).toLocaleString()} tokens)`,
+                              `已达到单轮输出上限（${(turn.timing.max_tokens ?? 1024).toLocaleString()} tokens），内容尚未完整`,
+                            )}
+                      </strong>
+                    </div>
+                    <p>
+                      {turn.timing.truncated_in_thought
+                        ? say(
+                            "The model used the entire output token limit on internal reasoning before writing the reply. Raise the max output tokens (up to 16,384) or lower thinking effort, then retry.",
+                            "模型在内部思考阶段就用完了当前的输出 Token 上限，正文尚未生成。建议调高最大输出 Token（最高支持 16,384）或调低思考程度后重试。",
+                          )
+                        : say(
+                            "Internal reasoning on thinking models also counts toward this limit. You can continue generating from where it stopped, or raise the output token limit in Model settings.",
+                            "思考模型的内部推理也会占用该上限。你可以紧接着继续生成，或在模型设置中调高单轮 Token 上限（最高 16,384）。",
+                          )}
+                    </p>
+                    <div className="truncation-notice-actions">
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => {
+                          const originalQuestion = label(turn.user);
+                          if (turn.timing?.truncated_in_thought) {
+                            insert.current?.(originalQuestion, retrySource(turn));
+                            return;
+                          }
+                          const tail = Array.from(label(turn.answer)).slice(-1200).join("");
+                          insert.current?.(
+                            say(
+                              "Original question:\n" +
+                                originalQuestion +
+                                "\n\nContinue directly after the truncated excerpt below without repeating what was already written. Re-check any references if needed:\n\n" +
+                                tail,
+                              "原问题：\n" +
+                                originalQuestion +
+                                "\n\n请紧接下方被截断的内容继续往下写，不要重复已输出部分，如需引用资料请重新核对：\n\n" +
+                                tail,
+                            ),
+                          );
+                        }}
+                      >
+                        {turn.timing.truncated_in_thought
+                          ? say("Retry question", "重试此问题")
+                          : say("Continue reply", "接着继续生成")}
+                      </button>
+                      <Link to={paths.models} className="subtle">
+                        <Settings2 size={14} aria-hidden="true" />
+                        {say("Adjust token limit", "调整 Token 上限")}
+                      </Link>
+                    </div>
+                  </div>
                 )}
                 {!!turn.timing?.omitted && (
                   <small>

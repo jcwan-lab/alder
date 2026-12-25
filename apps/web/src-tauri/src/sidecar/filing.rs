@@ -138,6 +138,11 @@ pub struct ConversationTitle {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+pub struct ConversationRef {
+    conversation_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct HistoryQuery {
     conversation_id: String,
     after: u64,
@@ -256,6 +261,9 @@ pub(super) fn validate(response: &Response, cmd: CommandKind<'_>) -> bool {
                 && t.conversation_id == q.conversation_id
                 && t.title == q.title
                 && t.only_if_untitled == q.only_if_untitled
+        }
+        (Response::ConversationRef(r), DeleteConversation(q)) => {
+            key(&r.conversation_id) && r.conversation_id == q.conversation_id
         }
         (Response::HistoryPage(p), GetConversation(q)) => {
             (1..=32).contains(&p.messages.len())

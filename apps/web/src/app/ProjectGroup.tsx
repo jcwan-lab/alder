@@ -142,6 +142,8 @@ function ProjectAction({
   close: () => void;
 }) {
   const { say, registerProject, applyProject, removeProject } = useDesk();
+  const { pathname } = useLocation();
+  const go = useNavigate();
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState(project.name);
   const [pending, setPending] = useState(false);
@@ -159,8 +161,15 @@ function ProjectAction({
     setPending(true);
     setFailed(false);
     try {
-      if (deleting) await removeProject(project);
-      else if (name !== project.name) {
+      if (deleting) {
+        const home = detail("project", project.id);
+        await removeProject(project);
+        close();
+        if (pathname === home || pathname.startsWith(home + "/")) {
+          void go(detail("station", project.stationId), { replace: true });
+        }
+        return;
+      } else if (name !== project.name) {
         const profile = { ...project, name };
         if (project.revision) await registerProject(project.stationId, profile, project);
         else applyProject({ kind: "edit", projectId: project.id, profile });

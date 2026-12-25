@@ -245,6 +245,14 @@ class Desk:
         if path.is_symlink() or not path.is_absolute() or PathPolicy(path).identity != root:
             raise PlanConflict
 
+    def revoke_station(self, station_id: str) -> None:
+        with self.lock:
+            for key in list(self.stations):
+                if key[0] == station_id:
+                    self.stations.pop(key).revoked.set()
+            self.leases.clear()
+            self.memories.clear()
+
     def action(self, q: DeskRequest, destination: ChatModelConfig | None = None) -> DeskResult:
         try:
             return self._action(q, destination)

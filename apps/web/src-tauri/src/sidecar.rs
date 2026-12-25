@@ -105,6 +105,8 @@ pub struct Message {
     selection: Option<Selection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     memory: Option<projects::MemoryBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<u32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     one_shot: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -145,6 +147,8 @@ struct ReplyTiming {
     epoch: Option<u64>,
     input_estimate: Option<u64>,
     output_estimate: Option<u64>,
+    #[serde(default)]
+    max_tokens: Option<u32>,
     endpoint: Option<String>,
     model: Option<String>,
     #[serde(default)]
@@ -152,9 +156,19 @@ struct ReplyTiming {
     #[serde(default)]
     truncated: bool,
     #[serde(default)]
+    truncated_in_thought: bool,
+    #[serde(default)]
     omitted: u32,
     completed_at_ms: u64,
     elapsed_ms: u64,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum StreamEvent {
+    Chunk { delta: String },
+    Thinking { delta: String },
+    Step { step: String },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -176,6 +190,7 @@ pub(crate) enum CommandKind<'a> {
     DeskAction(&'a desk::DeskRequest),
     InspectWorkspace(&'a filing::HostSelection),
     DiscardWorkspace(&'a workspaces::WorkspaceRef),
+    DeleteWorkspace(&'a workspaces::WorkspaceRef),
     SaveWorkspace(&'a workspaces::WorkspaceSave),
     ListWorkspaces(&'a workspaces::WorkspaceQuery),
     SaveProject(&'a projects::ProjectSave),
@@ -201,6 +216,7 @@ pub(crate) enum CommandKind<'a> {
     ListConversations(&'a tasks::RunQuery),
     GetConversation(&'a filing::HistoryQuery),
     RenameConversation(&'a filing::ConversationTitle),
+    DeleteConversation(&'a filing::ConversationRef),
     InspectSample,
     TestConnection(&'a ChatModelConfig),
     ListModels(&'a CatalogQuery),
@@ -239,6 +255,7 @@ pub(crate) enum Response {
     FileSnapshot(filing::FileSnapshot),
     HistoryPage(filing::HistoryPage),
     ConversationTitle(filing::ConversationTitle),
+    ConversationRef(filing::ConversationRef),
     ConversationsPage(filing::ConversationsPage),
     Snapshot(tasks::Snapshot),
     RunPage(tasks::RunPage),
@@ -427,11 +444,52 @@ impl Sidecar {
         }
     }
 
-    pub async fn send(&self, message: &Message) -> Result<Answer, &'static str> {
-        match self.request(CommandKind::SendMessage(message)).await? {
+    pub async fn send_stream(
+        &self,
+        message: &Message,
+        on_event: impl FnMut(StreamEvent),
+    ) -> Result<Answer, &'static str> {
+        match self
+            .request_stream(CommandKind::SendMessage(message), on_event)
+            .await?
+        {
             Response::Answer(result) => Ok(result),
             _ => Err(INVALID),
         }
+    }
+
+    async fn request_stream(
+        &self,
+        kind: CommandKind<'_>,
+        on_event: impl FnMut(StreamEvent),
+    ) -> Result<Response, &'static str> {
+        let mut ticket = {
+            let mut slot = self.0.lock().await;
+            if slot.is_none() {
+                let exe = std::env::current_exe().map_err(|_| UNAVAILABLE)?;
+                *slot = Some(Worker::start(
+                    &exe.with_file_name("alder-sidecar"),
+                    self.1.as_deref(),
+                )?);
+            }
+            match slot.as_mut().unwrap().queue_stream(kind) {
+                Ok(ticket) => ticket,
+                Err(error) => {
+                    if error == INVALID || error == UNAVAILABLE {
+                        slot.take().unwrap().close().await;
+                    }
+                    return Err(error);
+                }
+            }
+        };
+        let result = ticket.reply_stream(kind, on_event).await;
+        if matches!(result, Err(INVALID | "sidecar_timeout")) {
+            let mut slot = self.0.lock().await;
+            if slot.as_ref().is_some_and(|worker| worker.owns(&ticket)) {
+                slot.take().unwrap().close().await;
+            }
+        }
+        result
     }
 
     pub(crate) async fn request(&self, kind: CommandKind<'_>) -> Result<Response, &'static str> {
@@ -539,6 +597,7 @@ mod tests {
             selection: None,
             memory: None,
             review: None,
+            max_tokens: None,
             workspace_review: false,
             one_shot: false,
             request_id: None,
@@ -571,6 +630,62 @@ mod tests {
         assert!(matches!(decode(failure, 8, kind), Err(INVALID)));
     }
 
+    #[test]
+    fn delete_workspace_and_conversation_replies_must_match_ids() {
+        let ws: workspaces::WorkspaceRef =
+            serde_json::from_value(serde_json::json!({ "workspace_id": "a".repeat(32) })).unwrap();
+        let ws_reply = format!(
+            "{{\"protocol\":1,\"id\":4,\"result\":{{\"workspace_id\":\"{}\"}}}}\n",
+            "a".repeat(32)
+        );
+        assert!(decode(ws_reply.as_bytes(), 4, CommandKind::DeleteWorkspace(&ws)).is_ok());
+        assert!(decode(
+            ws_reply.replace(&"a".repeat(32), &"c".repeat(32)).as_bytes(),
+            4,
+            CommandKind::DeleteWorkspace(&ws)
+        )
+        .is_err());
+
+        let conv: filing::ConversationRef =
+            serde_json::from_value(serde_json::json!({ "conversation_id": "b".repeat(32) }))
+                .unwrap();
+        let conv_reply = format!(
+            "{{\"protocol\":1,\"id\":5,\"result\":{{\"conversation_id\":\"{}\"}}}}\n",
+            "b".repeat(32)
+        );
+        assert!(decode(conv_reply.as_bytes(), 5, CommandKind::DeleteConversation(&conv)).is_ok());
+        assert!(decode(
+            conv_reply
+                .replace(&"b".repeat(32), &"d".repeat(32))
+                .as_bytes(),
+            5,
+            CommandKind::DeleteConversation(&conv)
+        )
+        .is_err());
+
+        let chunk = serde_json::to_value(StreamEvent::Chunk {
+            delta: "hi".into(),
+        })
+        .unwrap();
+        assert_eq!(chunk, serde_json::json!({ "event": "chunk", "delta": "hi" }));
+        let thinking = serde_json::to_value(StreamEvent::Thinking {
+            delta: "plan".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            thinking,
+            serde_json::json!({ "event": "thinking", "delta": "plan" })
+        );
+        let step = serde_json::to_value(StreamEvent::Step {
+            step: "thinking".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            step,
+            serde_json::json!({ "event": "step", "step": "thinking" })
+        );
+    }
+
     #[tokio::test]
     async fn bundled_worker_handles_chat_reset_inspection_and_eof() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -591,6 +706,7 @@ mod tests {
                 selection: None,
                 memory: None,
                 review: None,
+                max_tokens: None,
                 workspace_review: false,
                 one_shot: false,
                 request_id: None,

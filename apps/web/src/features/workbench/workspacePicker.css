@@ -5,9 +5,13 @@
 }
 .composer-context {
   height: 36px;
-  gap: 12px;
-  padding: 0 8px 3px 14px;
+  gap: 10px;
+  padding: 0 12px 0 16px;
   color: var(--muted);
+  font-size: 12.5px;
+  background: color-mix(in srgb, var(--canvas) 70%, var(--paper));
+  border-bottom: 1px solid var(--line);
+  border-radius: 17px 17px 0 0;
 }
 .composer-context > span {
   flex: none;

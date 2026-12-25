@@ -82,14 +82,18 @@ export function AppLayout() {
       <main className="main">
         <header className="top">
           {pathname === paths.home ? (
-            <PanelsTopLeft className="top-symbol" size={17} aria-hidden="true" />
+            <PanelsTopLeft className="top-symbol" size={16} aria-hidden="true" />
           ) : (
             <button aria-label={say("Back", "返回")} className="icon" onClick={() => void go(-1)}>
-              <ArrowLeft size={17} />
+              <ArrowLeft size={16} />
             </button>
           )}
-          {inWorkspaces && <Layers3 className="top-symbol" size={17} aria-hidden="true" />}
-          <strong>{title}</strong>
+          {pathname !== paths.workspaces && (
+            <>
+              {inWorkspaces && <Layers3 className="top-symbol" size={15} aria-hidden="true" />}
+              <strong>{title}</strong>
+            </>
+          )}
           <Link
             to={cloud ? paths.models : paths.runtime}
             className="health"
@@ -104,7 +108,7 @@ export function AppLayout() {
             <ChevronRight size={13} />
           </Link>
           <Link to={paths.history} className="icon" aria-label={searchTitle} title={searchTitle}>
-            <Search size={17} />
+            <Search size={16} />
           </Link>
           <AppearanceToggle />
         </header>

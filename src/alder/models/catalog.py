@@ -108,10 +108,14 @@ def capability(server: ChatModelConfig, entry: RemoteModel) -> ModelEntry | None
             "gemini-3.1-flash-lite-preview",
         }:
             return ModelEntry(model=model, efforts=_LEVELS, fast=model == "gemini-3.1-flash-lite")
+        if model.startswith("gemini-3") and "pro" in model:
+            return ModelEntry(model=model, efforts=("low", "medium", "high"))
         if model in {"gemini-2.5-flash", "gemini-2.5-flash-lite"}:
             return ModelEntry(
                 model=model, efforts=("off", "low", "medium", "high"), fast=model.endswith("-lite")
             )
+        if model.startswith("gemini-2.5-pro"):
+            return ModelEntry(model=model, efforts=("low", "medium", "high"))
         return ModelEntry(model=model)
     return None
 

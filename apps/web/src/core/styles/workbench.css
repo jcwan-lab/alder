@@ -10,14 +10,14 @@
 }
 .welcome img {
   width: clamp(64px, 13dvh, 112px);
-  filter: grayscale(1);
-  opacity: 0.68;
-  mask-image: linear-gradient(#000 22%, #0004 86%);
+  filter: saturate(0.85);
+  opacity: 0.92;
+  mask-image: linear-gradient(#000 30%, #0006 90%);
   height: auto;
   margin: 0 auto clamp(14px, 3dvh, 28px);
 }
 .welcome h1 {
-  font-size: clamp(19px, 2.2vw, 24px);
+  font-size: clamp(18px, 2vw, 21px);
   font-weight: 400;
   line-height: 1.45;
   letter-spacing: -0.02em;
@@ -87,10 +87,10 @@
 .file-actions button {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 15px;
-  border-radius: 22px;
-  font-size: 13px;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 20px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--secondary);
   background: var(--glass);
@@ -125,7 +125,7 @@
   padding: 12px;
   border: 1px solid var(--glass-line);
   background: var(--glass);
-  box-shadow: 0 4px 14px #00000008;
+  box-shadow: var(--shadow-card);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   transition:
@@ -234,8 +234,8 @@
   gap: 14px;
 }
 .capabilities .record strong {
-  font-size: 15px;
-  font-weight: 550;
+  font-size: 14px;
+  font-weight: 500;
 }
 .capabilities .record p,
 .scope p {
@@ -256,7 +256,7 @@
 .sample legend {
   font-size: 13px;
   color: var(--secondary);
-  font-weight: 550;
+  font-weight: 500;
 }
 .sample .tabs {
   margin: 6px 0 16px;
@@ -283,7 +283,10 @@
 .source-line,.source-result {border-bottom:1px solid var(--line)}
 .source-search {flex-wrap:wrap;margin:12px 0}
 .source-search input,.source-dialog textarea,.source-dialog select {
- padding:9px 12px;border:1px solid var(--line);border-radius:12px;color:inherit;background:transparent;font:inherit;min-width:0;
+ padding:9px 12px;border:1px solid var(--line);border-radius:10px;color:inherit;background:var(--paper);font:inherit;min-width:0;
+}
+.source-search input:focus,.source-dialog textarea:focus {
+ border-color:var(--violet-line);box-shadow:0 0 0 3px var(--focus-ring);
 }
 .source-dialog textarea{display:block;width:100%;margin:12px 0}
 .source-search input {flex:1;min-width:125px}

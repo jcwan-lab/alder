@@ -7,6 +7,7 @@ import {
   MessageSquare,
   Plus,
   Settings2,
+  Trash2,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDesk } from "../../app/Workspace";
@@ -15,10 +16,12 @@ import { recentTasks } from "../../core/preview/recentChats";
 import type { Project, Station } from "../../core/preview/research";
 import { WorkspaceAccess } from "../workbench/WorkspaceAccess";
 import { ProjectDialog, ProjectWizard } from "./ProjectDialog";
+import { DeleteProjectDialog, DeleteWorkspaceDialog } from "./DeleteDialogs";
 
 export function FolderSettings({ target }: { target: Station | Project }) {
   const { say, editorDrafts } = useDesk();
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const project = "stationId" in target;
   const draft = editorDrafts.current.has(target.id);
   const close = () => setEditing(false);
@@ -26,7 +29,7 @@ export function FolderSettings({ target }: { target: Station | Project }) {
     <details className="folder-settings">
       <summary>
         <Settings2 size={15} />
-        {project ? say("Task settings", "任务设置") : say("Workspace settings", "工作站设置")}
+        {project ? say("Project settings", "项目设置") : say("Workspace settings", "工作站设置")}
         {draft && <span className="badge">{say("Draft", "有草稿")}</span>}
       </summary>
       <div className="row">
@@ -36,7 +39,7 @@ export function FolderSettings({ target }: { target: Station | Project }) {
                 "Notes stay in ALDER. Original files are unchanged.",
                 "补充说明仅保存在 ALDER，不修改原文件。",
               )
-            : say("Defaults only apply to new tasks.", "默认说明仅用于之后新建的任务。")}
+            : say("Defaults only apply to new projects.", "默认说明仅用于之后新建的项目。")}
         </small>
         {!draft && (
           <button className="subtle" aria-haspopup="dialog" onClick={() => setEditing(true)}>
@@ -48,14 +51,31 @@ export function FolderSettings({ target }: { target: Station | Project }) {
           to={detail(project ? "projectEditor" : "stationEditor", target.id)}
         >
           <FilePenLine size={14} />
-          {project ? say("Task notes", "补充说明") : say("Background & preferences", "背景与偏好")}
+          {project ? say("Project notes", "项目说明") : say("Background & preferences", "背景与偏好")}
         </Link>
+        {!draft && (
+          <button
+            type="button"
+            className="subtle danger-subtle"
+            aria-haspopup="dialog"
+            onClick={() => setDeleting(true)}
+          >
+            <Trash2 size={14} />
+            {project ? say("Delete project", "删除项目") : say("Delete workspace", "删除工作站")}
+          </button>
+        )}
       </div>
       {editing &&
         (project ? (
           <ProjectDialog action={{ kind: "edit", project: target }} close={close} />
         ) : (
           <ProjectWizard kind="station" station={target} close={close} />
+        ))}
+      {deleting &&
+        (project ? (
+          <DeleteProjectDialog project={target} close={() => setDeleting(false)} />
+        ) : (
+          <DeleteWorkspaceDialog station={target} close={() => setDeleting(false)} />
         ))}
     </details>
   );
@@ -86,9 +106,9 @@ export function FolderHome({ station }: { station: Station }) {
             <FolderOpen size={24} />
             {station.name}
           </h1>
-          <button className="primary" onClick={() => void go(start)}>
-            <Plus size={15} />
-            {say("New task", "新建任务")}
+          <button className="primary accent-action" onClick={() => void go(start)}>
+            <Plus size={14} />
+            {say("New project", "新建项目")}
           </button>
         </div>
         <div className="folder-permissions">
@@ -100,7 +120,7 @@ export function FolderHome({ station }: { station: Station }) {
             )}
           </small>
         </div>
-        <h2>{say("Recent tasks", "最近任务")}</h2>
+        <h2>{say("Recent projects", "最近项目")}</h2>
         {tasks.length ? (
           <div className="card records">
             {tasks.map(({ project, count }) => (
@@ -117,7 +137,7 @@ export function FolderHome({ station }: { station: Station }) {
         ) : (
           <Link className="folder-empty" to={start} state={{ question }}>
             <span>
-              <strong>{say("Create a task with a suggested question", "新建任务并带入示例问题")}</strong>
+              <strong>{say("Create a project with a suggested question", "新建项目并带入示例问题")}</strong>
               <small>{question}</small>
             </span>
             <ChevronRight size={16} />

@@ -228,6 +228,10 @@ class ConversationTitle(Contract):
     only_if_untitled: StrictBool = False
 
 
+class ConversationRef(Contract):
+    conversation_id: Key
+
+
 class HistoryQuery(Contract):
     conversation_id: Key
     after: Count = 0

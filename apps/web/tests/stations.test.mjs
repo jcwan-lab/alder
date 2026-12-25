@@ -8,7 +8,7 @@ import {
   coachingFields,
   workspaceQuestions,
 } from "../src/core/preview/projectCoach.ts";
-import { changeProject, projectDraft } from "../src/core/preview/projects.ts";
+import { changeProject, projectDraft, withoutChat, withoutStation } from "../src/core/preview/projects.ts";
 import { normalizeProfile, projectFiles } from "../src/core/preview/projectTemplates.ts";
 import { chatLists, chatTitle, hasSavedMessages, withTitle } from "../src/core/preview/recentChats.ts";
 import { initialWorkspace, appendTurn, previewTurn, addStudy } from "../src/core/preview/workspace.ts";
@@ -186,4 +186,17 @@ test("chat names are bounded, and temporary chat names do not trigger storage", 
   assert.equal(hasSavedMessages({ ...saved, projectId: "W1" }, []), false);
   assert.equal(hasSavedMessages(chat, [{ chatId: "C1", backend: { keep: true } }]), true);
   assert.equal(hasSavedMessages(chat, [{ chatId: "C2", backend: { keep: true } }]), false);
+});
+
+test("deleting a chat removes it and deleting a station removes child projects while keeping detached chats", () => {
+  const withChat = appendTurn(two, "C1", turn, "W1");
+  const withStandalone = appendTurn(withChat, "C2", turn);
+  const removedChat = withoutChat(withStandalone, "C2");
+  assert.deepEqual(removedChat.chats.map((c) => c.id), ["C1"]);
+  const removedStation = withoutStation(withStandalone, "WS1");
+  assert.equal(removedStation.stations.length, 0);
+  assert.equal(removedStation.projects.length, 0);
+  const detached = removedStation.chats.find((c) => c.id === "C1");
+  assert.equal(detached.projectId, undefined);
+  assert.equal(detached.turns[0].privateTurn, true);
 });

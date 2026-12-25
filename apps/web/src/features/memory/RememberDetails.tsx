@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BookmarkPlus, X } from "lucide-react";
+import { Select } from "../../components/Select";
 import { useDesk } from "../../app/Workspace";
 import { key } from "../../core/ipc/tasks";
 import { discardMemory, previewMemory, type MemoryField, type MemoryPreview, type MemorySource } from "../../core/ipc/projects";
@@ -140,9 +141,13 @@ function Review({ project, message, report, close, useOnce }: Props & { close: (
           </button>
         </details>}
         <label>{say("Where should this apply?", "记在哪里？")}
-          <select disabled={pending || !!local.busy} value={field} onChange={(e) => setField(e.target.value as MemoryField)}>
-            {Object.entries(labels).map(([k,v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          <Select
+            disabled={pending || !!local.busy}
+            ariaLabel={say("Where should this apply?", "记在哪里？")}
+            value={field}
+            options={Object.entries(labels).map(([k, v]) => ({ value: k, label: v }))}
+            onChange={(val) => setField(val as MemoryField)}
+          />
         </label>
         <label>{say("Your wording", "想记住的内容")}
           <textarea rows={3} disabled={pending || !!local.busy} value={value} maxLength={limits[field]}

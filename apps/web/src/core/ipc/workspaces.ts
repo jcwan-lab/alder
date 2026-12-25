@@ -21,6 +21,12 @@ type Page = { workspaces: WorkspaceRecord[]; next_after: number | null };
 export const inspectWorkspace = () => invoke<FolderPreview | null>("inspect_workspace");
 export const discardWorkspace = (workspace_id: string) =>
   invoke("discard_workspace", { payload: { workspace_id } });
+export async function deleteWorkspace(workspace_id: string) {
+  const result = await invoke<{ workspace_id: string }>("delete_workspace", {
+    payload: { workspace_id },
+  });
+  if (result.workspace_id !== workspace_id) throw new Error("invalid_workspace");
+}
 
 export function station(record: WorkspaceRecord): Station {
   const profile = normalizeProfile({ ...record.profile, opener: undefined });

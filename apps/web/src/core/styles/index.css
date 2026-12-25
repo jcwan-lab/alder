@@ -8,10 +8,31 @@
   font-display: swap;
 }
 :root {
-  font: 14px/1.5 "Google Sans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+  font: 13px/1.55 "Google Sans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   color: var(--ink);
   background: var(--canvas);
+}
+::selection {
+  background: var(--selection-bg);
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+:hover::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--quiet);
 }
 button:enabled,
 summary,
@@ -25,13 +46,14 @@ input,
 textarea,
 select {
   transition:
-    background-color 0.15s,
-    border-color 0.15s,
-    color 0.15s;
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    color 0.15s ease;
 }
 button:disabled {
   cursor: default;
-  opacity: 0.55;
+  opacity: 0.52;
 }
 button,
 a {
@@ -40,37 +62,47 @@ a {
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible,
-input:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+input:not([type="checkbox"]):focus-visible,
+textarea:focus-visible {
+  outline: none;
 }
 svg {
   flex-shrink: 0;
-  stroke-width: 1.65;
+  stroke-width: 1.5;
 }
 b,
 strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 h1,
 h2,
 h3 {
   font-weight: 500;
+  color: var(--ink);
 }
 h1 {
-  font-size: 24px;
-  line-height: 1.25;
+  font-size: 18px;
+  line-height: 1.35;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
-h2,
+h2 {
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
 h3 {
-  font-size: 16px;
+  font-size: 13.5px;
+  line-height: 1.4;
 }
 small,
 .hint {
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.5;
   color: var(--muted);
 }
 p {
@@ -84,10 +116,42 @@ small a:not([class]) {
   color: var(--ink);
 }
 input[type="checkbox"] {
-  accent-color: var(--ink);
+  appearance: none;
+  -webkit-appearance: none;
   width: 16px;
   height: 16px;
+  border-radius: 5px;
+  border: 1.25px solid var(--line-strong);
+  background: var(--paper);
+  display: inline-grid;
+  place-content: center;
   flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+}
+input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--secondary);
+}
+input[type="checkbox"]:checked {
+  background: var(--action);
+  border-color: var(--action);
+}
+input[type="checkbox"]:checked::after {
+  content: "";
+  width: 9px;
+  height: 5px;
+  border-left: 1.75px solid var(--action-ink);
+  border-bottom: 1.75px solid var(--action-ink);
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .shell,
 .thread {
@@ -182,8 +246,9 @@ input[type="checkbox"] {
 }
 .tabs [aria-current="page"],
 .tabs [aria-pressed="true"] {
-  background: var(--active-surface);
+  background: var(--violet-soft);
   color: var(--ink);
+  font-weight: 500;
 }
 .actions {
   gap: 6px;
@@ -194,16 +259,30 @@ input[type="checkbox"] {
 .starters button,
 .tabs > *,
 .popup button {
-  padding: 8px 11px;
-  border-radius: 10px;
-  font-size: 13px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
 }
 .subtle {
   color: var(--secondary);
   font-size: 12px;
-  padding: 7px 9px;
+  padding: 6px 8px;
+}
+.subtle.danger-subtle {
+  color: var(--muted);
+}
+.subtle.danger-subtle:enabled:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+}
+.chat-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 16px 0;
 }
 .picker {
   position: relative;
@@ -217,12 +296,18 @@ input[type="checkbox"] {
 .primary {
   background: var(--action);
   color: var(--action-ink);
+  font-weight: 500;
 }
 .primary:enabled:hover {
-  background: var(--secondary);
+  background: var(--action-hover);
 }
 .primary:enabled:active {
   background: var(--action);
+}
+.primary:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  opacity: 1;
 }
 .popup {
   position: absolute;
@@ -230,7 +315,7 @@ input[type="checkbox"] {
   width: 237px;
   padding: 6px;
   background: var(--paper);
-  box-shadow: 0 6px 32px #00000019;
+  box-shadow: var(--shadow-pop);
   border: 1px solid var(--line);
   border-radius: 14px;
   z-index: 2;
@@ -247,9 +332,11 @@ input[type="checkbox"] {
   background: var(--paper);
   border: 1px solid var(--line);
   color: var(--secondary);
+  font-weight: 500;
 }
-.secondary:hover {
-  border-color: var(--ink);
+.secondary:hover:enabled {
+  border-color: var(--line-strong);
+  background: var(--hover);
   color: var(--ink);
 }
 .content,
@@ -257,7 +344,7 @@ input[type="checkbox"] {
   max-width: 800px;
   margin: 0 auto;
   width: 100%;
-  padding: 22px clamp(20px, 4vw, 44px);
+  padding: 18px clamp(18px, 3.5vw, 40px);
 }
 .compose-bottom {
   padding-top: 12px;
@@ -299,7 +386,7 @@ input[type="checkbox"] {
   margin: 18px 0 6px;
 }
 .model-actions button:disabled {
-  opacity: 0.55;
+  opacity: 1;
 }
 .settings form small {
   display: block;
@@ -309,13 +396,14 @@ input[type="checkbox"] {
 .tag,
 .badge {
   display: inline-flex;
+  align-items: center;
   font-size: 11px;
   font-weight: 500;
-  line-height: 1.5;
+  line-height: 1.4;
   border-radius: 6px;
-  color: var(--ink);
-  background: var(--selected);
-  padding: 3px 7px;
+  color: var(--secondary);
+  background: var(--badge);
+  padding: 2px 7px;
   white-space: nowrap;
 }
 .tag {
@@ -325,8 +413,8 @@ input[type="checkbox"] {
   background: var(--paper);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: 0 3px 6px #00000003;
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
 }
 .turn .card,
 .sample {
@@ -334,20 +422,21 @@ input[type="checkbox"] {
 }
 .sample,
 .settings {
-  padding: 21px;
+  padding: 20px;
 }
 .sample p,
 .settings p,
 .evidence p {
   color: var(--muted);
-  font-size: 13px;
-  margin: 10px 0 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 6px 0 14px;
 }
 .sample svg,
 .file > svg,
 .record > svg,
 .settings svg {
-  color: var(--ink);
+  color: var(--secondary);
 }
 .primary svg {
   color: inherit;
@@ -364,14 +453,31 @@ input[type="checkbox"] {
 }
 .tabs select,
 .search,
-.settings input,
+.settings input:not([type="checkbox"]),
 .settings select {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 9px;
-  padding: 9px 11px;
+  padding: 7.5px 11px;
   font-size: 13px;
-  color: var(--secondary);
+  line-height: 1.45;
+  color: var(--ink);
+}
+.settings input:not([type="checkbox"])::placeholder {
+  color: var(--quiet);
+}
+.settings input:not([type="checkbox"]):hover:not(:disabled):not([readonly]),
+.settings select:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+.settings input:not([type="checkbox"]):focus,
+.settings select:focus {
+  border-color: var(--violet-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.settings input[readonly] {
+  background: var(--canvas);
+  color: var(--muted);
 }
 .search input {
   flex: 1;
@@ -379,7 +485,8 @@ input[type="checkbox"] {
   min-width: 0;
 }
 .search:focus-within {
-  border-color: var(--focus);
+  border-color: var(--violet-line);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 .records {
   margin: 14px 0;
@@ -387,8 +494,8 @@ input[type="checkbox"] {
 }
 .record,
 .file {
-  padding: 15px 17px;
-  gap: 12px;
+  padding: 12px 15px;
+  gap: 11px;
 }
 .record + .record,
 .file + .file,
@@ -396,7 +503,7 @@ input[type="checkbox"] {
   border-top: 1px solid var(--line);
 }
 .record strong {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   flex: 1;
 }
@@ -410,13 +517,19 @@ input[type="checkbox"] {
 .settings {
   max-width: 650px;
 }
-.settings label {
+.settings label,
+.settings .field-group {
   display: block;
-  margin-top: 16px;
-  font-weight: 550;
-  font-size: 13px;
+  margin-top: 15px;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--secondary);
 }
-.settings label > * {
+.settings .field-label {
+  display: block;
+  margin-bottom: 6px;
+}
+.settings label > *:not([type="checkbox"]) {
   display: block;
   width: 100%;
   font-weight: 400;
@@ -428,8 +541,8 @@ input[type="checkbox"] {
   overflow-wrap: anywhere;
 }
 .settings .row {
-  padding: 14px 0;
-  font-size: 13px;
+  padding: 12px 0;
+  font-size: 12.5px;
 }
 .settings .row b {
   font-weight: 500;
@@ -467,7 +580,7 @@ details {
   min-width: 37%;
   text-align: left;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
 }
 .file-body > button:hover {
   color: var(--ink);
@@ -511,7 +624,7 @@ details {
   height: 100vh;
   max-height: 100vh;
   padding: 24px;
-  box-shadow: -6px 0 32px #00000010;
+  box-shadow: var(--shadow-pop);
   color: var(--ink);
 }
 .evidence h3 {
@@ -528,11 +641,14 @@ details {
   margin: auto;
   min-width: min(335px, 90vw);
   color: var(--ink);
+  border-radius: 18px;
 }
 .confirm::backdrop,
 .evidence::backdrop,
 .shade {
-  background: #18181836;
+  background: var(--backdrop);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 .shade {
   position: fixed;
@@ -620,7 +736,10 @@ details {
   display: flex;
   align-items: center;
   gap: 9px;
-  font-weight: 450;
+  margin-top: 12px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--secondary);
 }
 .settings .profile-choice input {
   width: 16px;
@@ -635,16 +754,27 @@ details {
   flex-wrap: wrap;
   gap: 6px 12px;
   align-items: center;
-  margin-top: 12px;
+  margin-top: 4px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
 .settings .legacy-profile button {
-  color: var(--ink);
-  background: var(--selected);
+  color: var(--secondary);
+  background: var(--canvas);
+  border: 1px solid var(--line);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
-  border-radius: 9px;
-  font-size: 13px;
+  padding: 5.5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
 }
-.settings .legacy-profile small { margin: 0; }
+.settings .legacy-profile button:enabled:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+  color: var(--ink);
+}
+.settings .legacy-profile small {
+  margin: 0;
+}

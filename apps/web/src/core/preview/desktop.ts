@@ -131,7 +131,7 @@ export function archive(state: PreviewState) {
   for (const chat of state.chats) {
     const turns = chat.turns
       .filter((t) => t.retained && (!t.runId || ids.has(t.runId)))
-      .map((t) =>
+      .map(({ thinking: _th, steps: _st, ...t }) =>
         t.phase === "sending"
           ? {
               ...t,

@@ -5,6 +5,7 @@ from hashlib import sha256
 
 from alder.contracts.filing import (
     ConversationInfo,
+    ConversationRef,
     ConversationsPage,
     ConversationTitle,
     FileEvent,
@@ -93,6 +94,26 @@ class History:
             if result.rowcount != 1:
                 raise Conflict
         return change
+
+    def delete(self, ref: ConversationRef) -> ConversationRef:
+        """Delete one conversation's saved messages and title; block if a file run is active."""
+        with self.db:
+            active = self.db.execute(
+                "SELECT 1 FROM file_runs WHERE owner=? AND stage IN (?,?,?,?,?)",
+                (
+                    ref.conversation_id,
+                    Stage.QUESTION,
+                    Stage.PLANNING,
+                    Stage.REVIEW,
+                    Stage.APPLYING,
+                    Stage.UNDOING,
+                ),
+            ).fetchone()
+            if active is not None:
+                raise Conflict
+            self.db.execute("DELETE FROM messages WHERE owner=?", (ref.conversation_id,))
+            self.db.execute("DELETE FROM conversation_titles WHERE owner=?", (ref.conversation_id,))
+        return ref
 
     def conversations(self, query: RunQuery) -> ConversationsPage:
         rows = self.db.execute(

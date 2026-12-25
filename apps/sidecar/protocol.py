@@ -8,6 +8,7 @@ from alder.contracts.base import Contract
 from alder.contracts.desk import DeskRequest, DeskResult
 from alder.contracts.filing import (
     Approval,
+    ConversationRef,
     ConversationsPage,
     ConversationTitle,
     FileSnapshot,
@@ -93,6 +94,7 @@ class RoutingHeader(BaseModel):
         "desk_action",
         "inspect_workspace",
         "discard_workspace",
+        "delete_workspace",
         "save_workspace",
         "list_workspaces",
         "authorize_root",
@@ -107,6 +109,7 @@ class RoutingHeader(BaseModel):
         "list_conversations",
         "get_conversation",
         "rename_conversation",
+        "delete_conversation",
         "save_project",
         "delete_project",
         "list_projects",
@@ -254,6 +257,11 @@ class DiscardWorkspaceRequest(Envelope):
     payload: WorkspaceRef
 
 
+class DeleteWorkspaceRequest(Envelope):
+    command: Literal["delete_workspace"]
+    payload: WorkspaceRef
+
+
 class SaveWorkspaceRequest(Envelope):
     command: Literal["save_workspace"]
     payload: WorkspaceSave
@@ -272,6 +280,11 @@ class ListConversationsRequest(Envelope):
 class RenameConversationRequest(Envelope):
     command: Literal["rename_conversation"]
     payload: ConversationTitle
+
+
+class DeleteConversationRequest(Envelope):
+    command: Literal["delete_conversation"]
+    payload: ConversationRef
 
 
 class GetConversationRequest(Envelope):
@@ -357,11 +370,13 @@ TaskRequest = (
     | DeskAction
     | InspectWorkspaceRequest
     | DiscardWorkspaceRequest
+    | DeleteWorkspaceRequest
     | SaveWorkspaceRequest
     | ListWorkspacesRequest
     | ListConversationsRequest
     | GetConversationRequest
     | RenameConversationRequest
+    | DeleteConversationRequest
     | SaveProjectRequest
     | DeleteProjectRequest
     | ListProjectsRequest
@@ -409,6 +424,7 @@ class Reply(Contract):
         | ConversationsPage
         | HistoryPage
         | ConversationTitle
+        | ConversationRef
         | DeskResult
         | FolderPreview
         | WorkspaceRef
@@ -425,6 +441,27 @@ class Reply(Contract):
         | PreferencePage
         | MemorySettings
     )
+
+
+class StreamChunk(Contract):
+    protocol: Literal[1] = 1
+    id: RequestId
+    event: Literal["chunk"] = "chunk"
+    delta: str = Field(min_length=1, max_length=16384)
+
+
+class StreamThinking(Contract):
+    protocol: Literal[1] = 1
+    id: RequestId
+    event: Literal["thinking"] = "thinking"
+    delta: str = Field(min_length=1, max_length=16384)
+
+
+class StreamStep(Contract):
+    protocol: Literal[1] = 1
+    id: RequestId
+    event: Literal["step"] = "step"
+    step: Literal["workspace_search", "thinking", "answering"]
 
 
 class Failure(Contract):

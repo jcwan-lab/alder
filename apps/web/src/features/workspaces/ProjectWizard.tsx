@@ -1,4 +1,5 @@
 import { desktop } from "../../core/ipc/sample";
+import { Select } from "../../components/Select";
 import { isCloud } from "../../core/localModel";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -327,19 +328,19 @@ export function ProjectWizard(props: WizardProps) {
               {!stationMode && (
                 <label className="line">
                   {say("Project type", "项目类型")}
-                  <select
+                  <Select
+                    size="compact"
+                    ariaLabel={say("Project type", "项目类型")}
                     value={templateId}
-                    onChange={(e) => {
-                      const id = templateIds.find((t) => t === e.target.value);
+                    options={templateIds.map((t) => ({
+                      value: t,
+                      label: label(projectTemplates[t].title),
+                    }))}
+                    onChange={(val) => {
+                      const id = templateIds.find((t) => t === val);
                       if (id) select(id);
                     }}
-                  >
-                    {templateIds.map((t) => (
-                      <option key={t} value={t}>
-                        {label(projectTemplates[t].title)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </label>
               )}
               {!stationMode && (

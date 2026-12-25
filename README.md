@@ -54,11 +54,11 @@ Switch languages at the bottom of the sidebar. You can copy the entire `ALDER.ap
 
 Choose **New chat** or **Workspaces** from the top of the sidebar. Expand Projects and Recent independently. The layers icon marks the workspace page and setup wizard.
 
-Both themes use neutral buttons with subtle color accents in the logo, workspace wizard and message composer. In a new chat, choose a workspace above the text field. Model and permission controls sit below it.
+Both themes follow a clean monochrome white/grey/black base accented sparingly with ALDER misty lavender in the logo, focus rings, active tabs, and the single-layer composer top shimmer. All dropdowns use a consistent custom listbox. In a new chat, choose a workspace above the text field; switch models, adjust thinking effort inline, configure output limits, and manage permissions below it.
 
-Chat replies support Markdown emphasis next to Chinese punctuation. Wide tables scroll horizontally. Copying a reply preserves the original Markdown.
+Chat replies stream end-to-end with a collapsible **Thinking Timeline** (streaming reasoning while thinking and softly collapsing once the answer arrives; stopping mid-stream preserves generated text). Interactive chats avoid injecting an assistant-persona system prompt so native model tone comes through. Replies support Markdown emphasis next to Chinese punctuation, horizontally scrollable wide tables, and raw Markdown copy.
 
-Connect multiple providers in **Settings → Models**. Each chat remembers its selection. Opening the dropdown refreshes the current provider’s models. Expand another provider to fetch its list and select a model to switch.
+Connect multiple providers in **Settings → Models** and configure the per-reply max output token limit (`256–16,384`, default `8,192`; also adjustable inside the chat model options). When a reply hits the output limit, a clear notice card explains thinking-token usage and offers one-click continuation with the original question or a shortcut to raise the limit.
 
 Settings and the chat picker show the same provider icons, bundled locally from [Lobe Icons](https://github.com/lobehub/lobe-icons). OpenAI-compatible local servers use a generic server icon, even when the model name resembles an OpenAI model.
 
@@ -68,7 +68,7 @@ Choose **New chat** for a standalone conversation. To start a project, select **
 
 | Task | What you can do today |
 | --- | --- |
-| Understand a repository | Open the folder, start a task and review the cited code. Continue editing code in your IDE. |
+| Understand a repository | Open the folder, start a project and review the cited code. Continue editing code in your IDE. |
 | Write copy | Start from scratch, refine your audience and voice together, then revise the whole background or a selected passage. |
 | Follow up on office work | Group related conversations in a project. Share excerpts and ask for action items and unresolved questions. |
 
@@ -79,9 +79,9 @@ Choose **New chat** for a standalone conversation. To start a project, select **
 Choose **Workspaces → New workspace** and pick a starting point.
 
 - **Start from scratch**. Choose a template or a custom direction and name the workspace. Optionally describe your work and goal, refine your background and preferences with ALDER, then confirm the preview.
-- **Open an existing folder**. Select a code repository, document folder or mixed directory to register it immediately under its folder name. No Git setup or co-design is required. Use **New task** to ask about your files. Review read-only access and recent tasks here. Optional notes are under **Workspace settings**.
+- **Open an existing folder**. Select a code repository, document folder or mixed directory to register it immediately under its folder name. No Git setup or co-design is required. Use **New project** to ask about your files. Review read-only access and recent projects here. Optional notes are under **Workspace settings**.
 
-Choose **New project** in a workspace created from scratch, or **New task** in a folder. Both group related chats under **Projects**. Neither action changes files or runs commands. Expand **Projects** in the sidebar to revisit existing projects. You name the project or task before creation. Suggested questions fill an editable draft. You can rename it in project settings and use **References** in the project conversation to review notes before sharing them.
+Both workspace origins use **New project** and group related chats under **Projects**. Neither action changes files or runs commands. Workspaces, projects, and chats can all be deleted from context menus or detail pages with confirmation dialogs—clearing only ALDER's internal records without touching folders or files on disk. Expand **Projects** in the sidebar to revisit existing projects. Suggested questions fill an editable draft. You can rename a project in project settings and use **References** in the project conversation to review notes before sharing them.
 
 After the first successful reply in a saved chat, ALDER can ask the connection’s default model for a chat title using up to 400 characters of the first question. This extra request may incur charges. Temporary chats, restricted messages, tables and suspected credentials skip it. Your project name and manual chat titles stay unchanged.
 

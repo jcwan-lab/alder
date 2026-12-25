@@ -8,6 +8,7 @@ from typing import Self
 
 from alder.contracts.enums import RunKind, TaskPhase, TaskStatus
 from alder.contracts.filing import (
+    ConversationRef,
     ConversationsPage,
     ConversationTitle,
     HistoryPage,
@@ -175,6 +176,17 @@ class TaskService:
         with self._lock:
             return self._workspaces.discard(ref)
 
+    def delete_workspace(self, ref: WorkspaceRef) -> WorkspaceRef:
+        with self._lock:
+            if not self._store.persistent:
+                raise Conflict
+            self.desk.revoke_station(ref.workspace_id)
+            result = self._workspaces.store.delete(ref)
+            self._workspaces.discard(ref)
+            self._preferences.invalidate_cache()
+            self.memory.revoke()
+            return result
+
     def save_workspace(self, request: WorkspaceSave) -> WorkspaceRecord:
         with self._lock:
             if not self._store.persistent:
@@ -247,6 +259,12 @@ class TaskService:
             if not self._store.persistent:
                 raise Conflict
             return self._store.history.rename(change)
+
+    def delete_conversation(self, ref: ConversationRef) -> ConversationRef:
+        with self._lock:
+            if not self._store.persistent:
+                raise Conflict
+            return self._store.history.delete(ref)
 
     def get_conversation(self, query: HistoryQuery) -> HistoryPage:
         with self._lock:

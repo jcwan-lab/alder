@@ -1,10 +1,11 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, type LinkProps } from "react-router-dom";
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useDesk } from "./Workspace";
 import { chatTitle, hasSavedMessages, titleLimit } from "../core/preview/recentChats";
 import type { Chat } from "../core/preview/workspace";
+import { DeleteChatDialog } from "../features/workspaces/DeleteDialogs";
 
 export type Point = { x: number; y: number };
 
@@ -12,8 +13,9 @@ export type Point = { x: number; y: number };
 export function ChatLink({ chat, ...props }: LinkProps & { chat?: Chat }) {
   const { say } = useDesk();
   const link = useRef<HTMLAnchorElement>(null);
-  const [action, setAction] = useState<Point | "rename">();
+  const [action, setAction] = useState<Point | "rename" | "delete">();
   if (!chat) return <Link {...props} />;
+  const sending = chat.turns.some((t) => t.phase === "sending");
   function close() {
     setAction(undefined);
     link.current?.focus({ preventScroll: true });
@@ -35,7 +37,8 @@ export function ChatLink({ chat, ...props }: LinkProps & { chat?: Chat }) {
           setAction({ x: rect.left + 12, y: rect.bottom });
         }}
       />
-      {action &&
+      {action === "delete" && <DeleteChatDialog chat={chat} close={close} />}
+      {action && action !== "delete" &&
         createPortal(
           action === "rename" ? (
             <RenameDialog chat={chat} close={close} />
@@ -49,6 +52,15 @@ export function ChatLink({ chat, ...props }: LinkProps & { chat?: Chat }) {
               <button role="menuitem" onClick={() => setAction("rename")}>
                 <Pencil size={15} />
                 {say("Rename", "重命名")}
+              </button>
+              <button
+                role="menuitem"
+                className="delete-project"
+                disabled={sending}
+                onClick={() => setAction("delete")}
+              >
+                <Trash2 size={15} />
+                {say("Delete chat", "删除会话")}
               </button>
             </ActionMenu>
           ),

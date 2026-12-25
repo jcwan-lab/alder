@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { forgetProfile, importProfile, saveDefaultEffort, type SavedProfile } from "../../core/ipc/chat";
 import { ArrowRight, CheckCircle2, Plug, KeyRound, Plus } from "lucide-react";
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { ProviderSelect } from "../../components/ProviderSelect";
+import { Select } from "../../components/Select";
 import { Link, useLocation } from "react-router-dom";
 import { useDesk } from "../../app/Workspace";
 import { paths } from "../../app/navigation/paths";
@@ -16,9 +18,19 @@ import {
   providerDefaults,
   validateDestination,
 } from "../../core/localModel";
+import {
+  MAX_OUTPUT_TOKENS,
+  MIN_OUTPUT_TOKENS,
+  TOKEN_PRESETS,
+  clampOutputTokens,
+} from "../../core/tokenLimit";
 
 export function ModelSettings() {
-  const { say, label, modelDraft, setModelDraft, local } = useDesk();
+  const { say, label, modelDraft, setModelDraft, maxTokens, setMaxTokens, local } = useDesk();
+  const [tokenInput, setTokenInput] = useState(String(maxTokens));
+  useEffect(() => {
+    setTokenInput(String(maxTokens));
+  }, [maxTokens]);
   const {
     busy,
     configure,
@@ -238,24 +250,23 @@ export function ModelSettings() {
               {active.usesProfile
                 ? say("Default thinking for new chats", "新会话默认思考程度")
                 : say("Thinking for new chats until disconnect", "新会话默认思考程度（断开后重置）")}
-              <select
+              <Select
+                size="compact"
+                ariaLabel={say("Default thinking for new chats", "新会话默认思考程度")}
                 value={
                   directory.defaultEffort && defaultEntry.efforts.includes(directory.defaultEffort)
                     ? directory.defaultEffort
                     : ""
                 }
                 disabled={locked || directory.expired}
-                onChange={(e) =>
-                  void updateEffort(defaultEntry.efforts.find((item) => item === e.target.value))
+                options={[
+                  { value: "", label: say(...levels.auto) },
+                  ...defaultEntry.efforts.map((e) => ({ value: e, label: say(...levels[e]) })),
+                ]}
+                onChange={(val) =>
+                  void updateEffort(defaultEntry.efforts.find((item) => item === val))
                 }
-              >
-                <option value="">{say(...levels.auto)}</option>
-                {defaultEntry.efforts.map((e) => (
-                  <option key={e} value={e}>
-                    {say(...levels[e])}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
           )}
           {effortError && (
@@ -323,21 +334,19 @@ export function ModelSettings() {
               )}
             </small>
           )}
-          <label>
-            {say("Provider", "服务商")}
-            <span className="provider-field">
-              <ProviderIcon provider={provider} size={18} />
-              <select
-                disabled={locked}
-                value={provider}
-                onChange={(e) => selectProvider(e.target.value)}
-              >
-                {providers.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
+          <div className="field-group">
+            <span className="field-label" id="provider-select-label">
+              {say("Provider", "服务商")}
             </span>
-          </label>
+            <ProviderSelect
+              value={provider}
+              options={providers}
+              disabled={locked}
+              onChange={selectProvider}
+              say={say}
+              labelId="provider-select-label"
+            />
+          </div>
           <label>
             {say("Endpoint", "服务地址")}
             <input
@@ -509,6 +518,56 @@ export function ModelSettings() {
         </div>
       )}
       {problem && <p role="alert">{label(problem)}</p>}
+      <div className="token-limit-box">
+        <div className="token-limit-head">
+          <div>
+            <strong>{say("Max output tokens per reply", "单轮最大输出 Token 上限")}</strong>
+            <small>
+              {say(
+                `Allowed range: ${MIN_OUTPUT_TOKENS}–${MAX_OUTPUT_TOKENS.toLocaleString()} tokens. Thinking models (such as Gemini 2.5/3) also count internal reasoning toward this limit.`,
+                `可设范围：${MIN_OUTPUT_TOKENS}–${MAX_OUTPUT_TOKENS.toLocaleString()} tokens。思考模型（如 Gemini 2.5/3）的内部推理也会占用该上限。`,
+              )}
+            </small>
+          </div>
+          <input
+            type="number"
+            className="token-limit-input"
+            aria-label={say("Max output tokens per reply", "单轮最大输出 Token 上限")}
+            min={MIN_OUTPUT_TOKENS}
+            max={MAX_OUTPUT_TOKENS}
+            step={256}
+            value={tokenInput}
+            onChange={(e) => {
+              setTokenInput(e.target.value);
+              const parsed = Number(e.target.value);
+              if (Number.isFinite(parsed) && parsed >= MIN_OUTPUT_TOKENS && parsed <= MAX_OUTPUT_TOKENS) {
+                setMaxTokens(parsed);
+              }
+            }}
+            onBlur={() => {
+              const clamped = clampOutputTokens(Number(tokenInput));
+              setMaxTokens(clamped);
+              setTokenInput(String(clamped));
+            }}
+          />
+        </div>
+        <div className="token-presets" role="group" aria-label={say("Preset limits", "常用上限")}>
+          {TOKEN_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className="subtle"
+              aria-pressed={maxTokens === preset}
+              onClick={() => {
+                setMaxTokens(preset);
+                setTokenInput(String(preset));
+              }}
+            >
+              {preset.toLocaleString()}
+            </button>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }

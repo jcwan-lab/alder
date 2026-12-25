@@ -117,7 +117,7 @@ def test_gemini_switch_isolated_history_and_receipts(server: Server) -> None:
     payload = json.loads(server.requests[-1].content)
     assert payload["model"] == second.model and "service_tier" not in payload
     assert "reasoning_effort" not in payload
-    assert [m["content"] for m in payload["messages"][1:]] == ["first", "OK", "second"]
+    assert [m["content"] for m in payload["messages"]] == ["first", "OK", "second"]
     for isolated in (False, True):
         invoke(
             chats,
@@ -129,7 +129,7 @@ def test_gemini_switch_isolated_history_and_receipts(server: Server) -> None:
             one_shot=isolated,
         )
         payload = json.loads(server.requests[-1].content)
-        assert payload["model"] == LITE and len(payload["messages"]) == 2
+        assert payload["model"] == LITE and len(payload["messages"]) == (2 if isolated else 1)
         assert "service_tier" not in payload and "reasoning_effort" not in payload
 
 
@@ -334,7 +334,7 @@ def test_provider_protocols(
     sent = json.loads(server.requests[-1].content)
     assert sent["model"] == model
     if claude:
-        assert sent["system"] and sent["messages"] == [{"role": "user", "content": "Question"}]
+        assert "system" not in sent and sent["messages"] == [{"role": "user", "content": "Question"}]
         assert sent["output_config"] == {"effort": "medium"} and sent["speed"] == "fast"
         assert "service_tier" not in sent and "reasoning_effort" not in sent
     elif provider == "DeepSeek":

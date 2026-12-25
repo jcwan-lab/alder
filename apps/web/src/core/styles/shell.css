@@ -30,22 +30,22 @@
 .brand img {
   width: 24px;
   height: 24px;
-  filter: saturate(0.76) brightness(0.9);
+  filter: saturate(0.88);
 }
 .brand strong {
   letter-spacing: 0.1em;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 .navitem {
-  height: 32px;
-  gap: 10px;
+  height: 30px;
+  gap: 9px;
   border-radius: 8px;
-  padding: 0 10px;
-  color: var(--ink);
+  padding: 0 9px;
+  color: var(--secondary);
   font-weight: 400;
-  margin-bottom: 4px;
-  font-size: 14px;
+  margin-bottom: 2px;
+  font-size: 13px;
 }
 .navitem b {
   margin-left: auto;
@@ -61,7 +61,14 @@
 }
 .rail nav .navitem[aria-current="page"] {
   background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--shadow), 0 1px 3px var(--edge);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 1px 2px var(--shadow);
+}
+.rail nav .navitem[aria-current="page"] svg {
+  color: var(--violet);
 }
 .top-symbol {
   color: var(--secondary);
@@ -77,7 +84,7 @@
   z-index: 1;
   background: var(--rail);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   margin: 0;
 }
@@ -109,12 +116,12 @@
   color: var(--muted);
 }
 .recent .navitem {
-  font-size: 14px;
+  font-size: 12.5px;
   margin-bottom: 0;
   padding-inline: 8px;
   color: var(--secondary);
-  height: 32px;
-  gap: 10px;
+  height: 29px;
+  gap: 9px;
 }
 .recent .navitem svg {
   color: var(--secondary);
@@ -170,31 +177,32 @@
   margin: 0;
 }
 .top {
-  padding: 0 16px;
-  height: 40px;
+  padding: 0 14px;
+  height: 38px;
   flex: none;
-  font-size: 14px;
+  font-size: 13px;
   gap: 6px;
 }
 .top strong {
   font-weight: 500;
+  color: var(--secondary);
 }
 .top .icon {
   color: var(--secondary);
 }
 .health,
 .appearance {
-  height: 32px;
-  border-radius: 9px;
+  height: 28px;
+  border-radius: 8px;
 }
 .health {
-  padding: 0 10px 0 14px;
-  font-size: 13px;
-  gap: 8px;
+  padding: 0 8px 0 11px;
+  font-size: 12px;
+  gap: 7px;
   white-space: nowrap;
 }
 .appearance {
-  width: 32px;
+  width: 28px;
   color: var(--secondary);
 }
 .health:hover,
@@ -212,7 +220,8 @@
   flex: none;
 }
 .dot.ready {
-  background: var(--secondary);
+  background: var(--teal);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 18%, transparent);
 }
 .dot.failed {
   background: var(--alert);
@@ -296,14 +305,17 @@
   color: var(--muted);
 }
 .rename-chat .primary.confirm-delete {
-  background: #bd3747;
-  color: white;
+  background: var(--danger);
+  color: #ffffff;
+}
+.rename-chat .primary.confirm-delete:enabled:hover {
+  background: var(--danger-hover);
 }
 .recent .chat-group > a.navitem {
-  padding-left: 26px;
+  padding-left: 25px;
   gap: 7px;
-  font-size: 12.5px;
-  height: 31px;
+  font-size: 12px;
+  height: 28px;
   margin-bottom: 2px;
 }
 
@@ -315,17 +327,17 @@
   border-radius: 12px;
   background: var(--paper);
   border: 1px solid var(--line);
-  box-shadow: 0 6px 24px var(--shadow);
+  box-shadow: var(--shadow-pop);
 }
 .chat-menu button {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 10px;
-  padding: 8px 11px;
+  gap: 9px;
+  padding: 7px 10px;
   border-radius: 8px;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .chat-menu button:is(:hover, :focus-visible) {
   background: var(--selected);
@@ -333,7 +345,7 @@
 }
 dialog.rename-chat h2 {
   margin-top: 0;
-  font-size: 18px;
+  font-size: 16px;
 }
 dialog.rename-chat small {
   color: var(--muted);

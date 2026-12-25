@@ -55,10 +55,12 @@ class ReplyTiming(Contract):
     epoch: int | None = Field(None, ge=0)
     input_estimate: int | None = Field(None, ge=0)
     output_estimate: int | None = Field(None, ge=0)
+    max_tokens: int | None = Field(None, ge=256, le=16384)
     endpoint: str | None = Field(None, max_length=150)
     model: str | None = Field(None, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
     reusable: StrictBool = False
     truncated: StrictBool = False
+    truncated_in_thought: StrictBool = False
     omitted: int = Field(default=0, ge=0, le=1000000)
     completed_at_ms: int = Field(strict=True, gt=0, le=253402300799999)
     elapsed_ms: int = Field(strict=True, ge=0, le=9007199254740991)

@@ -9,10 +9,11 @@ from alder.contracts.workspaces import (
     WorkspaceProfile,
     WorkspaceQuery,
     WorkspaceRecord,
+    WorkspaceRef,
     WorkspaceSave,
 )
 
-from .history import Conflict
+from .history import Conflict, PlanConflict
 
 
 class WorkspaceStore:
@@ -144,6 +145,61 @@ class WorkspaceStore:
                 label=previous.label,
                 profile=request.profile,
             )
+
+    def delete(self, ref: WorkspaceRef) -> WorkspaceRef:
+        """Remove one workspace and its private child records; never touch user folders on disk."""
+        with self.db:
+            if not self.db.execute(
+                "SELECT 1 FROM local_workspaces WHERE id=?", (ref.workspace_id,)
+            ).fetchone():
+                raise PlanConflict
+            tables = {
+                row[0]
+                for row in self.db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            project_ids: list[str] = []
+            if "local_projects" in tables:
+                rows = self.db.execute(
+                    "SELECT id, request_id FROM local_projects WHERE station_id=?",
+                    (ref.workspace_id,),
+                ).fetchall()
+                project_ids = [r["id"] for r in rows]
+                if "deleted_project_requests" in tables:
+                    for row in rows:
+                        self.db.execute(
+                            "INSERT OR IGNORE INTO deleted_project_requests(request_id) VALUES (?)",
+                            (row["request_id"],),
+                        )
+                self.db.execute(
+                    "DELETE FROM local_projects WHERE station_id=?", (ref.workspace_id,)
+                )
+            if "memory_confirmations" in tables:
+                self.db.execute(
+                    "DELETE FROM memory_confirmations WHERE station_id=?", (ref.workspace_id,)
+                )
+                for project_id in project_ids:
+                    self.db.execute(
+                        "DELETE FROM memory_confirmations WHERE project_id=?", (project_id,)
+                    )
+            if "preferences" in tables:
+                self.db.execute(
+                    "DELETE FROM preferences WHERE scope_type='workspace' AND scope_id=?",
+                    (ref.workspace_id,),
+                )
+                for project_id in project_ids:
+                    self.db.execute(
+                        "DELETE FROM preferences WHERE scope_type='project' AND scope_id=?",
+                        (project_id,),
+                    )
+            self.db.execute(
+                "DELETE FROM workspace_search_access WHERE station=?", (ref.workspace_id,)
+            )
+            if "context_epoch" in tables:
+                self.db.execute("UPDATE context_epoch SET value=value+1")
+            self.db.execute("DELETE FROM local_workspaces WHERE id=?", (ref.workspace_id,))
+        return ref
 
     def page(self, query: WorkspaceQuery) -> WorkspacePage:
         # At most two full profiles per 32 KiB response, including escaping.

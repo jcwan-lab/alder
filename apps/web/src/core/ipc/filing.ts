@@ -69,6 +69,13 @@ export async function renameConversation(conversation_id: string, title: string,
   if (result.conversation_id !== conversation_id || result.title !== title) throw new Error("invalid_title");
 }
 
+export async function deleteConversation(conversation_id: string) {
+  const result = await invoke<{ conversation_id: string }>("delete_conversation", {
+    payload: { conversation_id },
+  });
+  if (result.conversation_id !== conversation_id) throw new Error("invalid_conversation");
+}
+
 export async function history(before: number) {
   const index = await invoke<Index>("list_conversations", { payload: { before, limit: 20 } });
   const entries: Entry[] = [];

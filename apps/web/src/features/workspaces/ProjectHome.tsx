@@ -11,7 +11,9 @@ import {
   MessageSquare,
   Pencil,
   Plus,
+  Trash2,
 } from "lucide-react";
+import { DeleteProjectDialog } from "./DeleteDialogs";
 import { ChatLink } from "../../app/ChatLink";
 import { useDesk } from "../../app/Workspace";
 import { detail, paths, reportPath } from "../../app/navigation/paths";
@@ -31,6 +33,7 @@ export function ProjectHome({ project, chatsOnly }: { project: Project; chatsOnl
   const { say, label, chats, reports, stations, editorDrafts } = useDesk();
   const insert = useRef<InsertDraft | null>(null);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const editor = useMatch(paths.projectEditor);
   const station = stations.find((s) => s.id === project.stationId);
   const folder = station && workspaceOrigin(station) === "existing_folder";
@@ -49,7 +52,7 @@ export function ProjectHome({ project, chatsOnly }: { project: Project; chatsOnl
             </Link>
             <ChevronRight size={13} />
             {folder
-              ? say("Task", "任务")
+              ? say("Project", "项目")
               : label(projectTemplates[project.template ?? "custom"].title)}
             <span className="badge">
               {project.revision
@@ -62,14 +65,28 @@ export function ProjectHome({ project, chatsOnly }: { project: Project; chatsOnl
           <div className="row">
             <h1>{project.name}</h1>
             {!folder && !editor && !editorDrafts.current.has(project.id) && (
-              <button className="subtle" aria-haspopup="dialog" onClick={() => setEditing(true)}>
-                <Pencil size={14} />
-                {say("Project settings", "项目设置")}
-              </button>
+              <>
+                <button className="subtle" aria-haspopup="dialog" onClick={() => setEditing(true)}>
+                  <Pencil size={14} />
+                  {say("Project settings", "项目设置")}
+                </button>
+                <button
+                  type="button"
+                  className="subtle danger-subtle"
+                  aria-haspopup="dialog"
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 size={14} />
+                  {say("Delete project", "删除项目")}
+                </button>
+              </>
             )}
           </div>
           {editing && (
             <ProjectDialog action={{ kind: "edit", project }} close={() => setEditing(false)} />
+          )}
+          {deleting && (
+            <DeleteProjectDialog project={project} close={() => setDeleting(false)} />
           )}
           <nav className="project-tabs" aria-label={say("Project pages", "项目页面")}>
             <NavLink end to={home}>
@@ -81,7 +98,7 @@ export function ProjectHome({ project, chatsOnly }: { project: Project; chatsOnl
             {(!folder || editor) && (
               <NavLink className="editor-link" to={detail("projectEditor", project.id)}>
                 <FilePenLine size={14} />
-                {folder ? say("Task notes", "补充说明") : say("Project background", "项目背景")}
+                {folder ? say("Project notes", "项目说明") : say("Project background", "项目背景")}
                 {!editor && editorDrafts.current.has(project.id) && (
                   <span> · {say("Draft", "有草稿")}</span>
                 )}
@@ -128,9 +145,7 @@ export function ProjectHome({ project, chatsOnly }: { project: Project; chatsOnl
                   <div className="row">
                     <h2>
                       {chatsOnly
-                        ? folder
-                          ? say("Task chats", "任务会话")
-                          : say("Project chats", "项目会话")
+                        ? say("Project chats", "项目会话")
                         : say("Recent chats", "最近会话")}
                     </h2>
                     {chatsOnly ? (

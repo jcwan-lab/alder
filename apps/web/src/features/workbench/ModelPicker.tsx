@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  Brain,
   Check,
   Settings2,
   Search,
@@ -11,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { Select } from "../../components/Select";
 import { useComposerMenu } from "./anchor";
 import type { Connection } from "../../app/useModelChoices";
 import { useEffect, useState } from "react";
@@ -18,6 +20,7 @@ import { useNavigate } from "react-router-dom";
 import { useDesk } from "../../app/Workspace";
 import { paths } from "../../app/navigation/paths";
 import { isCloud } from "../../core/localModel";
+import { TOKEN_PRESETS } from "../../core/tokenLimit";
 import type { ModelEntry, Receipt, Selection } from "../../core/ipc/chat";
 import "./modelPicker.css";
 
@@ -310,7 +313,35 @@ export function ModelPicker({ scope, focus }: PickerProps) {
           </footer>
         </div>
       </dialog>
-      {!choices.missing && selected && entry && (entry.fast || entry.efforts.length > 0) && (
+      {!choices.missing && selected && entry && entry.efforts.length > 0 && (
+        <Select
+          size="compact"
+          className="effort-pill"
+          ariaLabel={say("Thinking effort", "思考程度")}
+          disabled={!!busy || choices.status !== "idle" || choices.expired}
+          value={selected.effort ?? "auto"}
+          options={[
+            {
+              value: "auto",
+              label: say("Think: Auto", "思考：自动"),
+              icon: <Brain size={13} aria-hidden="true" />,
+            },
+            ...entry.efforts.map((value) => ({
+              value,
+              label: `${say("Think", "思考")}：${say(...levels[value])}`,
+              icon: <Brain size={13} aria-hidden="true" />,
+            })),
+          ]}
+          onChange={(val) => {
+            choices.choose(scope, {
+              ...selected,
+              effort: entry.efforts.find((item) => item === val),
+            });
+            focus();
+          }}
+        />
+      )}
+      {!choices.missing && selected && entry && (
         <ModelOptions
           key={scope + active?.session + selected.revision + selected.model}
           current={selected}
@@ -335,9 +366,12 @@ function ModelOptions({
   entry: ModelEntry;
   disabled: boolean;
 }) {
-  const { local, say } = useDesk();
+  const { local, say, maxTokens, setMaxTokens } = useDesk();
   const { dialog, trigger, show } = useComposerMenu("left");
   const [draft, setDraft] = useState(current);
+  const tokenOptions = Array.from(new Set([...TOKEN_PRESETS, maxTokens]))
+    .sort((a, b) => a - b)
+    .map((n) => ({ value: String(n), label: `${n.toLocaleString()} tokens` }));
   const close = () => dialog.current?.close();
   const title =
     entry.fast && entry.efforts.length
@@ -385,26 +419,35 @@ function ModelOptions({
           {!!entry.efforts.length ? (
             <label>
               {say("Thinking", "思考程度")}
-              <select
+              <Select
+                size="compact"
+                ariaLabel={say("Thinking", "思考程度")}
                 value={draft.effort ?? "auto"}
-                onChange={(e) =>
+                options={[
+                  { value: "auto", label: say(...levels.auto) },
+                  ...entry.efforts.map((value) => ({ value, label: say(...levels[value]) })),
+                ]}
+                onChange={(val) =>
                   setDraft({
                     ...draft,
-                    effort: entry.efforts.find((value) => value === e.target.value),
+                    effort: entry.efforts.find((value) => value === val),
                   })
                 }
-              >
-                <option value="auto">{say(...levels.auto)}</option>
-                {entry.efforts.map((value) => (
-                  <option key={value} value={value}>
-                    {say(...levels[value])}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
           ) : (
             <small>{say("Uses the model’s default thinking.", "此模型沿用默认思考设置。")}</small>
           )}
+          <label>
+            {say("Max output", "输出上限")}
+            <Select
+              size="compact"
+              ariaLabel={say("Max output", "输出上限")}
+              value={String(maxTokens)}
+              options={tokenOptions}
+              onChange={(val) => setMaxTokens(Number(val))}
+            />
+          </label>
           {entry.fast && (
             <label>
               <span>

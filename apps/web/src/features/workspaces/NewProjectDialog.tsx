@@ -23,8 +23,8 @@ export function NewProjectDialog({ station, reportId, reportTitle, close, create
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const name = input.trim();
-  const task = workspaceOrigin(station) === "existing_folder";
-  const title = task ? say("New task", "新建任务") : say("New project", "新建项目");
+  const folder = workspaceOrigin(station) === "existing_folder";
+  const title = say("New project", "新建项目");
   useEffect(() => {
     const panel = dialog.current!;
     panel.showModal();
@@ -72,14 +72,14 @@ export function NewProjectDialog({ station, reportId, reportTitle, close, create
         <h2>{title}</h2>
         <small>{station.name}</small>
         <label className="profile-field">
-          {task ? say("Task name", "任务名称") : say("Project name", "项目名称")}
+          {say("Project name", "项目名称")}
           <input
             required
             autoComplete="off"
             maxLength={fieldLimits.name}
             readOnly={pending}
             value={input}
-            placeholder={task ? say("e.g. Review notes", "例如，整理复盘思路") : say("e.g. Content ideas", "例如，内容灵感")}
+            placeholder={folder ? say("e.g. Review notes", "例如，整理复盘思路") : say("e.g. Content ideas", "例如，内容灵感")}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
@@ -99,9 +99,7 @@ export function NewProjectDialog({ station, reportId, reportTitle, close, create
           <button type="submit" className="primary" disabled={!name || pending}>
             {pending
               ? say("Creating…", "正在创建…")
-              : task
-                ? say("Create task", "创建任务")
-                : say("Create project", "创建项目")}
+              : say("Create project", "创建项目")}
           </button>
         </div>
       </form>

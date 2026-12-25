@@ -1,4 +1,4 @@
-import { Layers3 } from "lucide-react";
+import { ArrowRight, Folder } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useDesk } from "../../app/Workspace";
 import { detail } from "../../app/navigation/paths";
@@ -12,8 +12,12 @@ export function WorkbenchView({ project }: { project?: Project }) {
     <div className={project ? "thread new-project-chat" : "thread"}>
       {project && (
         <Link className="project-return" to={detail("project", project.id)}>
-          <Layers3 size={16} />
-          <span>{project.name}</span>
+          <span className="project-return-kind">
+            <Folder size={12} aria-hidden="true" />
+            {say("Project", "项目")}
+          </span>
+          <span className="project-return-name">{project.name}</span>
+          <ArrowRight size={13} aria-hidden="true" />
         </Link>
       )}
       <div className="scroll welcome">

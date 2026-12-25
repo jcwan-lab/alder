@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight, Files, MessageSquare, Search } from "lucide-react";
+import { Select } from "../../components/Select";
 import { ChatLink } from "../../app/ChatLink";
 import { useDesk } from "../../app/Workspace";
 import { paths, detail, historyPath, reportPath } from "../../app/navigation/paths";
@@ -53,24 +54,26 @@ export function HistoryView() {
             </button>
           )}
           {tasks && (
-            <select
-              aria-label={say("Status", "状态")}
+            <Select
+              size="compact"
+              ariaLabel={say("Status", "状态")}
               value={status ?? ""}
-              onChange={(e) =>
-                select(e.target.value ? paths.history + "?status=" + e.target.value : paths.runs)
+              options={[
+                { value: "", label: say("All statuses", "全部状态") },
+                ...Object.values(RunStatus).map((s) => ({
+                  value: s,
+                  label:
+                    s === RunStatus.COMMITTED
+                      ? say("Applied", "已应用")
+                      : s === RunStatus.ROLLED_BACK
+                        ? say("Undone", "已撤销")
+                        : statuses[s],
+                })),
+              ]}
+              onChange={(val) =>
+                select(val ? paths.history + "?status=" + val : paths.runs)
               }
-            >
-              <option value="">{say("All statuses", "全部状态")}</option>
-              {Object.values(RunStatus).map((s) => (
-                <option key={s} value={s}>
-                  {s === RunStatus.COMMITTED
-                    ? say("Applied", "已应用")
-                    : s === RunStatus.ROLLED_BACK
-                      ? say("Undone", "已撤销")
-                      : statuses[s]}
-                </option>
-              ))}
-            </select>
+            />
           )}
         </div>
         <label className="search">

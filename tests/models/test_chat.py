@@ -29,8 +29,8 @@ class Message(Contract):
 class Payload(Contract):
     model: Literal["small:1"]
     messages: tuple[Message, ...]
-    stream: Literal[False]
-    max_tokens: int = Field(gt=0, le=1024)
+    stream: bool
+    max_tokens: int = Field(gt=0, le=16384)
 
 
 @dataclass
@@ -38,12 +38,27 @@ class ModelServer:
     requests: list[Payload] = field(default_factory=list)
     code: int = 200
     invalid: bytes | None = None
+    sse_chunks: tuple[str, ...] | None = None
 
     def reply(self, request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "http://127.0.0.1:11434/v1/chat/completions"
         assert "authorization" not in request.headers
         payload = Payload.model_validate_json(request.content)
         self.requests.append(payload)
+        if payload.stream and self.sse_chunks is not None:
+            lines = [
+                f"data: {json.dumps({'choices': [{'delta': {'content': c}, 'finish_reason': None}]})}\n\n"
+                for c in self.sse_chunks
+            ]
+            lines.append(
+                f"data: {json.dumps({'choices': [{'delta': {}, 'finish_reason': 'stop'}]})}\n\n"
+            )
+            lines.append("data: [DONE]\n\n")
+            return httpx.Response(
+                self.code,
+                stream=httpx.ByteStream("".join(lines).encode()),
+                headers={"Content-Type": "text/event-stream"},
+            )
         message = {"role": "assistant", "content": f"Answer {len(self.requests)}"}
         answer = {"choices": [{"message": message, "finish_reason": "stop"}]}
         body = self.invalid if self.invalid is not None else json.dumps(answer).encode()
@@ -82,28 +97,67 @@ def send(
     return call(chats, "send_message", data)
 
 
-def test_chat_distinguishes_app_features_from_chat_permissions(server: ModelServer) -> None:
+def test_ordinary_chat_sends_native_messages_without_system_persona(server: ModelServer) -> None:
     chats = Conversations()
     session = connect(chats)
     assert isinstance(send(chats, session, 1, "你能做什么？"), Reply)
-    system, question = server.requests[-1].messages
-    assert system.role == "system" and "ALDER" in system.content
-    assert "Identify yourself only when asked" in system.content
-    assert "Never use personal or project details as examples" in system.content
-    assert "个人工作站" in system.content and "本次参考" in system.content
-    assert "Deep research" not in system.content and "selected passage" in system.content
-    assert "cannot read files directly" in system.content
-    assert "Projects inherit workspace read-only search" in system.content
-    assert "Cloud sharing requires approval per provider" in system.content
-    assert "Never ask users to reselect" in system.content
-    assert question.role == "user" and question.content == "你能做什么？"
+    assert [m.role for m in server.requests[-1].messages] == ["user"]
+    assert server.requests[-1].messages[0].content == "你能做什么？"
+
+
+def test_streaming_chat_emits_sse_deltas_in_order(server: ModelServer) -> None:
+    chats = Conversations()
+    session = connect(chats)
+    server.sse_chunks = ("Hello", ", ", "world!")
+    received: list[str] = []
+    answer = chats.send(
+        SendMessage(
+            session=session, conversation_id=CHAT, turn=1, text="stream please", max_tokens=4096
+        ),
+        on_delta=received.append,
+    )
+    assert server.requests[-1].stream is True
+    assert server.requests[-1].max_tokens == 4096
+    assert received == ["Hello", ", ", "world!"]
+    assert answer.text == "Hello, world!"
+    assert answer.timing and answer.timing.max_tokens == 4096
+
+
+def test_streaming_strips_thought_tags_and_bounds_max_tokens(server: ModelServer) -> None:
+    chats = Conversations()
+    session = connect(chats)
+    server.sse_chunks = ("<thou", "ght>Check: internal</tho", "ught>\nVisible ", "answer")
+    received: list[str] = []
+    thoughts: list[str] = []
+    steps: list[str] = []
+    answer = chats.send(
+        SendMessage(
+            session=session, conversation_id=CHAT, turn=1, text="filter thoughts", max_tokens=8192
+        ),
+        on_delta=received.append,
+        on_thinking=thoughts.append,
+        on_step=steps.append,
+    )
+    assert "".join(received) == "Visible answer"
+    assert "".join(thoughts) == "Check: internal"
+    assert steps == ["thinking", "answering"]
+    assert answer.text == "Visible answer"
+    for bad_limit in (0, 255, 16385):
+        with pytest.raises(ValidationError):
+            SendMessage(
+                session=session,
+                conversation_id=CHAT,
+                turn=1,
+                text="bad limit",
+                max_tokens=bad_limit,
+            )
 
 
 def test_editor_requests_do_not_consume_or_reuse_chat_history(server: ModelServer) -> None:
     chats = Conversations()
     session = connect(chats)
     assert isinstance(send(chats, session, 1, "private chat"), Reply)
-    chat_system = server.requests[-1].messages[0]
+    assert [m.role for m in server.requests[-1].messages] == ["user"]
     for text in ("draft A", "draft B"):
         message = SendMessage(
             session=session, conversation_id=CHAT, turn=1, text=text, one_shot=True
@@ -111,12 +165,12 @@ def test_editor_requests_do_not_consume_or_reuse_chat_history(server: ModelServe
         reply = call(chats, "send_message", message)
         assert isinstance(reply, Reply) and isinstance(reply.result, Answer)
         system = server.requests[-1].messages[0]
-        assert system.role == "system" and system != chat_system
+        assert system.role == "system"
         assert "Deep research" not in system.content and "cannot read files" in system.content
         assert [m.content for m in server.requests[-1].messages[1:]] == [text]
     assert isinstance(send(chats, session, 2, "continue"), Reply)
-    assert server.requests[-1].messages[0] == chat_system
-    assert [m.content for m in server.requests[-1].messages[1:]] == [
+    assert [m.role for m in server.requests[-1].messages] == ["user", "assistant", "user"]
+    assert [m.content for m in server.requests[-1].messages] == [
         "private chat",
         "Answer 2",
         "continue",
@@ -134,14 +188,13 @@ def test_three_turns_are_text_only_and_scoped(server: ModelServer) -> None:
         assert reply.result.turn == i and reply.result.conversation_id == CHAT
     messages = server.requests[-1].messages
     assert [m.role for m in messages] == [
-        "system",
         "user",
         "assistant",
         "user",
         "assistant",
         "user",
     ]
-    assert [m.content for m in messages[1:]] == [
+    assert [m.content for m in messages] == [
         "按月整理",
         "Answer 2",
         "再按项目呢",
@@ -151,7 +204,7 @@ def test_three_turns_are_text_only_and_scoped(server: ModelServer) -> None:
     assert send(chats, session, 3, "继续") == reply
     assert len(server.requests) == 4
     assert isinstance(send(chats, session, 1, "other", "c" * 32), Reply)
-    assert [m.content for m in server.requests[-1].messages[1:]] == ["other"]
+    assert [m.content for m in server.requests[-1].messages] == ["other"]
     assert len(server.requests) == 5
 
 
@@ -169,7 +222,7 @@ def test_stale_duplicate_reset_and_wrong_pipe(server: ModelServer) -> None:
     assert session != new and send(chats, session, 1, "old") == denied
     assert len(server.requests) == 3
     assert isinstance(send(chats, new, 1, "new"), Reply)
-    assert len(server.requests[-1].messages) == 2
+    assert len(server.requests[-1].messages) == 1
 
 
 @pytest.mark.parametrize(
@@ -203,7 +256,7 @@ def test_error_is_bounded_not_retried_and_preserves_context(
     assert len(server.requests) == 2
     server.code, server.invalid = 200, None
     assert isinstance(send(chats, session, 1, "retry"), Reply)
-    assert [m.content for m in server.requests[-1].messages[1:]] == ["retry"]
+    assert [m.content for m in server.requests[-1].messages] == ["retry"]
 
 
 @pytest.mark.parametrize(
@@ -261,7 +314,7 @@ def test_context_keeps_whole_recent_turns_and_bounds_output() -> None:
     messages = chat_context(history, "y" * 3000)
     assert sum(len(m.text) for m in messages) <= MAX_CHARS
     assert [m.text for m in messages if m.type == "human"] == ["8", "9", "y" * 3000]
-    assert len(chat_context((Exchange("a", "b"),) * 10, "latest")) == 14
+    assert len(chat_context((Exchange("a", "b"),) * 10, "latest")) == 13
     answer = Answer(conversation_id=CHAT, text="\x01" * 4096, turn=3)
     assert len(Reply(id=1, result=answer).model_dump_json().encode()) + 1 <= MAX_FRAME
 

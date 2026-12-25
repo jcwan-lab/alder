@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, BookmarkCheck, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { Select } from "../../../components/Select";
 import { useDesk } from "../../../app/Workspace";
 import { detail } from "../../../app/navigation/paths";
 import type { Choice } from "../../../core/ipc/filingTypes";
@@ -258,20 +259,22 @@ export function PreferencesSettings() {
                     <div className="card settings">
                       <label>
                         {say("Default view", "默认视图")}
-                        <select
+                        <Select
                           disabled={busy}
+                          ariaLabel={say("Default view", "默认视图")}
                           value={editDraft.defaultView}
-                          onChange={(e) =>
+                          options={[
+                            { value: "report", label: say("Report", "简报") },
+                            { value: "data", label: say("Data table", "数据表") },
+                            { value: "sources", label: say("Sources", "来源") },
+                          ]}
+                          onChange={(val) =>
                             setEditDraft({
                               ...editDraft,
-                              defaultView: e.target.value as ReportView,
+                              defaultView: val as ReportView,
                             })
                           }
-                        >
-                          <option value="report">{say("Report", "简报")}</option>
-                          <option value="data">{say("Data table", "数据表")}</option>
-                          <option value="sources">{say("Sources", "来源")}</option>
-                        </select>
+                        />
                       </label>
                       <label>
                         <input
@@ -320,20 +323,22 @@ export function PreferencesSettings() {
                     <div className="card settings">
                       <label>
                         {say("Default grouping", "默认归档方式")}
-                        <select
+                        <Select
                           disabled={busy}
+                          ariaLabel={say("Default grouping", "默认归档方式")}
                           value={editDraft.mode}
-                          onChange={(e) =>
+                          options={[
+                            { value: "type", label: say("By file type (PDF, TXT, MD)", "按文件类型") },
+                            { value: "archive", label: say("Together in Archive", "统一放入 Archive") },
+                            { value: "folder", label: say("Custom subfolder", "自定义子目录") },
+                          ]}
+                          onChange={(val) =>
                             setEditDraft({
                               ...editDraft,
-                              mode: e.target.value as "type" | "archive" | "folder",
+                              mode: val as "type" | "archive" | "folder",
                             })
                           }
-                        >
-                          <option value="type">{say("By file type (PDF, TXT, MD)", "按文件类型")}</option>
-                          <option value="archive">{say("Together in Archive", "统一放入 Archive")}</option>
-                          <option value="folder">{say("Custom subfolder", "自定义子目录")}</option>
-                        </select>
+                        />
                       </label>
                       {editDraft.mode === "folder" && (
                         <label>

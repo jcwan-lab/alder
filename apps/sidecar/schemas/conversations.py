@@ -26,6 +26,7 @@ class SendMessage(Contract):
     selection: Selection | None = None
     memory: MemoryBinding | None = None
     request_id: Token | None = None
+    max_tokens: int | None = Field(default=None, strict=True, ge=256, le=16384)
     one_shot: StrictBool = False
     workspace_review: StrictBool = False
     session: Token
@@ -53,7 +54,7 @@ class SendMessage(Contract):
             )
         ):
             raise ValueError("Different project binding")
-        if self.one_shot and self.selection:
+        if self.one_shot and (self.selection or self.max_tokens is not None):
             raise ValueError("Editorial calls cannot inherit conversation options")
         if self.memory and (self.one_shot or self.request_id):
             raise ValueError("Memory requires a live project turn")

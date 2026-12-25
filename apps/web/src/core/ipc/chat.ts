@@ -1,5 +1,5 @@
 import type { MemoryBinding } from "./projects";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type LocalModel = { model: string; endpoint: string };
 export type ModelProfile = LocalModel & { provider: string };
@@ -18,8 +18,14 @@ export const saveDefaultEffort = (destination: ModelProfile, effort?: Effort) =>
 export const forgetProfile = (provider: string) => invoke<void>("forget_model_profile", { provider });
 
 export type ChatOptions = { review?: import("./desk").Review } & (
-  | { one_shot: true; workspace_review?: true; request_id?: never }
-  | { one_shot?: false; selection?: Selection; request_id?: string; memory?: MemoryBinding }
+  | { one_shot: true; workspace_review?: true; request_id?: never; max_tokens?: never }
+  | {
+      one_shot?: false;
+      selection?: Selection;
+      request_id?: string;
+      memory?: MemoryBinding;
+      max_tokens?: number;
+    }
 );
 export type ChatRequest = ChatOptions & {
   session: string;
@@ -33,7 +39,9 @@ export type ReplyTiming = {
   epoch?: number;
   input_estimate?: number;
   output_estimate?: number;
+  max_tokens?: number;
   truncated?: boolean;
+  truncated_in_thought?: boolean;
   omitted?: number;
   endpoint?: string;
   model?: string;
@@ -46,11 +54,21 @@ type Answer = Pick<ChatRequest, "conversation_id" | "turn" | "text"> & {
   timing?: ReplyTiming;
 };
 
+export type StreamStepKind = "workspace_search" | "thinking" | "answering";
+export type StreamEvent =
+  | { event: "chunk"; delta: string }
+  | { event: "thinking"; delta: string }
+  | { event: "step"; step: StreamStepKind };
+
 export const connectModel = (payload: ConnectRequest) =>
   invoke<{ session: string }>("test_connection", { payload });
 export const disconnectModel = (session: string) =>
   invoke<{ disconnected: true }>("disconnect_model", { payload: { session } });
-export const sendMessage = (payload: ChatRequest) => invoke<Answer>("send_message", { payload });
+export const sendMessage = (payload: ChatRequest, onStream?: (event: StreamEvent) => void) => {
+  const onEvent = new Channel<StreamEvent>();
+  if (onStream && !payload.one_shot) onEvent.onmessage = onStream;
+  return invoke<Answer>("send_message", { payload, onEvent });
+};
 
 export type Effort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "off" | "on";
 export type ModelEntry = { model: string; efforts: Effort[]; fast: boolean };
