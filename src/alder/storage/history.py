@@ -5,6 +5,7 @@ from hashlib import sha256
 
 from alder.contracts.filing import (
     ConversationInfo,
+    ConversationRef,
     ConversationsPage,
     ConversationTitle,
     FileEvent,
@@ -14,6 +15,7 @@ from alder.contracts.filing import (
     Message,
     Stage,
 )
+from alder.contracts.model_options import ModelReceipt, ReplyTiming
 from alder.contracts.tasks import Checkpoint, RunQuery
 
 
@@ -67,21 +69,51 @@ def append(
 class History:
     def __init__(self, db: sqlite3.Connection) -> None:
         self.db = db
-        # Additive metadata for existing v2 stores. Keep message sequence and activity untouched.
+        # Additive metadata and indexes for existing v2 stores. Keep message sequence untouched.
+        db.execute("""CREATE TABLE IF NOT EXISTS reply_timings (
+            message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+            payload TEXT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS model_receipts (
+            message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+            payload TEXT NOT NULL)""")
         db.execute("""CREATE TABLE IF NOT EXISTS conversation_titles (
             owner TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL)""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_messages_owner_pos ON messages(owner, position)")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_file_runs_owner_stage ON file_runs(owner, stage)"
+        )
 
     def rename(self, change: ConversationTitle) -> ConversationTitle:
         with self.db:
             result = self.db.execute(
                 """INSERT INTO conversation_titles(owner, title)
                    SELECT ?, ? WHERE EXISTS (SELECT 1 FROM messages WHERE owner=?)
-                   ON CONFLICT(owner) DO UPDATE SET title=excluded.title""",
-                (change.conversation_id, change.title, change.conversation_id),
+                   ON CONFLICT(owner) DO UPDATE SET title=excluded.title WHERE NOT ?""",
+                (change.conversation_id, change.title, change.conversation_id, change.only_if_untitled),
             )
             if result.rowcount != 1:
                 raise Conflict
         return change
+
+    def delete(self, ref: ConversationRef) -> ConversationRef:
+        """Delete one conversation's saved messages and title; block if a file run is active."""
+        with self.db:
+            active = self.db.execute(
+                "SELECT 1 FROM file_runs WHERE owner=? AND stage IN (?,?,?,?,?)",
+                (
+                    ref.conversation_id,
+                    Stage.QUESTION,
+                    Stage.PLANNING,
+                    Stage.REVIEW,
+                    Stage.APPLYING,
+                    Stage.UNDOING,
+                ),
+            ).fetchone()
+            if active is not None:
+                raise Conflict
+            self.db.execute("DELETE FROM messages WHERE owner=?", (ref.conversation_id,))
+            self.db.execute("DELETE FROM conversation_titles WHERE owner=?", (ref.conversation_id,))
+        return ref
 
     def conversations(self, query: RunQuery) -> ConversationsPage:
         rows = self.db.execute(
@@ -126,11 +158,15 @@ class History:
             run_id=row["run_id"],
             text=row["text"],
             answer=row["answer"],
+            timing=ReplyTiming.model_validate_json(row["timing"]) if row["timing"] else None,
+            receipt=ModelReceipt.model_validate_json(row["receipt"]) if row["receipt"] else None,
         )
 
     def page(self, query: HistoryQuery) -> HistoryPage:
         rows = self.db.execute(
-            """SELECT *, EXISTS(SELECT 1 FROM file_runs WHERE id=m.run_id) AS file_task FROM messages m WHERE owner=? AND seq>?
+            """SELECT *, (SELECT payload FROM model_receipts WHERE message_id=m.id) AS receipt,
+                (SELECT payload FROM reply_timings WHERE message_id=m.id) AS timing,
+            EXISTS(SELECT 1 FROM file_runs WHERE id=m.run_id) AS file_task FROM messages m WHERE owner=? AND seq>?
             ORDER BY seq LIMIT 33""",
             (query.conversation_id, query.after),
         )
@@ -141,7 +177,7 @@ class History:
             if entry.seq != query.after + len(items) + 1:
                 raise Conflict
             size += len(entry.model_dump_json().encode()) + 1
-            if size > 32000 or len(items) == 32:
+            if (items and size > 32000) or size > 250000 or len(items) == 32:
                 if not items:
                     raise Conflict
                 return HistoryPage(messages=tuple(items), next_after=items[-1].seq)
@@ -155,7 +191,10 @@ class History:
     ) -> Message | None:
         with self.db:
             row = self.db.execute(
-                "SELECT *,0 AS file_task FROM messages WHERE id=?", (key,)
+                """SELECT *,0 AS file_task,(SELECT payload FROM model_receipts WHERE message_id=m.id) AS receipt,
+                (SELECT payload FROM reply_timings WHERE message_id=m.id) AS timing
+                FROM messages m WHERE id=?""",
+                (key,),
             ).fetchone()
             if row:
                 entry = self._message(row)
@@ -175,7 +214,14 @@ class History:
             append(self.db, owner, key, text=text, turn=turn)
         return None
 
-    def finish(self, owner: str, key: str, answer: str) -> None:
+    def finish(
+        self,
+        owner: str,
+        key: str,
+        answer: str,
+        receipt: ModelReceipt | None = None,
+        timing: ReplyTiming | None = None,
+    ) -> None:
         with self.db:
             changed = self.db.execute(
                 """UPDATE messages SET answer=?
@@ -184,6 +230,16 @@ class History:
             )
             if changed.rowcount != 1:
                 raise Conflict
+            if timing:
+                self.db.execute(
+                    "INSERT INTO reply_timings(message_id,payload) VALUES(?,?)",
+                    (key, timing.model_dump_json()),
+                )
+            if receipt:
+                self.db.execute(
+                    "INSERT INTO model_receipts(message_id,payload) VALUES(?,?)",
+                    (key, receipt.model_dump_json()),
+                )
 
     def load(self, key: str) -> FileState | None:
         row = self.db.execute(

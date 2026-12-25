@@ -129,7 +129,7 @@ export function DocumentRefinement({
       {!local.active ? (
         <small>
           {say("Manual editing is available. To get suggestions, ", "可以继续手动编辑。要获取建议，请先")}
-          <Link to={paths.models}>{say("connect a local model", "连接本机模型")}</Link>
+          <Link to={paths.models}>{say("connect a model", "连接模型")}</Link>
         </small>
       ) : (
         <>

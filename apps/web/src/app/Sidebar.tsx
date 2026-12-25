@@ -1,8 +1,7 @@
-import { useState } from "react";
+import { age } from "../core/chatTime";
+import { useEffect, useState } from "react";
 import {
   ChevronRight,
-  Folder,
-  Shapes,
   Layers3,
   Telescope,
   FolderOpen,
@@ -10,10 +9,11 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  SquarePen,
-  Settings2,
+  Plus,
+  Settings,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
+import { ProjectGroup } from "./ProjectGroup";
 import { ChatLink } from "./ChatLink";
 import { useDesk } from "./Workspace";
 import { detail, paths } from "./navigation/paths";
@@ -23,6 +23,12 @@ import { RunStatus } from "../core/enums";
 
 export function Sidebar() {
   const [closed, close] = useState(false);
+  const [now, update] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => update(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  const [projectsOpen, setProjectsOpen] = useState(true);
   const [recentOpen, setRecentOpen] = useState(true);
   const { chats, projects, runs, olderPending, t, say, label, changeLanguage, locale } = useDesk();
   const { pathname, search } = useLocation();
@@ -31,11 +37,14 @@ export function Sidebar() {
   const Toggle = closed ? PanelLeftOpen : PanelLeftClose;
   const { byProject, recent } = chatLists(projects, chats);
   function chatLink(c: Chat) {
-    const Icon = c.turns.some((t) => t.research)
-      ? Telescope
-      : c.turns.some((t) => t.focus || t.runId)
-        ? FolderOpen
-        : MessageSquare;
+    const Icon = c.projectId
+      ? MessageSquare
+      : c.turns.some((t) => t.research)
+        ? Telescope
+        : c.turns.some((t) => t.focus || t.runId)
+          ? FolderOpen
+          : MessageSquare;
+    const timestamp = c.turns.at(-1)?.timing?.completed_at_ms;
     const origin = projects.find((p) => p.id === c.projectId)?.name;
     const url = detail("conversation", c.id);
     return (
@@ -49,18 +58,22 @@ export function Sidebar() {
       >
         <Icon size={15} />
         <span>{label(c.title)}</span>
+        {timestamp && (
+          <time className="chat-age" title={new Date(timestamp).toLocaleString(locale)}>
+            {age(now - timestamp, locale === "zh-CN")}
+          </time>
+        )}
       </ChatLink>
     );
   }
   const nav = [
-    [paths.home, SquarePen, say("New chat", "新建会话"), pathname === paths.home],
+    [paths.home, Plus, say("New chat", "新建会话"), pathname === paths.home],
     [
       paths.workspaces,
       Layers3,
       say("Workspaces", "个人工作站"),
       pathname === paths.workspaces || pathname.startsWith(paths.workspaces + "/"),
     ],
-    [paths.capabilities, Shapes, say("Capabilities", "能力"), pathname === paths.capabilities],
     [paths.pending, ListChecks, say("Pending review", "待审批"), pathname + search === paths.pending],
   ] as const;
   return (
@@ -91,9 +104,20 @@ export function Sidebar() {
           ))}
       </nav>
       <section className="recent">
-        {projects.length > 0 && (
-          <div className="project-rail">
-            <h2>{say("Projects", "项目")}</h2>
+        <div className="project-rail">
+          <h2>
+            <button
+              type="button"
+              className="recent-toggle"
+              aria-expanded={projectsOpen}
+              aria-controls="project-list"
+              onClick={() => setProjectsOpen((open) => !open)}
+            >
+              {say("Projects", "项目")}
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </h2>
+          <div id="project-list" hidden={!projectsOpen}>
             {projects.map((project) => {
               const threads = byProject.get(project.id) ?? [];
               const name =
@@ -101,32 +125,20 @@ export function Sidebar() {
                 (projects.some((p) => p.id !== project.id && p.name === project.name)
                   ? " · " + project.id
                   : "");
-              const url = detail("project", project.id);
               return (
-                <div key={project.id} className="chat-group">
-                  <Link
-                    className="navitem"
-                    to={url}
-                    title={name}
-                    aria-current={pathname === url ? "page" : undefined}
-                  >
-                    <Folder size={15} />
-                    <span>{name}</span>
-                  </Link>
-                  {!!threads.length && (
-                    <details>
-                      <summary aria-label={say("Chats in ", "展开项目会话 · ") + name}>
-                        <small>{threads.length}</small>
-                        <ChevronRight size={14} />
-                      </summary>
-                      {threads.map(chatLink)}
-                    </details>
-                  )}
-                </div>
+                <ProjectGroup
+                  key={project.id}
+                  project={project}
+                  name={name}
+                  count={threads.length}
+                  activeChat={threads.some((c) => pathname === detail("conversation", c.id))}
+                >
+                  {threads.map(chatLink)}
+                </ProjectGroup>
               );
             })}
           </div>
-        )}
+        </div>
         <div>
           <h2>
             <button
@@ -157,7 +169,7 @@ export function Sidebar() {
           aria-label={say("Settings", "设置")}
           title={say("Settings", "设置")}
         >
-          <Settings2 size={18} />
+          <Settings size={18} />
           <span>{say("Settings", "设置")}</span>
         </Link>
         <div className="languages" role="group" aria-label={t.language}>

@@ -5,8 +5,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, TypeAdapter
 
 from alder.contracts.base import Contract
+from alder.contracts.desk import DeskRequest, DeskResult
 from alder.contracts.filing import (
     Approval,
+    ConversationRef,
     ConversationsPage,
     ConversationTitle,
     FileSnapshot,
@@ -18,7 +20,28 @@ from alder.contracts.filing import (
     Resolve,
     Revision,
 )
-from alder.contracts.settings import LocalModel
+from alder.contracts.memory import MemoryQuery, MemorySuggestions
+from alder.contracts.model_options import CatalogQuery, ModelCatalog
+from alder.contracts.preferences import (
+    MemorySettings,
+    Preference,
+    PreferenceCreate,
+    PreferencePage,
+    PreferenceQuery,
+    PreferenceRef,
+    PreferenceUpdate,
+)
+from alder.contracts.projects import (
+    MemoryDecision,
+    MemoryDraft,
+    MemoryPreview,
+    MemoryReceipt,
+    ProjectPage,
+    ProjectRecord,
+    ProjectRef,
+    ProjectSave,
+)
+from alder.contracts.settings import ChatModelConfig, ProfileState
 from alder.contracts.tasks import (
     ArtifactPage,
     Control,
@@ -42,7 +65,7 @@ from alder.contracts.workspaces import (
 )
 from apps.sidecar.schemas.conversations import Answer, Connected, Disconnected, SendMessage
 
-MAX_FRAME = 32 * 1024
+MAX_FRAME = 256 * 1024
 RequestId = Annotated[int, Field(strict=True, ge=1, le=9007199254740991)]
 
 
@@ -51,6 +74,15 @@ class RoutingHeader(BaseModel):
 
     id: RequestId
     command: Literal[
+        "health",
+        "inspect_sample",
+        "disconnect_model",
+        "disconnect_provider",
+        "test_connection",
+        "read_profile",
+        "write_profile",
+        "list_models",
+        "send_message",
         "start_run",
         "get_run",
         "list_runs",
@@ -59,8 +91,10 @@ class RoutingHeader(BaseModel):
         "pause_run",
         "resume_run",
         "cancel_run",
+        "desk_action",
         "inspect_workspace",
         "discard_workspace",
+        "delete_workspace",
         "save_workspace",
         "list_workspaces",
         "authorize_root",
@@ -75,6 +109,18 @@ class RoutingHeader(BaseModel):
         "list_conversations",
         "get_conversation",
         "rename_conversation",
+        "delete_conversation",
+        "save_project",
+        "delete_project",
+        "list_projects",
+        "suggest_memory",
+        "preview_memory",
+        "resolve_memory",
+        "list_preferences",
+        "save_preference",
+        "update_preference",
+        "forget_preference",
+        "set_memory_enabled",
     ]
 
 
@@ -89,12 +135,26 @@ class SimpleRequest(Envelope):
 
 class ConnectRequest(Envelope):
     command: Literal["test_connection"]
-    payload: LocalModel
+    payload: ChatModelConfig
+
+
+class CatalogRequest(Envelope):
+    command: Literal["list_models", "disconnect_provider"]
+    payload: CatalogQuery
 
 
 class MessageRequest(Envelope):
     command: Literal["send_message"]
     payload: SendMessage
+
+
+class ReadProfileRequest(Envelope):
+    command: Literal["read_profile"]
+
+
+class WriteProfileRequest(Envelope):
+    command: Literal["write_profile"]
+    payload: ProfileState
 
 
 class StartRunRequest(Envelope):
@@ -182,6 +242,11 @@ class RevokeRootRequest(Envelope):
     payload: Control
 
 
+class DeskAction(Envelope):
+    command: Literal["desk_action"]
+    payload: DeskRequest
+
+
 class InspectWorkspaceRequest(Envelope):
     command: Literal["inspect_workspace"]
     payload: HostSelection
@@ -189,6 +254,11 @@ class InspectWorkspaceRequest(Envelope):
 
 class DiscardWorkspaceRequest(Envelope):
     command: Literal["discard_workspace"]
+    payload: WorkspaceRef
+
+
+class DeleteWorkspaceRequest(Envelope):
+    command: Literal["delete_workspace"]
     payload: WorkspaceRef
 
 
@@ -212,13 +282,75 @@ class RenameConversationRequest(Envelope):
     payload: ConversationTitle
 
 
+class DeleteConversationRequest(Envelope):
+    command: Literal["delete_conversation"]
+    payload: ConversationRef
+
+
 class GetConversationRequest(Envelope):
     command: Literal["get_conversation"]
     payload: HistoryQuery
 
 
+class ListPreferencesRequest(Envelope):
+    command: Literal["list_preferences"]
+    payload: PreferenceQuery
+
+
+class SavePreferenceRequest(Envelope):
+    command: Literal["save_preference"]
+    payload: PreferenceCreate
+
+
+class UpdatePreferenceRequest(Envelope):
+    command: Literal["update_preference"]
+    payload: PreferenceUpdate
+
+
+class ForgetPreferenceRequest(Envelope):
+    command: Literal["forget_preference"]
+    payload: PreferenceRef
+
+
+class SetMemoryEnabledRequest(Envelope):
+    command: Literal["set_memory_enabled"]
+    payload: MemorySettings
+
+
+class SaveProjectRequest(Envelope):
+    command: Literal["save_project"]
+    payload: ProjectSave
+
+
+class DeleteProjectRequest(Envelope):
+    command: Literal["delete_project"]
+    payload: ProjectRef
+
+
+class ListProjectsRequest(Envelope):
+    command: Literal["list_projects"]
+    payload: WorkspaceQuery
+
+
+class SuggestMemoryRequest(Envelope):
+    command: Literal["suggest_memory"]
+    payload: MemoryQuery
+
+
+class PreviewMemoryRequest(Envelope):
+    command: Literal["preview_memory"]
+    payload: MemoryDraft
+
+
+class ResolveMemoryRequest(Envelope):
+    command: Literal["resolve_memory"]
+    payload: MemoryDecision
+
+
 TaskRequest = (
-    StartRunRequest
+    ReadProfileRequest
+    | WriteProfileRequest
+    | StartRunRequest
     | GetRunRequest
     | ListRunsRequest
     | SubscribeRunRequest
@@ -235,18 +367,32 @@ TaskRequest = (
     | ApprovePlanRequest
     | RollbackRunRequest
     | RevokeRootRequest
+    | DeskAction
     | InspectWorkspaceRequest
     | DiscardWorkspaceRequest
+    | DeleteWorkspaceRequest
     | SaveWorkspaceRequest
     | ListWorkspacesRequest
     | ListConversationsRequest
     | GetConversationRequest
     | RenameConversationRequest
+    | DeleteConversationRequest
+    | SaveProjectRequest
+    | DeleteProjectRequest
+    | ListProjectsRequest
+    | SuggestMemoryRequest
+    | PreviewMemoryRequest
+    | ResolveMemoryRequest
+    | ListPreferencesRequest
+    | SavePreferenceRequest
+    | UpdatePreferenceRequest
+    | ForgetPreferenceRequest
+    | SetMemoryEnabledRequest
 )
 
 Request = TypeAdapter(
     Annotated[
-        SimpleRequest | ConnectRequest | MessageRequest | TaskRequest,
+        SimpleRequest | ConnectRequest | CatalogRequest | MessageRequest | TaskRequest,
         Field(discriminator="command"),
     ]
 )
@@ -254,7 +400,7 @@ Request = TypeAdapter(
 
 class Health(Contract):
     status: Literal["ok"] = "ok"
-    version: str = "1.0.0"
+    version: str = "1.1.0"
     database_backend: Literal["sqlite"] = "sqlite"
 
 
@@ -263,7 +409,9 @@ class Reply(Contract):
     id: RequestId
     result: (
         Health
+        | ProfileState
         | SampleReport
+        | ModelCatalog
         | Connected
         | Disconnected
         | Answer
@@ -276,11 +424,44 @@ class Reply(Contract):
         | ConversationsPage
         | HistoryPage
         | ConversationTitle
+        | ConversationRef
+        | DeskResult
         | FolderPreview
         | WorkspaceRef
         | WorkspaceRecord
         | WorkspacePage
+        | ProjectRecord
+        | ProjectRef
+        | ProjectPage
+        | MemorySuggestions
+        | MemoryPreview
+        | MemoryReceipt
+        | Preference
+        | PreferenceRef
+        | PreferencePage
+        | MemorySettings
     )
+
+
+class StreamChunk(Contract):
+    protocol: Literal[1] = 1
+    id: RequestId
+    event: Literal["chunk"] = "chunk"
+    delta: str = Field(min_length=1, max_length=16384)
+
+
+class StreamThinking(Contract):
+    protocol: Literal[1] = 1
+    id: RequestId
+    event: Literal["thinking"] = "thinking"
+    delta: str = Field(min_length=1, max_length=16384)
+
+
+class StreamStep(Contract):
+    protocol: Literal[1] = 1
+    id: RequestId
+    event: Literal["step"] = "step"
+    step: Literal["workspace_search", "thinking", "answering"]
 
 
 class Failure(Contract):
@@ -291,6 +472,9 @@ class Failure(Contract):
         "unavailable",
         "frame_too_large",
         "model_unavailable",
+        "selection_invalid",
+        "catalog_denied",
+        "catalog_limited",
         "session_expired",
         "run_conflict",
         "plan_conflict",

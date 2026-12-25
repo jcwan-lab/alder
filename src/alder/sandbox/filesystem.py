@@ -80,7 +80,7 @@ class _BoundReader:
 class FileReader(_BoundReader):
     """Inventory and file access for a scoped inspection grant."""
 
-    def scan(self, depth: int) -> Inventory:
+    def scan(self, depth: int, *, skip_dirs: frozenset[str] = frozenset()) -> Inventory:
         self.check_access()
         entries: list[Entry] = []
         remaining = MAX_ENTRIES
@@ -101,6 +101,12 @@ class FileReader(_BoundReader):
                         path = self._policy.resolve(relpath)
                         info = child.stat(follow_symlinks=False)
                         is_dir = stat.S_ISDIR(info.st_mode)
+                        if (
+                            is_dir
+                            and skip_dirs
+                            and (child.name.startswith(".") or child.name in skip_dirs)
+                        ):
+                            continue
                         if info.st_dev != self._policy.device:
                             truncated = True
                             continue

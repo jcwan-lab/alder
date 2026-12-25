@@ -11,7 +11,7 @@ pub struct WorkspaceRef {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceQuery {
-    after: u64,
+    pub(super) after: u64,
 }
 
 #[derive(Deserialize, Serialize, PartialEq)]
@@ -30,9 +30,13 @@ struct Profile {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceSave {
+    #[serde(default)]
+    blank: bool,
     workspace_id: String,
     profile: Profile,
     editing: bool,
+    #[serde(default)]
+    allow_search: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -63,7 +67,9 @@ pub struct FolderPreview {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceRecord {
-    workspace_id: String,
+    #[serde(default)]
+    blank: bool,
+    pub(super) workspace_id: String,
     label: String,
     profile: Profile,
 }
@@ -91,12 +97,16 @@ pub(super) fn validate(response: &Response, cmd: CommandKind<'_>) -> bool {
                             && (item.state == "read" || item.excerpt.is_empty())
                     })
         }
-        (Response::WorkspaceRef(r), CommandKind::DiscardWorkspace(q)) => {
+        (Response::WorkspaceRef(r), CommandKind::DiscardWorkspace(q) | CommandKind::DeleteWorkspace(q)) => {
             key(&r.workspace_id) && r.workspace_id == q.workspace_id
         }
         (Response::WorkspaceRecord(r), CommandKind::SaveWorkspace(q)) => {
             key(&r.workspace_id)
-                && r.workspace_id == q.workspace_id
+                && (if q.blank && !q.editing {
+                    r.blank
+                } else {
+                    r.workspace_id == q.workspace_id
+                })
                 && r.profile == q.profile
                 && !r.label.is_empty()
         }
@@ -153,6 +163,8 @@ mod tests {
         assert_eq!(preview.sources[0].excerpt, "Synthetic study");
         assert_eq!(preview.sources[2].excerpt, "Student audience");
         let change = WorkspaceSave {
+            blank: false,
+            allow_search: true,
             workspace_id: preview.workspace_id,
             editing: false,
             profile: serde_json::from_str(r#"{"name":"Test","template":"academic"}"#).unwrap(),
@@ -171,6 +183,100 @@ mod tests {
         };
         assert_eq!(page.workspaces[0].workspace_id, change.workspace_id);
         assert_eq!(page.workspaces[0].label, "studio");
+        let create = serde_json::from_value(serde_json::json!({
+            "request_id": "1".repeat(32), "station_id": change.workspace_id,
+            "profile": {"name":"Demo", "template":"academic"}
+        }))
+        .unwrap();
+        let Response::ProjectRecord(project) = worker
+            .request(CommandKind::SaveProject(&create))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        let project = serde_json::to_value(project).unwrap();
+        // The host restores the registered root without a path from the WebView.
+        let binding = serde_json::json!({"project_id":project["project_id"],"station_id":change.workspace_id,"revision":1});
+        let open: crate::sidecar::desk::DeskRequest =
+            serde_json::from_value(serde_json::json!({
+                "request":"e".repeat(32),"op":"browse","project":binding
+            }))
+            .unwrap();
+        let Response::DeskResult(list) = worker
+            .request(CommandKind::DeskAction(&open))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        let list = serde_json::to_value(list).unwrap();
+        let lookup = serde_json::from_value(serde_json::json!({
+            "request":"d".repeat(32),"op":"lookup","project":binding,"grant":list["grant"],
+            "plan":{"tool":"search","query":"Synthetic"}
+        }))
+        .unwrap();
+        let Response::DeskResult(hit) = worker
+            .request(CommandKind::DeskAction(&lookup))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            serde_json::to_value(hit).unwrap()["items"][0]["path"],
+            "README.md"
+        );
+        let blank = WorkspaceSave {
+            blank: true,
+            allow_search: false,
+            workspace_id: "f".repeat(32),
+            editing: false,
+            profile: serde_json::from_str(r#"{"name":"Blank","template":"custom"}"#).unwrap(),
+        };
+        let Response::WorkspaceRecord(owned) = worker
+            .request(CommandKind::SaveWorkspace(&blank))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert!(owned.blank && owned.workspace_id != blank.workspace_id);
+
+        let draft = serde_json::from_value(serde_json::json!({
+            "station_id": change.workspace_id, "project_id":project["project_id"],
+            "revision":1, "field":"objective", "value":"Compare models", "source":"manual"
+        }))
+        .unwrap();
+        let Response::MemoryPreview(preview) = worker
+            .request(CommandKind::PreviewMemory(&draft))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        let decision = serde_json::from_value(serde_json::json!({
+            "candidate_id":serde_json::to_value(preview).unwrap()["candidate_id"], "confirm":true
+        }))
+        .unwrap();
+        let Response::MemoryReceipt(_) = worker
+            .request(CommandKind::ResolveMemory(&decision))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        let Response::ProjectPage(saved) = worker
+            .request(CommandKind::ListProjects(&query))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            serde_json::to_value(saved).unwrap()["projects"][0]["profile"]["objective"],
+            "Compare models"
+        );
         worker.close().await;
         assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
         fs::remove_dir_all(dir).unwrap();

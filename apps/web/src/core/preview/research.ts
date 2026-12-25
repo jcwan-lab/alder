@@ -4,6 +4,9 @@ import type { Snapshot, Metric } from "../ipc/taskTypes.ts";
 import type { Difference } from "./comparisons.ts";
 import type { Copy } from "./workspace.ts";
 
+// Existing reports and running tasks remain readable while new preset launches are paused.
+export const researchPresetsEnabled = false;
+
 export const goals = {
   models: ["Compare AI models", "学术研究 · 模型对比"],
   products: ["Compare companies and products", "公司与竞品分析"],
@@ -14,7 +17,7 @@ export const goals = {
 } as const;
 export type Goal = keyof typeof goals;
 export type Station = ProjectProfile & { id: string; folder?: string };
-export type Project = ProjectProfile & { id: string; stationId: string };
+export type Project = ProjectProfile & { id: string; stationId: string; revision?: number };
 export type Post = {
   line: number;
   account: Copy;
@@ -24,6 +27,7 @@ export type Post = {
 };
 export type Input = { source: "sample" | "paste"; posts: readonly Post[]; facts?: readonly Fact[] };
 export type Report = Input & {
+  retained?: boolean;
   id: string;
   title: Copy;
   chatId: string;

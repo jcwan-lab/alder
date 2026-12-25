@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changeProject, reportProject } from "../src/core/preview/projects.ts";
+import { changeProject, reportProject, withoutProject } from "../src/core/preview/projects.ts";
 import { sample } from "../src/core/preview/research.ts";
 import { addStudy, initialWorkspace } from "../src/core/preview/workspace.ts";
 
@@ -84,4 +84,19 @@ test("saved samples retain their own retention policy when attached", () => {
   const state = changeProject(restored, create);
   assert.equal(reportProject(state.reports[0]), "W1");
   assert.equal(state.reports[0].backend, backend);
+});
+
+test("removing a project detaches its chats and reports without replaying private turns", () => {
+  const state = changeProject(initial, create);
+  const chat = { ...state.chats[0], projectId: "W1" };
+  const other = { ...chat, id: "C2", projectId: "W2" };
+  const result = withoutProject({ ...state, chats: [chat, other] }, "W1");
+  assert.equal(result.projects.length, 0);
+  assert.equal(result.stations, state.stations);
+  assert.equal(result.chats[0].projectId, undefined);
+  assert.equal(result.chats[0].turns[0].privateTurn, true);
+  assert.equal(result.chats[1], other);
+  assert.equal(result.reports[0].id, reportId);
+  assert.equal(reportProject(result.reports[0]), undefined);
+  assert.equal(withoutProject(result, "W1"), result);
 });

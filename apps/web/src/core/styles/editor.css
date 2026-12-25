@@ -63,15 +63,18 @@
 .editor-files svg {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--accent);
+  color: var(--ink);
 }
 .editor-files button:hover {
   background: var(--hover);
 }
 .editor-files button[aria-pressed="true"] {
-  background: var(--lavender);
-  color: var(--accent);
-  font-weight: 550;
+  background: var(--violet-soft);
+  color: var(--ink);
+  font-weight: 500;
+}
+.editor-files button[aria-pressed="true"] svg {
+  color: var(--violet);
 }
 .editor-files small,
 .editor-refine small,
@@ -119,8 +122,8 @@
   color: var(--muted);
 }
 .editor-document-head button {
-  background: var(--lavender);
-  color: var(--accent);
+  background: var(--selected);
+  color: var(--ink);
   font-size: 12px;
   padding: 8px 12px;
 }
@@ -146,12 +149,12 @@
   font-size: 13px;
 }
 .editor-caption .subtle {
-  color: var(--accent);
+  color: var(--ink);
   font-size: 12px;
   padding: 5px 8px;
 }
 .editor-caption .subtle[aria-expanded="true"] {
-  background: var(--lavender);
+  background: var(--selected);
 }
 .editor-section textarea,
 .editor-refine input[type="text"] {
@@ -170,19 +173,19 @@
 .editor-section textarea:focus,
 .editor-refine input[type="text"]:focus {
   outline: none;
-  box-shadow: 0 0 0 3px var(--edge);
-  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--violet-line);
 }
 .editor-refine {
   padding: 10px 13px 13px;
   border-radius: 12px;
-  background: var(--canvas);
-  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--violet-soft) 45%, var(--canvas));
+  border: 1px solid var(--violet-line);
   margin: 2px 0 16px;
   scroll-margin-top: 78px;
 }
 .editor-refine .editor-caption {
-  color: var(--accent);
+  color: var(--ink);
 }
 .editor-refine .editor-caption strong {
   overflow-wrap: anywhere;
@@ -190,7 +193,7 @@
 }
 .editor-quote {
   background: var(--paper);
-  border-left: 3px solid var(--accent);
+  border-left: 2.5px solid var(--violet);
   padding: 9px 10px;
   margin: 8px 0 12px;
   border-radius: 3px 8px 8px 3px;
@@ -199,7 +202,7 @@
 }
 .editor-quote button {
   white-space: nowrap;
-  color: var(--accent);
+  color: var(--ink);
   font-size: 12px;
   padding: 3px;
 }
@@ -210,7 +213,7 @@
   overflow: auto;
 }
 .editor-refine a {
-  color: var(--accent);
+  color: var(--ink);
   text-decoration: underline;
 }
 .editor-refine-actions {
@@ -249,7 +252,7 @@
   line-height: 1.65;
 }
 .editor-comparison .editor-suggestion {
-  color: var(--mint);
+  color: var(--secondary);
   font-weight: 500;
 }
 .editor-comparison .editor-refine-actions {

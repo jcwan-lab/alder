@@ -19,6 +19,7 @@ from alder.contracts.filing import (
     Revision,
     Stage,
 )
+from alder.contracts.preferences import ScopeType
 from alder.contracts.sandbox import ReadScope, ReadStep, Root
 from alder.contracts.tasks import Control, RunRef, Subscription
 from alder.executor.engine import SandboxExecutor
@@ -30,6 +31,7 @@ from alder.sandbox.policy import PathPolicy
 from alder.storage.history import Conflict, PlanConflict
 from alder.storage.task_store import TaskStore
 from alder.storage.undo_store import SQLiteUndoStore
+from apps.sidecar.services.preferences import Preferences
 from apps.sidecar.services.sandboxes import planning_scope
 
 ERRORS = (ExecutorError, OSError, ValueError, sqlite3.Error)
@@ -53,13 +55,19 @@ class Filing:
     """All persisted transitions share the service lock and the same task database."""
 
     def __init__(
-        self, store: TaskStore, lock: RLock, scheduler: Scheduler, directory: Path
+        self,
+        store: TaskStore,
+        lock: RLock,
+        scheduler: Scheduler,
+        directory: Path,
+        preferences: Preferences | None = None,
     ) -> None:
         self._store = store
         self._history = store.history
         self._lock = lock
         self._scheduler = scheduler
         self._directory = directory.resolve()
+        self._preferences = preferences
         self._grants: dict[str, Root] = {}
         self._readers: dict[str, ReadGrant] = {}
         self._executor = SandboxExecutor()
@@ -189,6 +197,19 @@ class Filing:
             raise PlanConflict
         return log
 
+    def _preference_stale(self, state: FileState) -> bool:
+        if state.preference_id is None or state.preference_version is None:
+            return False
+        if self._preferences is None:
+            return True
+        scope_id = f"{state.root.device}:{state.root.inode}"
+        return not self._preferences.verify_active(
+            state.preference_id,
+            state.preference_version,
+            scope_type=ScopeType.DIRECTORY,
+            scope_id=scope_id,
+        )
+
     def get(self, ref: RunRef) -> FileSnapshot:
         with self._lock:
             state = self._owned(ref)
@@ -205,17 +226,22 @@ class Filing:
                         self._receipt(state)
                 except (*ERRORS, Conflict):
                     state = self._save(state, Stage.UNCERTAIN)
+            stale = state.stage == Stage.REVIEW and self._preference_stale(state)
             if not isinstance(ref, Subscription):
-                return state.view()
+                return state.view(preference_stale=stale)
             if ref.after_seq > state.seq:
                 raise Conflict
-            return state.view(self._history.events(ref.run_id, ref.after_seq))
+            return state.view(
+                self._history.events(ref.run_id, ref.after_seq), preference_stale=stale
+            )
 
     def revoke(self, ref: Control) -> FileSnapshot:
         with self._lock:
             state = self._owned(ref)
             if state.stage in (Stage.REVOKED, Stage.APPLYING, Stage.UNDOING):
                 raise PlanConflict
+            if self._preferences is not None:
+                self._preferences.invalidate_cache()
             return self._save(state, Stage.REVOKED).view()
 
     def resolve(self, ref: Resolve) -> FileSnapshot:
@@ -227,7 +253,15 @@ class Filing:
                 or state.decision_version != ref.decision_version
             ):
                 raise PlanConflict
-            return self._begin(state, ref.choice)
+            pref_id = ref.preference_id
+            pref_ver = ref.preference_version
+            if pref_id is not None and pref_ver is not None:
+                scope_id = f"{state.root.device}:{state.root.inode}"
+                if not self._preferences or not self._preferences.verify_active(
+                    pref_id, pref_ver, scope_type=ScopeType.DIRECTORY, scope_id=scope_id
+                ):
+                    raise PlanConflict
+            return self._begin(state, ref.choice, preference_id=pref_id, preference_version=pref_ver)
 
     def revise(self, ref: Revision) -> FileSnapshot:
         with self._lock:
@@ -239,9 +273,17 @@ class Filing:
                 or state.plan.plan_version != ref.plan_version
             ):
                 raise PlanConflict
-            return self._begin(state, ref.choice)
+            # Explicit re-planning clears any stale preference attribution.
+            return self._begin(state, ref.choice, preference_id=None, preference_version=None)
 
-    def _begin(self, state: FileState, choice: Choice) -> FileSnapshot:
+    def _begin(
+        self,
+        state: FileState,
+        choice: Choice,
+        *,
+        preference_id: str | None = None,
+        preference_version: int | None = None,
+    ) -> FileSnapshot:
         key = state.start.request_id
         scope = ReadScope(
             run_id=key, step=ReadStep.PLANNING, version=state.seq + 1, root=state.root
@@ -255,7 +297,13 @@ class Filing:
         try:
             self._scheduler.submit(lambda: self._plan(scope, grant))
             updated = self._save(
-                state, Stage.PLANNING, choice=choice, revision=state.revision + 1, plan=None
+                state,
+                Stage.PLANNING,
+                choice=choice,
+                revision=state.revision + 1,
+                plan=None,
+                preference_id=preference_id,
+                preference_version=preference_version,
             )
         except Exception:
             grant.revoke()
@@ -305,6 +353,8 @@ class Filing:
             state = self._owned(ref)
             plan = state.plan
             if state.stage != Stage.REVIEW or not plan:
+                raise PlanConflict
+            if self._preference_stale(state):
                 raise PlanConflict
             policy = policy_for(state.root, SandboxPolicy)
             try:

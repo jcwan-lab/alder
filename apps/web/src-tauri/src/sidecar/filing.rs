@@ -35,6 +35,10 @@ pub struct Resolve {
     decision_id: String,
     decision_version: u64,
     choice: Choice,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preference_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preference_version: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -90,6 +94,16 @@ pub struct FileSnapshot {
     plan: Option<Plan>,
     changed: u32,
     events: Vec<FileEvent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preference_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    preference_version: Option<u64>,
+    #[serde(default)]
+    preference_stale: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    directory_scope_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applied_choice: Option<Choice>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -117,8 +131,15 @@ pub struct Op {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConversationTitle {
+    #[serde(default)]
+    only_if_untitled: bool,
     conversation_id: String,
     title: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConversationRef {
+    conversation_id: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -135,6 +156,8 @@ pub struct HistoryPage {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
+    timing: Option<super::ReplyTiming>,
+    receipt: Option<super::ModelReceipt>,
     conversation_id: String,
     message_id: String,
     seq: u64,
@@ -205,7 +228,15 @@ impl FileSnapshot {
             && (!matches!(
                 self.stage,
                 Stage::Revoked | Stage::Uncertain | Stage::Failed
-            ) || (self.plan.is_none() && self.label.is_none()))
+            ) || (self.plan.is_none()
+                && self.label.is_none()
+                && self.preference_id.is_none()
+                && self.directory_scope_id.is_none()
+                && self.applied_choice.is_none()
+                && !self.preference_stale))
+            && self.preference_id.as_deref().is_none_or(key)
+            && self.preference_id.is_some() == self.preference_version.is_some()
+            && self.preference_version.is_none_or(|v| v > 0)
             && self.plan.as_ref().is_none_or(|p| {
                 p.run_id == id
                     && key(&p.plan_id)
@@ -226,7 +257,13 @@ pub(super) fn validate(response: &Response, cmd: CommandKind<'_>) -> bool {
     match (response, cmd) {
         (Response::Grant(g), AuthorizeRoot(_)) => key(&g.root_id) && !g.label.is_empty(),
         (Response::ConversationTitle(t), RenameConversation(q)) => {
-            key(&t.conversation_id) && t.conversation_id == q.conversation_id && t.title == q.title
+            key(&t.conversation_id)
+                && t.conversation_id == q.conversation_id
+                && t.title == q.title
+                && t.only_if_untitled == q.only_if_untitled
+        }
+        (Response::ConversationRef(r), DeleteConversation(q)) => {
+            key(&r.conversation_id) && r.conversation_id == q.conversation_id
         }
         (Response::HistoryPage(p), GetConversation(q)) => {
             (1..=32).contains(&p.messages.len())
@@ -336,6 +373,7 @@ mod tests {
             panic!()
         };
         let change = ConversationTitle {
+            only_if_untitled: false,
             conversation_id: q.conversation_id.clone(),
             title: "复盘 · Review".into(),
         };
@@ -388,6 +426,8 @@ mod tests {
                 option: Some(Layout::Type),
                 folder: None,
             },
+            preference_id: None,
+            preference_version: None,
         };
         worker
             .request(CommandKind::ResolveDecision(&resolve))

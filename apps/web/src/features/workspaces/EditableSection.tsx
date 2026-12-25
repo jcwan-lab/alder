@@ -13,14 +13,16 @@ type Props = {
 export function EditableSection({ field, value, change, select }: Props) {
   const { say, label } = useDesk();
   const input = useRef<HTMLTextAreaElement>(null);
+  const selectRef = useRef(select);
+  selectRef.current = select;
   // Native select also covers selection changes without a key or pointer event.
   useEffect(() => {
     const el = input.current;
     if (!el) return;
-    const capture = () => select({ start: el.selectionStart, end: el.selectionEnd });
+    const capture = () => selectRef.current({ start: el.selectionStart, end: el.selectionEnd });
     el.addEventListener("select", capture);
     return () => el.removeEventListener("select", capture);
-  }, [select]);
+  }, []);
   const title = label(fieldNames[field]);
   const single = field === "name" || field === "stage";
   return (
@@ -35,9 +37,6 @@ export function EditableSection({ field, value, change, select }: Props) {
         aria-label={title}
         value={value}
         placeholder={say("Write here, or paste a draft…", "在这里输入或粘贴一段内容…")}
-        onSelect={({ currentTarget }) =>
-          select({ start: currentTarget.selectionStart, end: currentTarget.selectionEnd })
-        }
         onChange={(e) => change(single ? e.target.value.replace(/\n/g, " ") : e.target.value)}
       />
     </div>

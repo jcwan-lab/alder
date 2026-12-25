@@ -1,18 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, type LinkProps } from "react-router-dom";
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useDesk } from "./Workspace";
 import { chatTitle, hasSavedMessages, titleLimit } from "../core/preview/recentChats";
 import type { Chat } from "../core/preview/workspace";
+import { DeleteChatDialog } from "../features/workspaces/DeleteDialogs";
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 
 // Keep the menu attached to the conversation ID, even if a new turn reorders the list.
 export function ChatLink({ chat, ...props }: LinkProps & { chat?: Chat }) {
+  const { say } = useDesk();
   const link = useRef<HTMLAnchorElement>(null);
-  const [action, setAction] = useState<Point | "rename">();
+  const [action, setAction] = useState<Point | "rename" | "delete">();
   if (!chat) return <Link {...props} />;
+  const sending = chat.turns.some((t) => t.phase === "sending");
   function close() {
     setAction(undefined);
     link.current?.focus({ preventScroll: true });
@@ -34,17 +37,32 @@ export function ChatLink({ chat, ...props }: LinkProps & { chat?: Chat }) {
           setAction({ x: rect.left + 12, y: rect.bottom });
         }}
       />
-      {action &&
+      {action === "delete" && <DeleteChatDialog chat={chat} close={close} />}
+      {action && action !== "delete" &&
         createPortal(
           action === "rename" ? (
             <RenameDialog chat={chat} close={close} />
           ) : (
-            <ChatMenu
+            <ActionMenu
               point={action}
-              rename={() => setAction("rename")}
+              label={say("Chat actions", "会话操作")}
               close={close}
               dismiss={() => setAction(undefined)}
-            />
+            >
+              <button role="menuitem" onClick={() => setAction("rename")}>
+                <Pencil size={15} />
+                {say("Rename", "重命名")}
+              </button>
+              <button
+                role="menuitem"
+                className="delete-project"
+                disabled={sending}
+                onClick={() => setAction("delete")}
+              >
+                <Trash2 size={15} />
+                {say("Delete chat", "删除会话")}
+              </button>
+            </ActionMenu>
           ),
           document.body,
         )}
@@ -52,24 +70,25 @@ export function ChatLink({ chat, ...props }: LinkProps & { chat?: Chat }) {
   );
 }
 
-function ChatMenu({
+export function ActionMenu({
   point,
-  rename,
+  label,
   close,
   dismiss,
+  children,
 }: {
   point: Point;
-  rename: () => void;
+  label: string;
   close: () => void;
   dismiss: () => void;
+  children: ReactNode;
 }) {
-  const { say } = useDesk();
   const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = menu.current!;
     node.style.left = Math.max(6, Math.min(point.x, window.innerWidth - node.offsetWidth - 6)) + "px";
     node.style.top = Math.max(6, Math.min(point.y, window.innerHeight - node.offsetHeight - 6)) + "px";
-    node.querySelector("button")?.focus({ preventScroll: true });
+    (node.querySelector<HTMLButtonElement>("button:enabled") ?? node).focus({ preventScroll: true });
   }, [point]);
   useEffect(() => {
     function outside(e: PointerEvent) {
@@ -87,20 +106,28 @@ function ChatMenu({
   return (
     <div
       className="chat-menu"
+      tabIndex={-1}
       role="menu"
       ref={menu}
-      aria-label={say("Chat actions", "会话操作")}
+      aria-label={label}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();
           close();
         } else if (e.key === "Tab") dismiss();
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const options = Array.from(
+            e.currentTarget.querySelectorAll<HTMLButtonElement>("button:enabled"),
+          );
+          const current = options.findIndex((b) => b === e.target);
+          options[
+            (current + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length
+          ]?.focus();
+        }
       }}
     >
-      <button role="menuitem" onClick={rename}>
-        <Pencil size={15} />
-        {say("Rename", "重命名")}
-      </button>
+      {children}
     </div>
   );
 }

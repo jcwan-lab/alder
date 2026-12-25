@@ -4,10 +4,11 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, Field, StrictBool, model_validator
 
 from .base import Contract, Count, Positive, Sha256, Text
 from .enums import ChangeOpType
+from .model_options import ModelReceipt, ReplyTiming
 from .plan import ApprovalRequest, ChangePlan
 from .sandbox import Root
 from .tasks import Control, Key, RunRef
@@ -66,6 +67,14 @@ class Resolve(Control):
     decision_id: Key
     decision_version: Positive
     choice: Choice
+    preference_id: Key | None = None
+    preference_version: Positive | None = None
+
+    @model_validator(mode="after")
+    def paired_preference(self) -> Self:
+        if (self.preference_id is None) != (self.preference_version is None):
+            raise ValueError("Specify both preference_id and preference_version")
+        return self
 
 
 class Revision(Control):
@@ -100,6 +109,11 @@ class FileSnapshot(RunRef):
     plan: ChangePlan | None
     changed: Count
     events: tuple[FileEvent, ...] = Field(default=(), max_length=32)
+    preference_id: Key | None = None
+    preference_version: Positive | None = None
+    preference_stale: bool = False
+    directory_scope_id: str | None = None
+    applied_choice: Choice | None = None
 
 
 class FileState(Contract):
@@ -115,6 +129,8 @@ class FileState(Contract):
     plan: ChangePlan | None = None
     approval: ApprovalRequest | None = None
     receipt: Sha256 | None = None
+    preference_id: Key | None = None
+    preference_version: Positive | None = None
 
     @model_validator(mode="after")
     def boundary(self) -> Self:
@@ -145,7 +161,9 @@ class FileState(Contract):
             raise ValueError("Missing decision")
         return self
 
-    def view(self, events: tuple[FileEvent, ...] = ()) -> FileSnapshot:
+    def view(
+        self, events: tuple[FileEvent, ...] = (), *, preference_stale: bool = False
+    ) -> FileSnapshot:
         visible = self.stage not in (Stage.REVOKED, Stage.UNCERTAIN, Stage.FAILED)
         plan = self.plan if visible else None
         changed = 0
@@ -179,6 +197,15 @@ class FileState(Contract):
             plan=plan,
             changed=changed,
             events=events,
+            preference_id=self.preference_id if visible else None,
+            preference_version=self.preference_version if visible else None,
+            preference_stale=preference_stale if visible else False,
+            directory_scope_id=(
+                f"{self.root.device}:{self.root.inode}"
+                if visible and self.start.root_id is not None
+                else None
+            ),
+            applied_choice=self.choice if visible else None,
         )
 
 
@@ -198,6 +225,11 @@ Title = Annotated[
 class ConversationTitle(Contract):
     conversation_id: Key
     title: Title
+    only_if_untitled: StrictBool = False
+
+
+class ConversationRef(Contract):
+    conversation_id: Key
 
 
 class HistoryQuery(Contract):
@@ -206,6 +238,8 @@ class HistoryQuery(Contract):
 
 
 class Message(Contract):
+    timing: ReplyTiming | None = None
+    receipt: ModelReceipt | None = None
     conversation_id: Key
     message_id: Key
     seq: Positive
@@ -216,6 +250,8 @@ class Message(Contract):
 
     @model_validator(mode="after")
     def content(self) -> Self:
+        if (self.receipt or self.timing) and not self.answer:
+            raise ValueError("Reply metadata requires a saved answer")
         if (self.run_id is None) == (self.text is None) or (self.answer and not self.text):
             raise ValueError("Expected text or task reference")
         return self

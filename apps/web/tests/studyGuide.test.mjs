@@ -29,7 +29,7 @@ test("a bilingual research request recommends a goal without starting a task", (
     for (const message of phrases) {
       assert.equal(recommendGoal(message), goal);
       const turn = previewTurn([message, message]);
-      assert.equal(turn.research, "suggested");
+      assert.equal(turn.research, undefined);
       assert.equal(turn.runId, undefined);
     }
     assert.equal(questions[goal].filter((text) => /[?？]$/.test(text)).length, 2);

@@ -1,3 +1,4 @@
+import { openDesktop } from "./core/ipc/desktop";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -9,9 +10,12 @@ import "./core/styles/research.css";
 import "./core/styles/studies.css";
 import "./core/styles/projects.css";
 import "./core/styles/editor.css";
+import "./features/workbench/chat.css";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+void openDesktop().then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

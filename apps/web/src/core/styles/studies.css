@@ -20,7 +20,7 @@
   gap: 14px;
 }
 .research-choice {
-  --tone: var(--accent);
+  --tone: var(--secondary);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -36,12 +36,6 @@
     border-color 0.18s,
     transform 0.18s,
     box-shadow 0.18s;
-}
-.research-choice:nth-child(3n + 2) {
-  --tone: var(--mint);
-}
-.research-choice:nth-child(3n) {
-  --tone: var(--peach);
 }
 .research-choice:hover {
   transform: translateY(-2px);
@@ -84,7 +78,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--accent);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 500;
 }
@@ -103,7 +97,7 @@
 }
 .quick .research-choice strong {
   font-size: 13px;
-  font-weight: 520;
+  font-weight: 500;
 }
 .quick .research-symbol {
   width: 32px;
@@ -117,12 +111,6 @@
 .composer .study-button {
   font-size: 12px;
   padding: 8px 12px;
-}
-.home:has(.research-grid) {
-  padding-bottom: clamp(20px, 6vh, 70px);
-}
-.welcome .footnote {
-  margin-top: 17px;
 }
 .flow-steps {
   display: flex;
@@ -161,28 +149,28 @@
   border: 1px solid var(--line);
 }
 .flow-steps .past {
-  color: var(--mint);
+  color: var(--secondary);
 }
 .flow-steps .past span {
-  background: color-mix(in srgb, var(--mint) 10%, var(--paper));
+  background: color-mix(in srgb, var(--secondary) 10%, var(--paper));
   border-color: transparent;
 }
 .flow-steps .past:not(:first-child):before,
 .flow-steps .current:not(:first-child):before {
-  background: color-mix(in srgb, var(--mint) 32%, var(--line));
+  background: color-mix(in srgb, var(--secondary) 32%, var(--line));
 }
 .flow-steps .current {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
 }
 .flow-steps .current span {
-  color: white;
-  background: var(--fill);
-  border-color: var(--fill);
-  box-shadow: 0 0 0 4px var(--lavender);
+  color: var(--action-ink);
+  background: var(--action);
+  border-color: transparent;
+  box-shadow: 0 0 0 4px var(--active-surface);
 }
 .flow-steps .stopped {
-  color: var(--peach);
+  color: var(--secondary);
 }
 .scope-line {
   display: flex;
@@ -218,7 +206,7 @@
   font-size: 13px;
 }
 .research-scope dt {
-  font-weight: 550;
+  font-weight: 500;
 }
 .research-scope dd {
   color: var(--secondary);
@@ -232,7 +220,7 @@
   font-size: 13px;
 }
 .report-outline strong {
-  color: var(--accent);
+  color: var(--ink);
 }
 .study-dialog .report-outline p {
   margin: 5px 0 0;
@@ -240,7 +228,7 @@
 .report-outline small {
   display: block;
   margin-top: 7px;
-  color: var(--peach);
+  color: var(--secondary);
 }
 .study-dialog {
   padding-bottom: 0;

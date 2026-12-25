@@ -1,3 +1,4 @@
+import { desktop } from "../../core/ipc/sample";
 import { useState } from "react";
 import { Check, FileText, FolderOpen, Quote, Sparkles, Undo2 } from "lucide-react";
 import { useDesk } from "../../app/Workspace";
@@ -15,18 +16,25 @@ import {
   type FileRole,
   type ProjectProfile,
 } from "../../core/preview/projectTemplates";
-import type { Project } from "../../core/preview/research";
+import type { Project, Station } from "../../core/preview/research";
 import { DocumentRefinement } from "./DocumentRefinement";
 import { EditableSection } from "./EditableSection";
 
-export default function ProjectEditor({ project }: { project: Project }) {
-  const { say, label, editorDrafts, applyProject } = useDesk();
-  const [draft, setDraft] = useState<ProjectProfile>(() => editorDrafts.current.get(project.id) ?? project);
+type EditorProps = { project: Project; station?: never } | { station: Station; project?: never };
+
+export default function ProjectEditor(props: EditorProps) {
+  const station = props.station;
+  const target: Project | Station = station ?? props.project;
+  const durable = !!station?.id.match(/^[a-f0-9]{32}$/) || !!props.project?.revision;
+  const { say, label, editorDrafts, applyProject, registerStation, registerProject } = useDesk();
+  const [draft, setDraft] = useState<ProjectProfile>(() => editorDrafts.current.get(target.id) ?? target);
   const [role, choose] = useState<FileRole>("background");
   const [preview, showPreview] = useState(false);
   const [selection, setSelection] = useState<Selection>();
   const [opened, open] = useState(false);
   const [composing, compose] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   function close() {
     setSelection(undefined);
     open(false);
@@ -48,7 +56,7 @@ export default function ProjectEditor({ project }: { project: Project }) {
   const [previous, remember] = useState<ProjectProfile>();
   const [saved, setSaved] = useState(false);
   const normalized = normalizeProfile(draft);
-  const dirty = hasChanges(draft, project);
+  const dirty = hasChanges(draft, target);
   const template = projectTemplates[draft.template ?? "custom"];
   const files = projectFiles(draft, say).filter((f) => !draft.excluded?.includes(f.role));
   if (!draft.excluded?.includes("background") && !files.some((f) => f.role === "background")) {
@@ -66,17 +74,33 @@ export default function ProjectEditor({ project }: { project: Project }) {
     if (selection) close();
     setDraft(next);
     setSaved(false);
-    if (hasChanges(next, project)) editorDrafts.current.set(project.id, next);
-    else editorDrafts.current.delete(project.id);
+    setSaveError(false);
+    if (hasChanges(next, target)) editorDrafts.current.set(target.id, next);
+    else editorDrafts.current.delete(target.id);
   }
-  function save() {
-    if (!dirty || !normalized) return;
-    applyProject({ kind: "edit", projectId: project.id, profile: normalized });
-    setDraft(normalized);
-    editorDrafts.current.delete(project.id);
-    close();
-    remember(undefined);
-    setSaved(true);
+  async function save() {
+    if (!dirty || !normalized || saving) return;
+    setSaving(true);
+    setSaveError(false);
+    try {
+      if (station) {
+        if (durable) await registerStation(station.id, normalized, true);
+        else applyProject({ kind: "editStation", stationId: station.id, profile: normalized });
+      } else if (props.project?.revision) {
+        await registerProject(props.project.stationId, normalized, props.project);
+      } else {
+        applyProject({ kind: "edit", projectId: target.id, profile: normalized });
+      }
+      setDraft(normalized);
+      editorDrafts.current.delete(target.id);
+      close();
+      remember(undefined);
+      setSaved(true);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
   }
   if (!file)
     return (
@@ -93,7 +117,7 @@ export default function ProjectEditor({ project }: { project: Project }) {
       onKeyDown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
           e.preventDefault();
-          if (!e.nativeEvent.isComposing) save();
+          if (!e.nativeEvent.isComposing) void save();
         }
       }}
     >
@@ -119,17 +143,26 @@ export default function ProjectEditor({ project }: { project: Project }) {
           </button>
         </div>
         <span role="status">
-          {!normalized
-            ? say("Check the project name", "请填写项目名称")
-            : dirty
-              ? say("Unsaved draft", "草稿未应用")
-              : saved
-                ? say("Applied in this window", "已应用到当前窗口")
-                : say("No disk writes", "未写入磁盘")}
+          {saveError
+            ? say("Could not save workspace settings", "保存工作站设置失败，请重试")
+            : !normalized
+              ? station
+                ? say("Check the workspace name", "请填写工作站名称")
+                : say("Check the project name", "请填写项目名称")
+              : saving
+                ? say("Saving…", "保存中…")
+                : dirty
+                  ? say("Unsaved draft", "草稿未应用")
+                  : saved
+                    ? durable
+                      ? say("Saved locally · No disk writes", "已保存到本机 · 未改写磁盘文件")
+                      : desktop ? say("Applied locally","已在本机应用") : say("Applied in this window", "已应用到当前窗口")
+                    : say("No disk writes", "未写入磁盘")}
         </span>
         {previous && (
           <button
             className="subtle"
+            disabled={saving}
             onClick={() => {
               edit(previous);
               remember(undefined);
@@ -140,16 +173,20 @@ export default function ProjectEditor({ project }: { project: Project }) {
             {say("Undo", "撤回")}
           </button>
         )}
-        <button className="primary" disabled={!normalized || !dirty} onClick={save}>
+        <button className="primary" disabled={!normalized || !dirty || saving} onClick={() => void save()}>
           <Check size={14} />
-          {say("Apply to project", "应用到项目")}
+          {station
+            ? durable
+              ? say("Save workspace", "保存到工作站")
+              : say("Apply to workspace", "应用到工作站")
+            : say("Apply to project", "应用到项目")}
         </button>
       </div>
       <div className="editor-layout">
         <div className="editor-files">
           <strong>
             <FolderOpen size={15} />
-            {say("Documents", "项目文档")}
+            {station ? say("Workspace documents", "工作站文档") : say("Documents", "项目文档")}
           </strong>
           {files.map((item) => (
             <button
@@ -167,7 +204,14 @@ export default function ProjectEditor({ project }: { project: Project }) {
               </span>
             </button>
           ))}
-          <small>{say("Window only. Closing clears your edits.", "仅当前窗口有效，关窗后清空。")}</small>
+          <small>
+            {durable
+              ? say(
+                  "Saves these settings in ALDER’s local database. Files in your folder stay unchanged.",
+                  "保存到 ALDER 本机数据库，重启后保留。不会改写文件夹里的原文件。",
+                )
+              : desktop ? say("Apply changes to save them on this Mac.","应用后将保存在本机。") : say("Window only. Closing clears your edits.", "仅当前窗口有效，关窗后清空。")}
+          </small>
         </div>
         <div
           className="editor-document"
@@ -287,16 +331,22 @@ export default function ProjectEditor({ project }: { project: Project }) {
       {dirty && (
         <div className="editor-footer">
           <small>
-            {say(
-              "Chats use the last applied settings. Add background manually to include it.",
-              "会话沿用上次确认的设置。点「带入背景」才会加入消息草稿。",
-            )}
+            {station
+              ? say(
+                  "Changes apply to future projects in this workspace. Files on disk stay unchanged.",
+                  "保存后将应用于本工作站后续新建的项目，不会改写磁盘文件。",
+                )
+              : say(
+                  "Choose saved notes under References before sending.",
+                  "发送前可在「本次参考」勾选已保存的项目资料。",
+                )}
           </small>
           <button
             className="subtle"
+            disabled={saving}
             onClick={() => {
               remember(draft);
-              edit(project);
+              edit(target);
               close();
             }}
           >

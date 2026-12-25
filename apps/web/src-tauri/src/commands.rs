@@ -206,6 +206,20 @@ pub async fn rename_conversation(
 }
 
 #[tauri::command]
+pub async fn delete_conversation(
+    state: tauri::State<'_, Sidecar>,
+    payload: ConversationRef,
+) -> Result<ConversationRef, &'static str> {
+    match state
+        .request(CommandKind::DeleteConversation(&payload))
+        .await?
+    {
+        Response::ConversationRef(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
 pub async fn get_conversation(
     state: tauri::State<'_, Sidecar>,
     payload: HistoryQuery,
@@ -235,6 +249,19 @@ pub async fn discard_workspace(
     }
 }
 #[tauri::command]
+pub async fn delete_workspace(
+    state: tauri::State<'_, Sidecar>,
+    payload: WorkspaceRef,
+) -> Result<WorkspaceRef, &'static str> {
+    match state
+        .request(CommandKind::DeleteWorkspace(&payload))
+        .await?
+    {
+        Response::WorkspaceRef(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+#[tauri::command]
 pub async fn save_workspace(
     state: tauri::State<'_, Sidecar>,
     payload: WorkspaceSave,
@@ -251,6 +278,142 @@ pub async fn list_workspaces(
 ) -> Result<WorkspacePage, &'static str> {
     match state.request(CommandKind::ListWorkspaces(&payload)).await? {
         Response::WorkspacePage(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+use crate::sidecar::preferences::*;
+use crate::sidecar::projects::*;
+
+#[tauri::command]
+pub async fn list_preferences(
+    state: tauri::State<'_, Sidecar>,
+    payload: PreferenceQuery,
+) -> Result<PreferencePage, &'static str> {
+    match state
+        .request(CommandKind::ListPreferences(&payload))
+        .await?
+    {
+        Response::PreferencePage(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn save_preference(
+    state: tauri::State<'_, Sidecar>,
+    payload: PreferenceCreate,
+) -> Result<Preference, &'static str> {
+    match state.request(CommandKind::SavePreference(&payload)).await? {
+        Response::Preference(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn update_preference(
+    state: tauri::State<'_, Sidecar>,
+    payload: PreferenceUpdate,
+) -> Result<Preference, &'static str> {
+    match state
+        .request(CommandKind::UpdatePreference(&payload))
+        .await?
+    {
+        Response::Preference(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn forget_preference(
+    state: tauri::State<'_, Sidecar>,
+    payload: PreferenceRef,
+) -> Result<PreferenceRef, &'static str> {
+    match state
+        .request(CommandKind::ForgetPreference(&payload))
+        .await?
+    {
+        Response::PreferenceRef(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn set_memory_enabled(
+    state: tauri::State<'_, Sidecar>,
+    payload: MemorySettings,
+) -> Result<MemorySettings, &'static str> {
+    match state
+        .request(CommandKind::SetMemoryEnabled(&payload))
+        .await?
+    {
+        Response::MemorySettings(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn save_project(
+    state: tauri::State<'_, Sidecar>,
+    payload: ProjectSave,
+) -> Result<ProjectRecord, &'static str> {
+    match state.request(CommandKind::SaveProject(&payload)).await? {
+        Response::ProjectRecord(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn delete_project(
+    state: tauri::State<'_, Sidecar>,
+    payload: ProjectRef,
+) -> Result<ProjectRef, &'static str> {
+    match state.request(CommandKind::DeleteProject(&payload)).await? {
+        Response::ProjectRef(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn list_projects(
+    state: tauri::State<'_, Sidecar>,
+    payload: WorkspaceQuery,
+) -> Result<ProjectPage, &'static str> {
+    match state.request(CommandKind::ListProjects(&payload)).await? {
+        Response::ProjectPage(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn suggest_memory(
+    state: tauri::State<'_, Sidecar>,
+    payload: MemoryQuery,
+) -> Result<MemorySuggestions, &'static str> {
+    match state.request(CommandKind::SuggestMemory(&payload)).await? {
+        Response::MemorySuggestions(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn preview_memory(
+    state: tauri::State<'_, Sidecar>,
+    payload: MemoryDraft,
+) -> Result<MemoryPreview, &'static str> {
+    match state.request(CommandKind::PreviewMemory(&payload)).await? {
+        Response::MemoryPreview(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn resolve_memory(
+    state: tauri::State<'_, Sidecar>,
+    payload: MemoryDecision,
+) -> Result<MemoryReceipt, &'static str> {
+    match state.request(CommandKind::ResolveMemory(&payload)).await? {
+        Response::MemoryReceipt(result) => Ok(result),
         _ => Err("invalid_reply"),
     }
 }

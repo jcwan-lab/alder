@@ -11,7 +11,7 @@ export const fieldNames: Record<EditorField, Copy> = {
   name: ["Project name", "项目名称"],
   summary: ["About the project", "项目简介"],
   guide: ["How ALDER should help", "协作方式"],
-  objective: ["Research goal", "研究目标"],
+  objective: ["Project goal", "项目目标"],
   background: ["Background", "项目背景"],
   stage: ["Current stage", "当前阶段"],
   opener: ["Opening question", "开场问题"],

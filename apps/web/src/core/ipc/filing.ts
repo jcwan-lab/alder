@@ -10,10 +10,20 @@ const control = (s: FileSnapshot) => ({ ...ref(s), version: s.version });
 export const read = (s: FileSnapshot) => invoke<FileSnapshot>("get_file_run", { payload: ref(s) });
 export const follow = (s: FileSnapshot) =>
   invoke<FileSnapshot>("subscribe_file_run", { payload: { ...ref(s), after_seq: s.version } });
-export const choose = (s: FileSnapshot, choice: Choice) =>
+export const choose = (
+  s: FileSnapshot,
+  choice: Choice,
+  appliedPref?: { preference_id: string; preference_version: number },
+) =>
   s.stage === "question"
     ? invoke<FileSnapshot>("resolve_decision", {
-        payload: { ...control(s), choice, decision_id: s.decision_id, decision_version: s.decision_version },
+        payload: {
+          ...control(s),
+          choice,
+          decision_id: s.decision_id,
+          decision_version: s.decision_version,
+          ...(appliedPref ?? {}),
+        },
       })
     : invoke<FileSnapshot>("revise_plan", {
         payload: { ...control(s), choice, plan_id: s.plan?.plan_id, plan_version: s.plan?.plan_version },
@@ -40,6 +50,8 @@ type Message = {
   conversation_id: string;
   text: string | null;
   answer: string | null;
+  timing?: import("./chat").ReplyTiming | null;
+  receipt?: import("./chat").Receipt | null;
   run_id: string | null;
   file_task: boolean;
 };
@@ -50,11 +62,18 @@ type Index = {
   conversations: { conversation_id: string; last_seq: number; pending: number; title?: string | null }[];
   next_before: number | null;
 };
-export async function renameConversation(conversation_id: string, title: string) {
+export async function renameConversation(conversation_id: string, title: string, onlyIfUntitled = false) {
   const result = await invoke<{ conversation_id: string; title: string }>("rename_conversation", {
-    payload: { conversation_id, title },
+    payload: { conversation_id, title, only_if_untitled: onlyIfUntitled },
   });
   if (result.conversation_id !== conversation_id || result.title !== title) throw new Error("invalid_title");
+}
+
+export async function deleteConversation(conversation_id: string) {
+  const result = await invoke<{ conversation_id: string }>("delete_conversation", {
+    payload: { conversation_id },
+  });
+  if (result.conversation_id !== conversation_id) throw new Error("invalid_conversation");
 }
 
 export async function history(before: number) {

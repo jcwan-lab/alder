@@ -1,6 +1,6 @@
 {
   "name": "alder-web",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,14 +13,20 @@
     "prepare:dev": "npm run sidecar && npm run dev",
     "prepare:bundle": "npm run sidecar && npm run build",
     "build": "tsc --noEmit && vite build",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/google-sans": "^5.3.5",
+    "@lobehub/icons-static-svg": "1.107.0",
     "@tauri-apps/api": "^2.0.0",
     "lucide-react": "^0.511.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.18.8"
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.18.8",
+    "remark-cjk-friendly": "^2.3.6",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

@@ -1,0 +1,41 @@
+.workspace-access {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 2px 0 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.workspace-access :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: inherit;
+  padding: 5px 8px;
+}
+.workspace-access button[data-active="true"] {
+  color: var(--ink);
+  background: var(--active-surface);
+}
+.workspace-access small {
+  overflow-wrap: anywhere;
+  font-size: inherit;
+}
+dialog.workspace-consent {
+  width: min(480px, 92vw);
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.workspace-consent p {
+  font-size: 13px;
+  line-height: 1.65;
+  margin: 14px 0;
+}
+.workspace-consent strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+.workspace-consent .row {
+  justify-content: flex-end;
+}

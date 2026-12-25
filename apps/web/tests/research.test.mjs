@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTable, sample, analyze, summarize } from "../src/core/preview/research.ts";
+import { suggestedResearch, parseTable, sample, analyze, summarize } from "../src/core/preview/research.ts";
 import { addStudy, initialWorkspace, previewTurn } from "../src/core/preview/workspace.ts";
 import { detail, paths, historyPath, reportPath } from "../src/app/navigation/paths.ts";
 
@@ -72,7 +72,9 @@ test("bound the entire paste before analysis, never truncate", () => {
 test("asking for guidance is not consent to start a study or open a folder", () => {
   for (const text of ["帮我看看同行", "下周拍什么", "Compare creators"]) {
     const result = previewTurn([text, text]);
-    assert.equal(result.research, "suggested");
+    assert.equal(suggestedResearch(text), true);
+    assert.equal(result.research, undefined);
+    assert.doesNotMatch(result.answer.join(" "), /Deep research|深度研究|Skills →/);
     assert.equal(result.runId, undefined);
     assert.equal(result.focus, undefined);
   }

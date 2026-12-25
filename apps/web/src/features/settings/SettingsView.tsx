@@ -1,15 +1,17 @@
 import { ModelSettings } from "./ModelSettings";
+import { PreferencesSettings } from "./preferences/PreferencesSettings";
 import { Link, useLocation } from "react-router-dom";
-import { Activity, Boxes, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, BookmarkCheck, Boxes, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
 import { paths, scopePath } from "../../app/navigation/paths";
 import { useDesk } from "../../app/Workspace";
 
 export function SettingsView() {
   const { pathname, state } = useLocation();
-  const { say, t, connection, retry, locale, reports, local } = useDesk();
+  const { say, t, connection, retry, locale, reports, local,saveChat } = useDesk();
   const ready = connection.phase === "ready";
   const pages = [
     [paths.models, Boxes, say("Models", "模型")],
+    [paths.preferences, BookmarkCheck, say("Preferences", "偏好记忆")],
     [paths.privacy, LockKeyhole, say("Privacy", "隐私与授权")],
     [paths.runtime, Activity, t.runtime],
   ] as const;
@@ -17,7 +19,7 @@ export function SettingsView() {
     <div className="scroll">
       <section className="content">
         <h1>{say("Settings", "设置")}</h1>
-        <div className="tabs">
+        <div className="tabs settings-tabs">
           {pages.map(([to, Icon, name]) => (
             <Link key={to} replace to={to} aria-current={pathname === to ? "page" : undefined}>
               <Icon size={16} />
@@ -26,16 +28,17 @@ export function SettingsView() {
           ))}
         </div>
         {pathname === paths.models && <ModelSettings />}
+        {pathname === paths.preferences && <PreferencesSettings />}
         {pathname === paths.privacy && (
           <section className="card settings">
             <h2>
               <ShieldCheck size={18} />
-              {say("Research privacy", "研究隐私")}
+              {say("Workspace privacy", "工作站隐私")}
             </h2>
             <p>
               {say(
-                "Research runs locally on samples or pasted tables. Chat uses a separate connection.",
-                "研究只在本机分析示例或粘贴的表格。聊天模型的连接独立管理。",
+                "Workspace projects inherit read-only search. Each cloud provider needs approval before automatic sharing. Revoke access in chat permissions.",
+                "项目继承工作站只读检索权限。自动发送片段前会逐家确认云端服务商，可在会话权限中撤销。",
               )}
             </p>
             {reports.some((report) => report.id === state?.studyId) && (
@@ -44,16 +47,8 @@ export function SettingsView() {
               </Link>
             )}
             <div className="row">
-              {say("Web and folders", "网站与目录")}
-              <b>{say("No access", "不访问")}</b>
-            </div>
-            <div className="row">
-              {say("Model review", "模型复核")}
-              <b>{say("Off", "未启用")}</b>
-            </div>
-            <div className="row">
-              {say("Pasted data", "粘贴数据")}
-              <b>{say("Temporary", "仅本次")}</b>
+              {say("New messages and drafts","新问答和输入草稿")}
+              <b>{saveChat?say("Save locally","本机保存"):say("Temporary","临时")}</b>
             </div>
             <div className="row">
               {say("Chat endpoint", "聊天端点")}

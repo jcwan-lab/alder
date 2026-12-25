@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronRight, Files, MessageSquare, Search } from "lucide-react";
+import { Select } from "../../components/Select";
 import { ChatLink } from "../../app/ChatLink";
 import { useDesk } from "../../app/Workspace";
 import { paths, detail, historyPath, reportPath } from "../../app/navigation/paths";
@@ -47,28 +48,32 @@ export function HistoryView() {
               {say("File tasks", "文件任务")}
             </button>
           )}
-          <button aria-pressed={studies} onClick={() => select(paths.reports)}>
-            {say("Reports", "研究报告")}
-          </button>
+          {(studies || reports.length > 0) && (
+            <button aria-pressed={studies} onClick={() => select(paths.reports)}>
+              {say("Reports", "已有报告")}
+            </button>
+          )}
           {tasks && (
-            <select
-              aria-label={say("Status", "状态")}
+            <Select
+              size="compact"
+              ariaLabel={say("Status", "状态")}
               value={status ?? ""}
-              onChange={(e) =>
-                select(e.target.value ? paths.history + "?status=" + e.target.value : paths.runs)
+              options={[
+                { value: "", label: say("All statuses", "全部状态") },
+                ...Object.values(RunStatus).map((s) => ({
+                  value: s,
+                  label:
+                    s === RunStatus.COMMITTED
+                      ? say("Applied", "已应用")
+                      : s === RunStatus.ROLLED_BACK
+                        ? say("Undone", "已撤销")
+                        : statuses[s],
+                })),
+              ]}
+              onChange={(val) =>
+                select(val ? paths.history + "?status=" + val : paths.runs)
               }
-            >
-              <option value="">{say("All statuses", "全部状态")}</option>
-              {Object.values(RunStatus).map((s) => (
-                <option key={s} value={s}>
-                  {s === RunStatus.COMMITTED
-                    ? say("Applied", "已应用")
-                    : s === RunStatus.ROLLED_BACK
-                      ? say("Undone", "已撤销")
-                      : statuses[s]}
-                </option>
-              ))}
-            </select>
+            />
           )}
         </div>
         <label className="search">
@@ -111,7 +116,18 @@ export function HistoryView() {
                   </span>
                 )}
                 {"status" in c && (
-                  <span className="badge">{c.file ? label(stageLabel(c.file)) : statuses[c.status]}</span>
+                  <>
+                    <span className="badge">
+                      {c.file ? label(stageLabel(c.file)) : statuses[c.status]}
+                    </span>
+                    {c.file?.preference_id && (
+                      <span className="badge">
+                        {c.file.preference_stale
+                          ? say("Preference stale", "偏好已失效")
+                          : say("Preference v", "命中偏好 v") + (c.file.preference_version ?? 1)}
+                      </span>
+                    )}
+                  </>
                 )}
                 <ChevronRight size={16} />
               </ChatLink>
@@ -137,8 +153,8 @@ export function HistoryView() {
         )}
         <p className="hint">
           {say(
-            "Only saved chats and sample studies return after restart. Pasted tables are temporary.",
-            "聊天与示例研究仅在主动保存后恢复。粘贴的表格仅本次有效。",
+            "Saved messages return after restart. Temporary messages stay in this session.",
+            "重启后可查看本机保存的消息。临时消息仅在当前会话期间保留。",
           )}
         </p>
       </section>

@@ -38,6 +38,11 @@ export type FileSnapshot = {
   plan: Plan | null;
   changed: number;
   events: { seq: number; stage: Stage }[];
+  preference_id?: string | null;
+  preference_version?: number | null;
+  preference_stale?: boolean;
+  directory_scope_id?: string | null;
+  applied_choice?: Choice | null;
 };
 export function stageLabel(s: FileSnapshot): Copy {
   const [, en, zh] = stages[s.stage];
