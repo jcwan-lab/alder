@@ -70,11 +70,20 @@ class FolderPreview(WorkspaceRef):
 
 
 class WorkspaceSave(WorkspaceRef):
+    blank: StrictBool = False
     profile: WorkspaceProfile
     editing: StrictBool
+    allow_search: StrictBool = False
+
+    @model_validator(mode="after")
+    def folder_only(self) -> Self:
+        if self.allow_search and (self.blank or self.editing):
+            raise ValueError("Only folder registration can grant access")
+        return self
 
 
 class WorkspaceRecord(WorkspaceRef):
+    blank: StrictBool = False
     label: str = Field(min_length=1, max_length=255)
     profile: WorkspaceProfile
 

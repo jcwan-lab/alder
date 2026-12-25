@@ -1,5 +1,7 @@
+pub mod desk;
 pub mod filing;
 pub mod preferences;
+pub mod projects;
 pub mod tasks;
 pub mod workspaces;
 use serde::{Deserialize, Serialize};
@@ -12,7 +14,7 @@ use {
     tokio::time::timeout,
 };
 
-const MAX_FRAME: u64 = 32 * 1024;
+const MAX_FRAME: u64 = 256 * 1024;
 const UNAVAILABLE: &str = "sidecar_unavailable";
 const INVALID: &str = "invalid_reply";
 
@@ -41,7 +43,9 @@ pub struct SampleReport {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct LocalModel {
+pub struct ChatModelConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<crate::profiles::Provider>,
     pub endpoint: String,
     pub model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -50,7 +54,57 @@ pub struct LocalModel {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+pub struct CatalogQuery {
+    pub(crate) session: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ModelEntry {
+    model: String,
+    efforts: Vec<String>,
+    fast: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelCatalog {
+    models: Vec<ModelEntry>,
+    revision: String,
+    session: String,
+    ttl: u32,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+    revision: String,
+    model: String,
+    effort: Option<String>,
+    fast: bool,
+    confirmed_model: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ModelReceipt {
+    model: String,
+    reported_model: Option<String>,
+    effort: Option<String>,
+    fast: bool,
+    actual: Option<String>,
+    history_turns: u8,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Message {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review: Option<desk::Review>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selection: Option<Selection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory: Option<projects::MemoryBinding>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     one_shot: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -65,7 +119,7 @@ pub struct Message {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Connected {
-    session: String,
+    pub(crate) session: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -76,7 +130,38 @@ pub struct Disconnected {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+struct FileReference {
+    path: String,
+    first: u32,
+    last: u32,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ReplyTiming {
+    #[serde(default)]
+    auto_sources: Vec<FileReference>,
+    auto_partial: Option<bool>,
+    epoch: Option<u64>,
+    input_estimate: Option<u64>,
+    output_estimate: Option<u64>,
+    endpoint: Option<String>,
+    model: Option<String>,
+    #[serde(default)]
+    reusable: bool,
+    #[serde(default)]
+    truncated: bool,
+    #[serde(default)]
+    omitted: u32,
+    completed_at_ms: u64,
+    elapsed_ms: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Answer {
+    timing: Option<ReplyTiming>,
+    receipt: Option<ModelReceipt>,
     conversation_id: String,
     turn: u32,
     text: String,
@@ -86,10 +171,19 @@ pub struct Answer {
 #[serde(tag = "command", content = "payload", rename_all = "snake_case")]
 pub(crate) enum CommandKind<'a> {
     Health,
+    ReadProfile,
+    WriteProfile(&'a crate::profiles::ProfileState),
+    DeskAction(&'a desk::DeskRequest),
     InspectWorkspace(&'a filing::HostSelection),
     DiscardWorkspace(&'a workspaces::WorkspaceRef),
     SaveWorkspace(&'a workspaces::WorkspaceSave),
     ListWorkspaces(&'a workspaces::WorkspaceQuery),
+    SaveProject(&'a projects::ProjectSave),
+    DeleteProject(&'a projects::ProjectRef),
+    ListProjects(&'a workspaces::WorkspaceQuery),
+    SuggestMemory(&'a projects::MemoryQuery),
+    PreviewMemory(&'a projects::MemoryDraft),
+    ResolveMemory(&'a projects::MemoryDecision),
     ListPreferences(&'a preferences::PreferenceQuery),
     SavePreference(&'a preferences::PreferenceCreate),
     UpdatePreference(&'a preferences::PreferenceUpdate),
@@ -108,9 +202,11 @@ pub(crate) enum CommandKind<'a> {
     GetConversation(&'a filing::HistoryQuery),
     RenameConversation(&'a filing::ConversationTitle),
     InspectSample,
-    TestConnection(&'a LocalModel),
+    TestConnection(&'a ChatModelConfig),
+    ListModels(&'a CatalogQuery),
     SendMessage(&'a Message),
     DisconnectModel,
+    DisconnectProvider(&'a CatalogQuery),
     StartRun(&'a tasks::StartRun),
     GetRun(&'a tasks::RunRef),
     ListRuns(&'a tasks::RunQuery),
@@ -124,10 +220,17 @@ pub(crate) enum CommandKind<'a> {
 #[derive(Deserialize)]
 #[serde(untagged)]
 pub(crate) enum Response {
+    DeskResult(desk::DeskResult),
     FolderPreview(workspaces::FolderPreview),
     WorkspaceRef(workspaces::WorkspaceRef),
     WorkspaceRecord(workspaces::WorkspaceRecord),
     WorkspacePage(workspaces::WorkspacePage),
+    ProjectRecord(projects::ProjectRecord),
+    ProjectRef(projects::ProjectRef),
+    ProjectPage(projects::ProjectPage),
+    MemorySuggestions(projects::MemorySuggestions),
+    MemoryPreview(projects::MemoryPreview),
+    MemoryReceipt(projects::MemoryReceipt),
     Preference(preferences::Preference),
     PreferenceRef(preferences::PreferenceRef),
     PreferencePage(preferences::PreferencePage),
@@ -142,8 +245,10 @@ pub(crate) enum Response {
     Replay(tasks::Replay),
     ArtifactPage(tasks::ArtifactPage),
     Health(Health),
+    Profile(crate::profiles::ProfileState),
     Sample(SampleReport),
     Connected(Connected),
+    ModelCatalog(ModelCatalog),
     Answer(Answer),
     Disconnected(Disconnected),
 }
@@ -190,10 +295,18 @@ fn decode(frame: &[u8], expected: u32, kind: CommandKind<'_>) -> Result<Response
             }
             return Err(match (kind, failure.error.as_str()) {
                 (
-                    CommandKind::TestConnection(_) | CommandKind::SendMessage(_),
+                    CommandKind::TestConnection(_)
+                    | CommandKind::ListModels(_)
+                    | CommandKind::SendMessage(_),
                     "model_unavailable",
                 ) => "model_unavailable",
-                (CommandKind::SendMessage(_), "session_expired") => "session_expired",
+                (CommandKind::ListModels(_), "catalog_denied") => "catalog_denied",
+                (CommandKind::ListModels(_), "catalog_limited") => "catalog_limited",
+                (CommandKind::SendMessage(_), "selection_invalid") => "selection_invalid",
+                (CommandKind::ListModels(_) | CommandKind::SendMessage(_), "session_expired") => {
+                    "session_expired"
+                }
+                (_, "frame_too_large") => "frame_too_large",
                 (_, "invalid_request") => "invalid_request",
                 (_, "busy") => "busy",
                 (_, "plan_conflict") => "plan_conflict",
@@ -204,29 +317,56 @@ fn decode(frame: &[u8], expected: u32, kind: CommandKind<'_>) -> Result<Response
         }
     };
     let valid = match (&reply.result, kind) {
+        (Response::Profile(_), CommandKind::ReadProfile) => true,
+        (Response::Profile(p), CommandKind::WriteProfile(expected)) => p == expected,
         (Response::Connected(c), CommandKind::TestConnection(_)) => {
             c.session.len() == 32
                 && c.session
                     .bytes()
                     .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         }
-        (Response::Disconnected(c), CommandKind::DisconnectModel) => c.disconnected,
+        (
+            Response::Disconnected(c),
+            CommandKind::DisconnectModel | CommandKind::DisconnectProvider(_),
+        ) => c.disconnected,
+        (Response::ModelCatalog(c), CommandKind::ListModels(q)) => {
+            c.session == q.session
+                && c.revision.len() == 32
+                && c.revision.bytes().all(|b| b.is_ascii_hexdigit())
+                && c.models.len() <= 100
+                && (1..=900).contains(&c.ttl)
+                && c.models
+                    .iter()
+                    .all(|e| (1..=128).contains(&e.model.len()) && e.efforts.len() <= 8)
+        }
         (Response::Answer(a), CommandKind::SendMessage(m)) => {
             a.conversation_id == m.conversation_id
                 && a.turn == m.turn
+                && match (&a.receipt, &m.selection) {
+                    (None, None) => true,
+                    (Some(r), Some(s)) => {
+                        r.model == s.model
+                            && r.effort == s.effort
+                            && r.fast == s.fast
+                            && r.history_turns <= 6
+                    }
+                    _ => false,
+                }
                 && !a.text.trim().is_empty()
-                && a.text.chars().count() <= 4096
+                && a.text.chars().count() <= 24576
         }
         (Response::Health(h), CommandKind::Health) => {
             h.status == "ok"
                 && h.version == env!("CARGO_PKG_VERSION")
                 && h.database_backend == "sqlite"
         }
+        (Response::DeskResult(r), CommandKind::DeskAction(q)) => r.matches(q),
         (Response::Sample(s), CommandKind::InspectSample) => valid_sample(s),
         _ => {
             tasks::validate(&reply.result, kind)
                 || filing::validate(&reply.result, kind)
                 || workspaces::validate(&reply.result, kind)
+                || projects::validate(&reply.result, kind)
                 || preferences::validate(&reply.result, kind)
         }
     };
@@ -257,16 +397,32 @@ impl Sidecar {
         }
     }
 
-    pub async fn connect(&self, model: &LocalModel) -> Result<Connected, &'static str> {
+    pub async fn connect(&self, model: &ChatModelConfig) -> Result<Connected, &'static str> {
         match self.request(CommandKind::TestConnection(model)).await? {
             Response::Connected(result) => Ok(result),
             _ => Err(INVALID),
         }
     }
 
+    pub async fn disconnect_provider(
+        &self,
+        query: &CatalogQuery,
+    ) -> Result<Disconnected, &'static str> {
+        match self.request(CommandKind::DisconnectProvider(query)).await? {
+            Response::Disconnected(result) => Ok(result),
+            _ => Err(INVALID),
+        }
+    }
     pub async fn disconnect(&self) -> Result<Disconnected, &'static str> {
         match self.request(CommandKind::DisconnectModel).await? {
             Response::Disconnected(result) => Ok(result),
+            _ => Err(INVALID),
+        }
+    }
+
+    pub async fn list_models(&self, query: &CatalogQuery) -> Result<ModelCatalog, &'static str> {
+        match self.request(CommandKind::ListModels(query)).await? {
+            Response::ModelCatalog(result) => Ok(result),
             _ => Err(INVALID),
         }
     }
@@ -349,8 +505,40 @@ mod tests {
     }
 
     #[test]
+    fn catalog_and_receipt_must_match_the_pending_request() {
+        let query = CatalogQuery {
+            session: "a".repeat(32),
+        };
+        let catalog = serde_json::json!({"protocol":1,"id":1,"result":{
+            "session":query.session,"revision":"1".repeat(32),"ttl":900,
+            "models":[{"model":"gemini-3.1-flash-lite","efforts":["medium"],"fast":true}]
+        }})
+        .to_string()
+            + "\n";
+        let list = CommandKind::ListModels(&query);
+        assert!(decode(catalog.as_bytes(), 1, list).is_ok());
+        assert!(decode(catalog.replace(&query.session, "other").as_bytes(), 1, list).is_err());
+        let msg: Message = serde_json::from_value(serde_json::json!({
+           "session":query.session,"conversation_id":"b".repeat(32),"turn":1,"text":"test",
+           "selection":{"model":"gemini-3.1-flash-lite","revision":"1".repeat(32),
+            "effort":"medium","fast":true,"confirmed_model":"gemini-3.1-flash-lite"}
+        }))
+        .unwrap();
+        let answer=serde_json::json!({"protocol":1,"id":1,"result":{
+           "conversation_id":msg.conversation_id,"turn":1,"text":"ok","receipt":{
+            "model":"gemini-3.1-flash-lite","effort":"medium","fast":true,"actual":"standard","history_turns":0}
+        }}).to_string()+"\n";
+        let kind = CommandKind::SendMessage(&msg);
+        assert!(decode(answer.as_bytes(), 1, kind).is_ok());
+        assert!(decode(answer.replace("medium", "high").as_bytes(), 1, kind).is_err());
+    }
+
+    #[test]
     fn chat_replies_must_match_connection_command_and_turn() {
         let msg = Message {
+            selection: None,
+            memory: None,
+            review: None,
             workspace_review: false,
             one_shot: false,
             request_id: None,
@@ -400,6 +588,9 @@ mod tests {
             };
             assert!(report.files[2].duplicate);
             let message = Message {
+                selection: None,
+                memory: None,
+                review: None,
                 workspace_review: false,
                 one_shot: false,
                 request_id: None,
@@ -426,4 +617,43 @@ mod tests {
         .await
         .unwrap();
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn public_profile_roundtrip_uses_only_packaged_database() {
+    let dir = std::env::temp_dir().join(format!(
+        "alder-profile-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("binaries")
+        .join(concat!("alder-sidecar-", env!("ALDER_TARGET")));
+    let mut worker = Worker::start(&path, Some(&dir)).unwrap();
+    let query = CommandKind::ReadProfile;
+    let empty =
+        serde_json::from_str::<crate::profiles::ProfileState>(r#"{"profile":null}"#).unwrap();
+    assert!(matches!(worker.request(query).await.unwrap(),Response::Profile(p) if p==empty));
+    let profile=serde_json::from_value::<crate::profiles::ProfileState>(serde_json::json!({
+        "profile":{"provider":"Gemini","endpoint": "https://generativelanguage.googleapis.com/v1beta/openai",
+                   "model":"gemini-test","has_key":true,"effort":"low"}
+    })).unwrap();
+    worker
+        .request(CommandKind::WriteProfile(&profile))
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        assert!(matches!(worker.request(query).await.unwrap(),Response::Profile(p) if p==profile));
+    }
+    worker
+        .request(CommandKind::WriteProfile(&empty))
+        .await
+        .unwrap();
+    assert!(matches!(worker.request(query).await.unwrap(),Response::Profile(p) if p==empty));
+    worker.close().await;
+    std::fs::remove_dir_all(dir).unwrap();
 }

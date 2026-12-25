@@ -1,5 +1,7 @@
 # 0009 · 用结果引导研究，共用现有任务服务
 
+后续演进见 [ADR-0019](0019-general-assistant.md)。研究是通用会话中的专业场景，工作站可以承载代码、文档或混合项目。
+
 **已采纳。离线研究和合成巡检已接入统一只读任务服务。** 延续 [0006 会话优先](0006-conversation-first.md)、[0007 执行分层](0007-agent-execution-layers.md)和 [0008 目录边界](0008-python-source-layout.md)。当前边界见 [M4 只读任务](../plan/release_1.0.0/m4-tasks.md)。
 
 ## 要解决的问题

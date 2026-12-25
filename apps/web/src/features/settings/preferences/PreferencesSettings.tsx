@@ -225,6 +225,7 @@ export function PreferencesSettings() {
       ) : (
         <div className="records">
           {preferences.map((pref) => {
+            const isolated = pref.scope_id.startsWith("unbound:");
             const busy = busyId === pref.preference_id;
             const isEditing = editingId === pref.preference_id && editDraft !== undefined;
             const date = new Date(pref.confirmed_at);
@@ -238,7 +239,7 @@ export function PreferencesSettings() {
                   <span className="badge">
                     {pref.scope_type === "directory"
                       ? say("Directory", "目录")
-                      : say("Workspace", "工作站 / 项目")}
+                      : isolated ? say("Unlinked", "原归属待核对") : pref.scope_type === "project" ? say("Project", "项目") : say("Workspace", "工作站")}
                   </span>{" "}
                   <span className="badge">
                     {pref.status === "active" ? say("Active", "生效中") : say("Paused", "已暂停")}
@@ -246,6 +247,8 @@ export function PreferencesSettings() {
                   {!isEditing ? (
                     <>
                       <p>{describeRule(pref)}</p>
+                      {isolated && <small>{say("This old rule has no verified project. Save it again from the correct report, then forget this copy.",
+                        "旧编号无法确认所属项目，已隔离。请从正确项目的报告重新保存，再忘记这条旧记录。")}</small>}
                       <small>
                         v{pref.version} · {say("Confirmed ", "确认于 ")}
                         {stamp}
@@ -379,7 +382,7 @@ export function PreferencesSettings() {
                     <button
                       type="button"
                       className="secondary"
-                      disabled={busy}
+                      disabled={busy || isolated}
                       onClick={() => startEdit(pref)}
                     >
                       <Pencil size={14} />
@@ -388,7 +391,7 @@ export function PreferencesSettings() {
                     <button
                       type="button"
                       className="secondary"
-                      disabled={busy}
+                      disabled={busy || isolated}
                       onClick={() => void onToggleStatus(pref)}
                     >
                       {pref.status === "active" ? say("Pause", "暂停") : say("Resume", "恢复")}

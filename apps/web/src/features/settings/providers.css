@@ -1,0 +1,98 @@
+.tabs.settings-tabs a > svg {
+  color: var(--slate);
+}
+.tabs.settings-tabs a[aria-current="page"] {
+  background: color-mix(in srgb, var(--violet) 10%, var(--paper));
+}
+.tabs.settings-tabs a[aria-current="page"] > svg {
+  color: var(--violet);
+}
+.settings .tag[data-connected="true"] {
+  align-items: center;
+  margin-left: 0;
+  gap: 6px;
+  background: color-mix(in srgb, var(--teal) 11%, var(--paper));
+  color: color-mix(in srgb, var(--teal) 72%, var(--ink));
+}
+.settings .tag[data-connected="true"]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--teal);
+  border-radius: 50%;
+}
+.settings .provider-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+  margin-block: 15px;
+}
+.provider-strip button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.provider-strip button:not([aria-pressed]) {
+  justify-content: center;
+  border-style: dashed;
+}
+.provider-strip small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.provider-strip button:enabled:hover {
+  background: var(--hover);
+}
+.settings .provider-strip button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--violet) 7%, var(--paper));
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--violet) 68%, var(--line));
+}
+.settings .connected-model strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.settings .connected-model svg {
+  color: var(--teal);
+}
+.settings .connected-model span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.settings label.default-effort {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.settings label.default-effort select {
+  width: auto;
+  min-width: min(150px, 100%);
+  margin-top: 0;
+}
+.settings label .provider-field {
+  position: relative;
+}
+.provider-field .provider-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.settings .provider-field select {
+  width: 100%;
+  padding-left: 38px;
+}

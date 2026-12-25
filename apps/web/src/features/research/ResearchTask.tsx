@@ -20,7 +20,7 @@ function Finished({ report }: { report: Report }) {
 }
 
 function BackendTask({ report }: { report: Report }) {
-  const { say, label, syncStudy } = useDesk();
+  const { say, label, syncStudy,cacheResult } = useDesk();
   const snapshot = report.backend!;
   const { source, facts, posts, syncFailed } = report;
   const [result, setResult] = useState<Result>();
@@ -32,14 +32,14 @@ function BackendTask({ report }: { report: Report }) {
     const abort = new AbortController();
     void tasks.artifact(snapshot, { source, facts, posts }, abort.signal).then(
       (data) => {
-        if (!abort.signal.aborted) setResult(data);
+        if (!abort.signal.aborted){setResult(data);cacheResult(snapshot,data)}
       },
       () => {
         if (!abort.signal.aborted) setFailed(true);
       },
     );
     return () => abort.abort();
-  }, [snapshot, source, facts, posts, syncFailed]);
+  }, [snapshot, source, facts, posts, syncFailed,cacheResult]);
   async function act(action?: tasks.Action) {
     if (busy) return;
     setBusy(true);
@@ -96,7 +96,7 @@ function BackendTask({ report }: { report: Report }) {
                   "Saved on this Mac. Interrupted studies wait for you to resume.",
                   "已保存在本机。若执行中断，重启后需手动继续。",
                 )
-              : say("This task ends when the local session closes.", "仅本次会话有效，关闭本机服务后清空。")}
+              : report.retained ? say("The finished report will be saved locally.","完成后会在本机保存报告。") : say("This task ends when the local session closes.", "仅本次会话有效，关闭本机服务后清空。")}
           </p>
           {stale && (
             <p role="alert">

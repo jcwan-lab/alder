@@ -3,8 +3,10 @@
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from uuid import uuid4
 
 from alder.contracts.enums import TaskStatus
+from alder.contracts.settings import ModelProfile, ProfileState
 from alder.contracts.tasks import Checkpoint, Event, RunPage, RunQuery, Subscription
 
 from .history import Conflict, History, append, migrate
@@ -24,8 +26,15 @@ class TaskStore:
             self.db.execute("PRAGMA locking_mode=EXCLUSIVE")
             self.db.execute("BEGIN EXCLUSIVE")
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2):
+            if version not in (0, 1, 2, 3):
                 raise ValueError("Unsupported task schema")
+            if path is not None and version in (1, 2):
+                # EXCLUSIVE locking mode keeps ownership across this commit.
+                # SQLite backup cannot run inside our write transaction.
+                self.db.commit()
+                snapshot = path.with_name(f"{path.name}.v{version}.{uuid4().hex}.bak")
+                self.backup(snapshot)
+                self.db.execute("BEGIN EXCLUSIVE")
             if version == 0:
                 if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
                     raise ValueError("Not an empty database")
@@ -33,6 +42,14 @@ class TaskStore:
             if version < 2:
                 migrate(self.db)
             self.history = History(self.db)
+            self.db.execute("""CREATE TABLE IF NOT EXISTS model_profile (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1), metadata TEXT NOT NULL)""")
+            self.db.execute("""CREATE TABLE IF NOT EXISTS additional_model_profiles (
+                provider TEXT PRIMARY KEY, metadata TEXT NOT NULL)""")
+            if version < 3:
+                # History installs reply timings, model receipts and title indexes
+                # on both early and late v2 databases without rewriting messages.
+                self.db.execute("PRAGMA user_version=3")
             self._tables("temp")
             self.db.commit()
         except Exception:
@@ -51,9 +68,36 @@ class TaskStore:
     def close(self) -> None:
         self.db.close()
 
+    def read_profile(self) -> ProfileState:
+        row = self.db.execute("SELECT metadata FROM model_profile WHERE singleton=1").fetchone()
+        others = self.db.execute("SELECT metadata FROM additional_model_profiles ORDER BY rowid")
+        return ProfileState(
+            profile=ModelProfile.model_validate_json(row[0]) if row else None,
+            others=tuple(ModelProfile.model_validate_json(r[0]) for r in others),
+        )
+
+    def write_profile(self, state: ProfileState) -> ProfileState:
+        if not self.persistent:
+            raise Conflict
+        with self.db:
+            self.db.execute("DELETE FROM additional_model_profiles")
+            self.db.executemany(
+                "INSERT INTO additional_model_profiles VALUES(?,?)",
+                ((p.provider, p.model_dump_json()) for p in state.others),
+            )
+            if state.profile is None:
+                self.db.execute("DELETE FROM model_profile WHERE singleton=1")
+            else:
+                self.db.execute(
+                    "INSERT INTO model_profile VALUES(1,?) "
+                    "ON CONFLICT(singleton) DO UPDATE SET metadata=excluded.metadata",
+                    (state.profile.model_dump_json(),),
+                )
+            return self.read_profile()
+
     def backup(self, target: Path) -> None:
         with target.open("xb"):
-            pass
+            target.chmod(0o600)
         with closing(sqlite3.connect(target)) as other:
             self.db.backup(other)
 

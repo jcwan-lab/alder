@@ -42,6 +42,36 @@ class PreferenceStore:
             enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)))""")
         db.execute("INSERT OR IGNORE INTO memory_settings(id, enabled) VALUES (1, 1)")
 
+    def quarantine_unbound(self) -> None:
+        """Keep old window IDs reviewable, but unreachable even by an older W1 client."""
+        with self.db:
+            rows = self.db.execute(
+                "SELECT * FROM preferences WHERE scope_type='workspace' "
+                "AND scope_id NOT IN (SELECT id FROM local_workspaces) "
+                "AND scope_id NOT LIKE 'unbound:%'"
+            ).fetchall()
+            for row in rows:
+                old = self._decode(row)
+                isolated = old.model_copy(
+                    update={
+                        "scope_id": "unbound:" + old.preference_id,
+                        "version": old.version + 1,
+                        "status": PreferenceStatus.PAUSED,
+                        "source_run_id": None,
+                    }
+                )
+                self.db.execute(
+                    "UPDATE preferences SET scope_id=?,version=?,status=?,source_run_id=NULL,"
+                    "payload=? WHERE id=?",
+                    (
+                        isolated.scope_id,
+                        isolated.version,
+                        isolated.status,
+                        isolated.model_dump_json(),
+                        old.preference_id,
+                    ),
+                )
+
     @staticmethod
     def _decode(row: sqlite3.Row) -> Preference:
         pref = Preference.model_validate_json(row["payload"])
@@ -71,9 +101,7 @@ class PreferenceStore:
         return settings
 
     def find(self, preference_id: str) -> Preference | None:
-        row = self.db.execute(
-            "SELECT * FROM preferences WHERE id=?", (preference_id,)
-        ).fetchone()
+        row = self.db.execute("SELECT * FROM preferences WHERE id=?", (preference_id,)).fetchone()
         return self._decode(row) if row else None
 
     def for_scope(
@@ -95,10 +123,10 @@ class PreferenceStore:
     def create(self, request: PreferenceCreate) -> Preference:
         with self.db:
             # Idempotent re-confirmation from the same source run with identical rule payload.
-            if request.source_run_id is not None:
+            if request.source_run_id is not None or request.kind == PreferenceKind.RESEARCH_DEFAULT:
                 existing_rows = self.db.execute(
                     "SELECT * FROM preferences WHERE scope_type=? AND scope_id=? "
-                    "AND kind=? AND source_run_id=?",
+                    "AND kind=? AND source_run_id IS ?",
                     (request.scope_type, request.scope_id, request.kind, request.source_run_id),
                 ).fetchall()
                 for row in existing_rows:
@@ -138,7 +166,11 @@ class PreferenceStore:
     def update(self, request: PreferenceUpdate) -> Preference:
         with self.db:
             current = self.find(request.preference_id)
-            if current is None or current.version != request.version:
+            if (
+                current is None
+                or current.version != request.version
+                or current.scope_id.startswith("unbound:")
+            ):
                 raise PlanConflict
             changes: dict[str, object] = {"version": current.version + 1}
             if request.status is not None:

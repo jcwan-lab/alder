@@ -8,6 +8,7 @@ import {
   goals,
   recommendGoal,
   suggestedResearch,
+  researchPresetsEnabled,
   type Input,
   type Goal,
   type Project,
@@ -17,6 +18,11 @@ import {
 
 export type Copy = readonly [string, string];
 export type Turn = {
+  privateTurn?:boolean;
+  citations?:{path:string;version:string;first:number;last:number}[];
+  retained?: boolean;
+  startedAt?: number;
+  timing?: import("../ipc/chat.ts").ReplyTiming;
   messageId?: string;
   user: Copy;
   answer: Copy;
@@ -24,6 +30,7 @@ export type Turn = {
   research?: "suggested" | "report";
   focus?: Focus;
   model?: string;
+  receipt?: import("../ipc/chat.ts").Receipt;
   phase?: "sending" | "answered" | "failed";
 };
 export type Chat = { id: string; projectId?: string; title: Copy; renamed?: boolean; turns: Turn[] };
@@ -122,7 +129,7 @@ export function filingDemo() {
 }
 
 export function previewTurn(user: Copy, project?: Project): Turn {
-  if (suggestedResearch(user[0]))
+  if (researchPresetsEnabled && suggestedResearch(user[0]))
     return {
       user,
       research: "suggested",
@@ -145,12 +152,12 @@ export function previewTurn(user: Copy, project?: Project): Turn {
           project.name +
           ", start with this question: " +
           template.question[0] +
-          " In demo mode, use Deep research for tables or connect a local model to chat.",
+          " Connect a model in Settings to continue the conversation.",
         "先从「" +
           project.name +
           "」的这个问题入手：" +
           template.question[1] +
-          " 演示模式支持用「深度研究」分析表格。要自由讨论，可在设置中连接本机模型。",
+          " 在设置中连接模型后就能继续讨论。",
       ],
     };
   }
@@ -159,8 +166,8 @@ export function previewTurn(user: Copy, project?: Project): Turn {
     return {
       user,
       answer: [
-        "I can compare models, competitors or creator data. Choose Deep research to start, or connect a local model in Settings for open chat.",
-        "我能帮你对比模型、竞品和同行数据。点击「深度研究」选择场景，或在设置中连接本机模型自由对话。",
+        "Connect a model in Settings to chat, draft text or discuss code. For ongoing work, create a project in Workspaces.",
+        "在设置中连接模型后，就可以自由聊天、起草文案或讨论代码。想持续推进一件事，可以在个人工作站中创建项目。",
       ],
     };
   }
@@ -210,6 +217,7 @@ export function transition(run: Run, status: RunStatus, changes: Changes = {}): 
 
 export type PreviewState = ReturnType<typeof initialWorkspace>;
 export type Study = {
+  retained?: boolean;
   backend?: Snapshot;
   keep?: boolean;
   pause?: boolean;
@@ -264,9 +272,10 @@ export function addStudy(state: PreviewState, study: Study): PreviewState {
     nextPrefixedId("S", state.reports.map((r) => r.id), 1);
   if (state.reports.some((r) => r.id === id)) return state;
   const title = goals[goal];
-  const report: Report = { ...input, id, chatId, projectId, goal, title, backend: study.backend };
+  const report: Report = { ...input, id, chatId, projectId, goal, title, retained: study.retained, backend: study.backend };
   const turn: Turn = {
     user: title,
+    retained: study.retained,
     research: "report",
     runId: id,
     answer: study.backend

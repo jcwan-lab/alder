@@ -1,7 +1,15 @@
 import { useCallback, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { binding,deskAction,type Review,type Citation } from "../core/ipc/desk";
+import { sendMessage } from "../core/ipc/chat";
+import { conversationTitle, titleExcerpt, titleRequest } from "../core/preview/conversationNaming";
+import { useWorkspaceAccess } from "./useWorkspaceAccess";
+import { previous, type DraftSource, type draftPolicy } from "../core/preview/turnContext";
 import { scenarios, type Focus } from "../core/preview/fileOrganization";
 import { RunStatus } from "../core/enums";
+import { desktopState } from "../core/ipc/desktop";
 import { checkHealth } from "../core/ipc/client";
+import { confirmMemory, deleteProject, listProjects, saveProject, type MemoryPreview } from "../core/ipc/projects";
+import type { Project } from "../core/preview/research";
 import { listWorkspaces, saveWorkspace } from "../core/ipc/workspaces";
 import * as prefIpc from "../core/ipc/preferences";
 import {
@@ -15,14 +23,16 @@ import { fileRecord, type FileSnapshot } from "../core/ipc/filingTypes";
 import * as tasks from "../core/ipc/tasks";
 import { comparison, exampleFacts } from "../core/preview/comparisons";
 import type { ProjectProfile } from "../core/preview/projectTemplates";
-import { changeProject, type ProjectChange } from "../core/preview/projects";
+import { changeProject, withoutProject, type ProjectChange } from "../core/preview/projects";
 import { sameStudy } from "../core/preview/taskView";
-import type { Snapshot } from "../core/ipc/taskTypes";
-import { sample } from "../core/preview/research";
+import type { Snapshot, Result } from "../core/ipc/taskTypes";
+import { sample,tableDraft } from "../core/preview/research";
 import { chatTitle, withTitle, hasSavedMessages } from "../core/preview/recentChats";
 import { initialLocale, messages, saveLocale, type Locale } from "../core/locale";
 import type { HealthResponse } from "../core/types";
 import { useRecommendations } from "./useRecommendations";
+import { useMemoryHints } from "./useMemoryHints";
+import { choiceKey } from "./useModelChoices";
 import { useLocalModel } from "./useLocalModel";
 import {
   addStudy,
@@ -30,7 +40,6 @@ import {
   conversationScope,
   type Study,
   example,
-  initialWorkspace,
   nextPrefixedId,
   previewTurn,
   transition,
@@ -47,7 +56,7 @@ function useStateModel() {
   const [saved, setSaved] = useState(true);
   const [connection, setConnection] = useState<Connection>({ phase: desktop ? "checking" : "preview" });
   const [attempt, setAttempt] = useState(0);
-  const [state, update] = useState(initialWorkspace);
+  const [state, update] = useState(desktopState.initial);
   const { chats, runs, reports, projects, stations } = state;
   async function renameChat(id: string, input: string) {
     const title = chatTitle(input);
@@ -63,12 +72,17 @@ function useStateModel() {
   const [preferences, setPreferences] = useState<prefIpc.Preference[]>([]);
   const [memoryEnabled, setMemoryEnabled] = useState(true);
   const [preferenceError, setPreferenceError] = useState(false);
+  const [preferencesReady, setPreferencesReady] = useState(false);
+  const local = useLocalModel();
+  const workspaceAccess = useWorkspaceAccess(local.active);
+  const memoryHints = useMemoryHints(memoryEnabled && preferencesReady && !preferenceError, local.active?.session);
   async function reloadPreferences() {
     if (!desktop) return;
     try {
       const page = await prefIpc.listPreferences();
       setPreferences(page.preferences);
       setMemoryEnabled(page.enabled);
+      setPreferencesReady(true);
       setPreferenceError(false);
     } catch {
       setPreferenceError(true);
@@ -119,32 +133,97 @@ function useStateModel() {
     const result = await prefIpc.setMemoryEnabled(enabled);
     setMemoryEnabled(result.enabled);
   }
-  async function registerStation(id: string, profile: ProjectProfile, editing: boolean) {
-    const station = await saveWorkspace(id, profile, editing);
+  async function registerStation(id: string, profile: ProjectProfile, editing: boolean, blank=false) {
+    const station = await saveWorkspace(id, profile, editing,blank);
     update((old) => ({
       ...old,
       stations: editing
         ? old.stations.map((s) => (s.id === id ? station : s))
-        : [station, ...old.stations.filter((s) => s.id !== id)],
+        : [station, ...old.stations.filter((s) => s.id !== station.id)],
     }));
+    return station.id;
   }
   async function restoreStations() {
     try {
       const saved = await listWorkspaces();
+      const registered = await listProjects();
       update((old) => {
-        const known = new Set(old.stations.map((s) => s.id));
-        return { ...old, stations: [...old.stations, ...saved.filter((s) => !known.has(s.id))] };
+        const stations = [...old.stations.filter(s=>/^WS\d+$/.test(s.id)),...saved];
+        const projects = [...old.projects.filter(p=>!p.revision),...registered.filter(p=>stations.some(s=>s.id===p.stationId))];
+        return { ...old, stations, projects };
       });
       setStationError(false);
     } catch {
       setStationError(true);
     }
   }
+  const [restored, setRestored] = useState(!desktop);
+  const [contextEpoch,setContextEpoch]=useState<number>();
+  const seenEpoch=useRef<number | undefined>(undefined);
+  async function refreshContext(){
+    if(!desktop)return;
+    try{
+      const status=await deskAction({op:"status"});
+      if(seenEpoch.current!==undefined && status.epoch<seenEpoch.current)return;
+      const updated=seenEpoch.current!==undefined&&seenEpoch.current!==status.epoch;
+      seenEpoch.current=status.epoch;
+      if(updated){
+        memoryHints.cancel();
+        await Promise.all([restoreStations(),reloadPreferences()]);
+      }
+      if(seenEpoch.current!==status.epoch)return;
+      setMemoryEnabled(status.enabled);
+      setContextEpoch(status.epoch);
+    }catch{setContextEpoch(undefined)}
+  }
+  useEffect(()=>{
+    if(!desktop||!restored)return;
+    const refresh=()=>void refreshContext();
+    refresh();
+    window.addEventListener("focus",refresh);
+    const timer=window.setInterval(refresh,4000);
+    return ()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh)};
+  },[restored]);
+  function installProject(project: Project, reportId?: string) {
+    update((old) => {
+      const next = { ...old, projects: old.projects.some((p) => p.id === project.id)
+        ? old.projects.map((p) => p.id === project.id && (p.revision ?? 0) < (project.revision ?? 0) ? project : p)
+        : [project, ...old.projects] };
+      return reportId ? changeProject(next, { kind: "link", projectId: project.id, reportId }) : next;
+    });
+  }
+  async function registerProject(stationId: string, profile: ProjectProfile, current?: Project,
+    reportId?: string, requestId?: string) {
+    const saved = await saveProject(stationId, profile, current, requestId);
+    installProject(saved, reportId);
+    return saved.id;
+  }
+  async function removeProject(project: Project) {
+    if (editorDrafts.current.has(project.id) || chats.some((chat) =>
+      chat.projectId === project.id && chat.turns.some((turn) => turn.phase === "sending")
+    )) throw new Error("project_busy");
+    if (project.revision) await deleteProject(project);
+    memoryHints.cancel();
+    const scope = choiceKey(undefined, project.id);
+    projectDrafts.current.delete(scope);
+    desktopState.draft(scope, "");
+    setPreferences((old) => old.filter((p) => p.scope_type !== "project" || p.scope_id !== project.id));
+    update((old) => withoutProject(old, project.id));
+    if (project.revision) void refreshContext();
+  }
+  async function applyMemory(review: MemoryPreview) {
+    const changed = await confirmMemory(review);
+    if ("stationId" in changed) installProject(changed);
+    else update((old) => ({
+      ...old, stations: old.stations.map((s) => s.id === changed.id ? changed : s),
+    }));
+  }
   function applyProject(change: ProjectChange) {
     update((old) => changeProject(old, change));
   }
   const editorDrafts = useRef(new Map<string, ProjectProfile>());
-  const projectDrafts = useRef(new Map<string, string>());
+  const movedDraft = useRef<{ scope: string; source: DraftSource } | undefined>(undefined);
+  const projectDrafts = useRef(new Map<string, string>(desktopState.read().drafts));
   const owners = useRef(new Map<string, string>());
   function owner(chatId?: string) {
     if (!chatId) return tasks.key();
@@ -152,7 +231,10 @@ function useStateModel() {
     if (!owners.current.has(chatId)) owners.current.set(chatId, tasks.key());
     return owners.current.get(chatId)!;
   }
-  const [saveChat, setSaveChat] = useState(false);
+  const [saveChat, setSaveChat] = useState(()=>desktop&&desktopState.read().save);
+  useEffect(()=>{
+    if(desktop && (state!==desktopState.initial()||saveChat!==desktopState.read().save))desktopState.update(state,saveChat);
+  },[state,saveChat]);
   function fileUpdate(file: FileSnapshot) {
     update((old) => {
       const current = old.runs.find((r) => r.id === file.run_id);
@@ -177,7 +259,7 @@ function useStateModel() {
       return { ...old, chats, runs: old.runs.map((r) => (r.id === record.id ? record : r)) };
     });
   }
-  function attachFile(old: ReturnType<typeof initialWorkspace>, file: FileSnapshot, chatId: string) {
+  function attachFile(old: ReturnType<typeof desktopState.initial>, file: FileSnapshot, chatId: string) {
     if (old.runs.some((r) => r.id === file.run_id)) return old;
     const run = fileRecord(file, chatId);
     const chat = old.chats.find((c) => c.id === chatId) ?? { id: chatId, title: run.title, turns: [] };
@@ -212,10 +294,18 @@ function useStateModel() {
         for (const entry of page.entries) {
           const id = entry.conversation_id;
           if (entry.file) next = attachFile(next, entry.file, id);
-          else if (entry.study?.goal && !next.reports.some((r) => r.id === entry.run_id)) {
+          else if (entry.study?.goal) {
+            const study=entry.study;
+            const cached=next.reports.find(r=>r.id===study.run_id);
+            if(cached){
+              if(cached.chatId!==id||cached.projectId||cached.goal!==study.goal||cached.source!==study.source) continue;
+              next={...next,reports:next.reports.map(r=>r===cached?{...r,backend:study}:r)};
+              continue;
+            }
             const goal = entry.study.goal;
             next = addStudy(next, {
               backend: entry.study,
+              retained:true,
               goal,
               chatId: next.chats.find((c) => c.id === id)?.id,
               input: comparison(goal) ? exampleFacts(goal) : sample,
@@ -233,7 +323,9 @@ function useStateModel() {
               answer: entry.answer
                 ? [entry.answer, entry.answer]
                 : ["No reply was recorded. Nothing was resent.", "未记录回复，未自动重发。"],
-              model: "ALDER · Local",
+              model: entry.receipt?.model ?? "ALDER",
+              receipt: entry.receipt ?? undefined,
+              timing: entry.timing ?? undefined,
             };
             next = {
               ...next,
@@ -252,10 +344,18 @@ function useStateModel() {
           const kept = rows.filter((r) => known.has(r.id));
           return appendOlder ? [...kept, ...fresh] : [...fresh, ...kept];
         }
+        // A demo chat can also contain SQL-backed model turns after connecting.
+        // Merge timestamped messages without moving older, undated task cards.
+        const time=(turn?:Turn)=>turn?.timing?.completed_at_ms??turn?.startedAt??0;
+        const merged=sorted(old.chats,restored,true).map(chat=>{
+          if(!chat.turns.every(t=>time(t)))return chat;
+          const turns=[...chat.turns].sort((a,b)=>time(a)-time(b));
+          return {...chat,turns,title:chat.renamed?chat.title:turns[0]?.user??chat.title};
+        });
+        const latest=(chat:typeof merged[number])=>time(chat.turns.at(-1));
         return {
           ...next,
-          // New local turns can arrive while the initial page is loading.
-          chats: sorted(old.chats, restored, true),
+          chats:merged.sort((a,b)=>latest(b)-latest(a)),
           runs: sorted(old.runs, next.runs),
           reports: sorted(old.reports, next.reports),
         };
@@ -271,8 +371,7 @@ function useStateModel() {
   }
   useEffect(() => {
     if (connection.phase === "ready") {
-      void restore();
-      void restoreStations();
+      void Promise.all([restore(), restoreStations()]).then(()=>setRestored(true));
       void reloadPreferences();
     }
   }, [connection.phase]);
@@ -312,6 +411,9 @@ function useStateModel() {
       clearInterval(timer);
     };
   }, [activeFileKey]);
+  const cacheResult=useCallback((snapshot:Snapshot,result:Result)=>{
+    update(old=>({...old,reports:old.reports.map(r=>r.backend===snapshot&&r.retained ? {...r,...result}:r)}));
+  },[]);
   const syncStudy = useCallback((previous: Snapshot, next?: Snapshot) => {
     update((old) => {
       let changed = false;
@@ -359,7 +461,6 @@ function useStateModel() {
     update((old) => addStudy(old, { ...options, backend }));
     return backend.run_id;
   }
-  const local = useLocalModel();
   const [modelDraft, setModelDraft] = useState({
     provider: "Ollama",
     endpoint: "http://localhost:11434",
@@ -389,24 +490,76 @@ function useStateModel() {
       active = false;
     };
   }, [attempt]);
-  function send(text: string, chatId?: string, requestedProject?: string) {
+  // Only the first successful exchange may suggest a title. It never renames a project.
+  async function nameConversation(id: string, session: string, question: string, stored: boolean) {
+    const excerpt = titleExcerpt(question);
+    if (!excerpt) return;
+    try {
+      const result = await sendMessage({
+        session, conversation_id: tasks.key(), turn: 1, text: titleRequest(excerpt), one_shot: true,
+      });
+      const title = conversationTitle(excerpt, result.text);
+      if (!title) return;
+      if (stored) await filing.renameConversation(id, title, true);
+      update((old) => ({
+        ...old,
+        chats: old.chats.map((chat) =>
+          chat.id === id && !chat.renamed ? withTitle(chat, title) : chat,
+        ),
+      }));
+    } catch {
+      // Keep the original question when the independent request fails or a manual title won.
+    }
+  }
+
+  function send(text: string, chatId: string | undefined, requestedProject: string | undefined,
+    policy: ReturnType<typeof draftPolicy>, draftScope?: string, review?: Review, citations?: Citation[]) {
     const projectId = conversationScope(state, chatId, requestedProject);
-    if (!text.trim() || local.busy) return;
+    if (!text.trim() || local.blocked(chatId)) return;
     const id = chatId ?? (desktop ? tasks.key() : nextPrefixedId("C", chats.map((c) => c.id), 1));
+    const scope = draftScope ?? choiceKey(chatId, projectId);
+    if (local.active && local.choices.blocked(scope, local.active.model)) return;
+    const selection = local.active && local.choices.current(scope, local.active.model);
     const messageId = local.active && saveChat && !projectId ? tasks.key() : undefined;
     const user: Copy = [text, text];
+    const project = projects.find((p) => p.id === projectId);
+    const conversationId = owner(id);
+    const suggest = memoryHints.prepare(id, conversationId, project, user, policy.skipMemory || !saveChat);
+    const model=selection?.model??local.active?.model;
+    if(local.active && model){
+      if(review && (review.model!==model||review.endpoint!==local.active.endpoint))return;
+      review ??= {private_turn:!!tableDraft(text)||policy.privateTurn,model,endpoint:local.active.endpoint,project:binding(project),epoch:project?contextEpoch:undefined,recent:previous(chats.find(c=>c.id===chatId),local.active.endpoint,model,saveChat,contextEpoch)};
+      if (review.project && !review.private_turn && !review.sources?.length && !Object.keys(review.notes ?? {}).length) {
+        const grant = workspaceAccess.token(review.project.station_id);
+        if (grant) review = { ...review, auto_grant: grant };
+      }
+    }
+    const startedAt = Date.now();
+    const started = performance.now();
     const turn: Turn = local.active
-      ? { user, messageId, answer: ["Thinking…", "正在回复…"], phase: "sending", model: local.active.model }
-      : previewTurn(
-          user,
-          projects.find((p) => p.id === projectId),
-        );
+      ? { user, startedAt, messageId, answer: ["Thinking…", "正在回复…"], phase: "sending", model: selection?.model ?? local.active.model }
+      : { ...previewTurn(user, project), timing: { completed_at_ms: Date.now(), elapsed_ms: Math.round(performance.now() - started) } };
+    // SQLite owns regular model turns. Project and demo turns have no SQLite message.
+    if (policy.privateTurn) turn.privateTurn = true;
+    turn.retained = saveChat && !messageId;
+    if(citations?.length) turn.citations=citations.map(({path,first,last,version})=>({path,first,last,version}));
     if (local.active) {
+      const session = local.active.session;
+      const existing = chats.find((chat) => chat.id === chatId);
+      const canName = saveChat && !review?.private_turn && !tableDraft(text) &&
+        (!existing || (!existing.renamed && existing.turns.every((t) => t.phase === "failed")));
       const sent = local.ask(
-        owner(id),
+        conversationId,
         text,
-        (answer, failed) => {
-          const completed: Turn = { ...turn, answer, phase: failed ? "failed" : "answered" };
+        (answer, failed, number, receipt, timing) => {
+          if (!failed) {
+            void suggest?.afterReply(number);
+            if (canName) void nameConversation(id, session, text, !!messageId);
+          }
+          const completed: Turn = {
+            ...turn, answer, receipt, phase: failed ? "failed" : "answered",
+            timing: timing ?? { completed_at_ms: Date.now(), elapsed_ms: Math.round(performance.now() - started) },
+          };
           update((old) => ({
             ...old,
             chats: old.chats.map((c) =>
@@ -414,10 +567,11 @@ function useStateModel() {
             ),
           }));
         },
-        { request_id: messageId },
+        { request_id: messageId, memory: suggest?.binding, selection,review },
       );
       if (!sent) return;
-    }
+      local.choices.bind(scope, id, selection);
+    } else void suggest?.afterReply();
     update((old) => appendTurn(old, id, turn, projectId));
     return id;
   }
@@ -485,8 +639,13 @@ function useStateModel() {
     applyProject,
     recommendations,
     registerStation,
+    registerProject,
+    removeProject,
+    applyMemory,
+    memoryHints,
+    restored,
     stationError,
-    restoreStations,
+    restoreStations,contextEpoch,refreshContext,workspaceAccess,
     preferences,
     memoryEnabled,
     preferenceError,
@@ -497,10 +656,12 @@ function useStateModel() {
     toggleMemory,
     renameChat,
     projectDrafts,
+    movedDraft,
     editorDrafts,
     reports,
     study,
     syncStudy,
+    cacheResult,
     prepare,
     fileUpdate,
     beginFile,
@@ -510,6 +671,8 @@ function useStateModel() {
     historyError,
     before,
     restore,
+    stopReply:(id:string)=>local.cancel(owner(id)),
+    availableHistory: (chat?: string) => chat ? local.availableHistory(owners.current.get(chat) ?? chat) : 0,
     modelDraft,
     setModelDraft,
     local,

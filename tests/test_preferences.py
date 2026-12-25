@@ -31,6 +31,7 @@ from alder.contracts.preferences import (
     ScopeType,
 )
 from alder.contracts.tasks import Control, RunRef
+from alder.contracts.workspaces import WorkspaceProfile, WorkspaceSave
 from alder.memory.matcher import MatchOutcome, summarize_preference
 from apps.sidecar.__main__ import dispatch
 from apps.sidecar.protocol import Failure, Reply
@@ -40,6 +41,16 @@ from apps.sidecar.services.tasks import Conflict, PlanConflict, TaskService
 
 def _key() -> str:
     return uuid4().hex
+
+
+def _station(service: TaskService, folder: Path) -> str:
+    folder.mkdir()
+    ref = service.inspect_workspace(folder)
+    service.save_workspace(WorkspaceSave(
+        workspace_id=ref.workspace_id, editing=False,
+        profile=WorkspaceProfile(name="Research", template="creator")
+    ))
+    return ref.workspace_id
 
 
 def _wait_stage(service: TaskService, ref: RunRef, target: Stage) -> object:
@@ -115,10 +126,11 @@ def test_idempotent_confirm_optimistic_locking_and_restart(tmp_path: Path) -> No
     db_path = tmp_path / "tasks.sqlite3"
     source_run = _key()
     with TaskService(db_path) as service:
+        station_id = _station(service, tmp_path / "studio")
         # Create a workspace research preference without a source run first.
         req = PreferenceCreate(
             scope_type=ScopeType.WORKSPACE,
-            scope_id="W1",
+            scope_id=station_id,
             scope_label="AI Benchmarks",
             kind=PreferenceKind.RESEARCH_DEFAULT,
             research=ResearchRule(
@@ -174,10 +186,12 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
     db_path = tmp_path / "tasks.sqlite3"
     with TaskService(db_path) as service:
         # Two workspaces with the exact same display name ("Research") but different IDs.
+        station_a = _station(service, tmp_path / "a")
+        station_b = _station(service, tmp_path / "b")
         pref_a = service.save_preference(
             PreferenceCreate(
                 scope_type=ScopeType.WORKSPACE,
-                scope_id="W_A",
+                scope_id=station_a,
                 scope_label="Research",
                 kind=PreferenceKind.RESEARCH_DEFAULT,
                 research=ResearchRule(goal=StudyGoal.PEERS, exclude_outlier=True),
@@ -187,7 +201,7 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
         # Exact scope ID matches; same-named sibling workspace B does NOT match.
         hit_a = service.preferences.match(
             scope_type=ScopeType.WORKSPACE,
-            scope_id="W_A",
+            scope_id=station_a,
             kind=PreferenceKind.RESEARCH_DEFAULT,
             authorized=True,
         )
@@ -196,7 +210,7 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
 
         miss_b = service.preferences.match(
             scope_type=ScopeType.WORKSPACE,
-            scope_id="W_B",
+            scope_id=station_b,
             kind=PreferenceKind.RESEARCH_DEFAULT,
             authorized=True,
         )
@@ -205,7 +219,7 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
         # Authorization check runs before matching.
         denied = service.preferences.match(
             scope_type=ScopeType.WORKSPACE,
-            scope_id="W_A",
+            scope_id=station_a,
             kind=PreferenceKind.RESEARCH_DEFAULT,
             authorized=False,
         )
@@ -215,7 +229,7 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
         # Explicit one-time override wins without mutating stored preference.
         overridden = service.preferences.match(
             scope_type=ScopeType.WORKSPACE,
-            scope_id="W_A",
+            scope_id=station_a,
             kind=PreferenceKind.RESEARCH_DEFAULT,
             authorized=True,
             explicit_override=True,
@@ -224,7 +238,7 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
         assert overridden.applied is None
         still_hit = service.preferences.match(
             scope_type=ScopeType.WORKSPACE,
-            scope_id="W_A",
+            scope_id=station_a,
             kind=PreferenceKind.RESEARCH_DEFAULT,
             authorized=True,
         )
@@ -234,7 +248,7 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
         service.save_preference(
             PreferenceCreate(
                 scope_type=ScopeType.WORKSPACE,
-                scope_id="W_A",
+                scope_id=station_a,
                 scope_label="Research",
                 kind=PreferenceKind.RESEARCH_DEFAULT,
                 research=ResearchRule(goal=StudyGoal.MODELS, exclude_outlier=False),
@@ -242,7 +256,7 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
         )
         conflict = service.preferences.match(
             scope_type=ScopeType.WORKSPACE,
-            scope_id="W_A",
+            scope_id=station_a,
             kind=PreferenceKind.RESEARCH_DEFAULT,
             authorized=True,
         )
@@ -253,7 +267,7 @@ def test_scope_isolation_explicit_override_and_conflict_detection(tmp_path: Path
         service.set_memory_enabled(MemorySettings(enabled=False))
         disabled = service.preferences.match(
             scope_type=ScopeType.WORKSPACE,
-            scope_id="W_A",
+            scope_id=station_a,
             kind=PreferenceKind.RESEARCH_DEFAULT,
             authorized=True,
         )
@@ -431,7 +445,7 @@ def test_sidecar_protocol_preference_roundtrip(
             "save_preference",
             {
                 "scope_type": "workspace",
-                "scope_id": "W9",
+                "scope_id": _station(session.open(), tmp_path / "creator"),
                 "scope_label": "Creator Lab",
                 "kind": "research_default",
                 "research": {

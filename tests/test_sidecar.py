@@ -82,12 +82,13 @@ def test_desktop_versions_and_transport() -> None:
     source = "".join((native / "src/main.rs").read_text().split())
     assert source.count("generate_handler![") == 1
     assert (
-        "generate_handler![health,inspect_sample,choose_folder_label,"
-        "test_connection,send_message,disconnect_model,start_run,get_run,list_runs,subscribe_run,get_artifact_page,pause_run,resume_run,cancel_run,"
-        "inspect_workspace,discard_workspace,save_workspace,list_workspaces,"
+        "generate_handler![health,desktop_store::load_desktop,desktop_store::save_desktop,inspect_sample,choose_folder_label,"
+        "test_connection,list_models,send_message,disconnect_model,start_run,get_run,list_runs,subscribe_run,get_artifact_page,pause_run,resume_run,cancel_run,"
+        "desk_action,inspect_workspace,discard_workspace,save_workspace,list_workspaces,"
+        "save_project,delete_project,list_projects,suggest_memory,preview_memory,resolve_memory,"
         "list_preferences,save_preference,update_preference,forget_preference,set_memory_enabled,"
         "authorize_root,start_file_run,get_file_run,subscribe_file_run,resolve_decision,"
-        "revise_plan,approve_plan,rollback_run,revoke_root,list_conversations,get_conversation,rename_conversation,get_model_profile,forget_model_profile]"
+        "revise_plan,approve_plan,rollback_run,revoke_root,list_conversations,get_conversation,rename_conversation,get_model_profile,list_model_profiles,import_model_profile,set_model_effort,forget_model_profile]"
         in source
     )
 
@@ -114,6 +115,7 @@ def test_routing_header_covers_all_protocol_commands() -> None:
     from typing import get_args
 
     from apps.sidecar.protocol import (
+        CatalogRequest,
         ConnectRequest,
         MessageRequest,
         RoutingHeader,
@@ -122,7 +124,13 @@ def test_routing_header_covers_all_protocol_commands() -> None:
     )
 
     routed = set(get_args(RoutingHeader.model_fields["command"].annotation))
-    all_models = (SimpleRequest, ConnectRequest, MessageRequest, *get_args(TaskRequest))
+    all_models = (
+        SimpleRequest,
+        ConnectRequest,
+        CatalogRequest,
+        MessageRequest,
+        *get_args(TaskRequest),
+    )
     declared: set[str] = set()
     for model in all_models:
         declared.update(get_args(model.model_fields["command"].annotation))

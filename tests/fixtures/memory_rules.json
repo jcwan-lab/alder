@@ -1,0 +1,18 @@
+[
+  ["我正在运营一个面向年轻女性的动漫 IP，希望半年内积累一万粉丝。以后给我建议的时候，尽量先说结论，再展开分析。", [
+    {"field":"objective","value":"希望半年内积累一万粉丝"},
+    {"field":"background","value":"我正在运营一个面向年轻女性的动漫 IP"},
+    {"field":"guide","value":"以后给我建议的时候，尽量先说结论，再展开分析"}
+  ]],
+  ["My goal is to publish weekly. I prefer summaries.", [
+    {"field":"objective","value":"My goal is to publish weekly"},
+    {"field":"guide","value":"I prefer summaries"}
+  ]],
+  ["我想每周更新两期，先给结论。", [{"field":"objective","value":"我想每周更新两期"},{"field":"guide","value":"先给结论"}]],
+  ["我的目标是什么？", []],
+  ["这次先给结论", []],
+  ["My goal is to publish, just for today.", []],
+  ["我的目标是保密，不要记住", []],
+  ["My goal is weekly. token: example", []],
+  ["例如，我的目标是每周更新", []]
+]

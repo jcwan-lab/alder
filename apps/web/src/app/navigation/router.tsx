@@ -1,6 +1,5 @@
 import { createMemoryRouter, Navigate } from "react-router-dom";
 import { AppLayout } from "../AppLayout";
-import { CapabilitiesView } from "../../features/capabilities/CapabilitiesView";
 import { WorkbenchView } from "../../features/workbench/WorkbenchView";
 import { ConversationView } from "../../features/workbench/ConversationView";
 import { RunDetailView } from "../../features/workbench/RunDetailView";
@@ -15,13 +14,15 @@ export const router = createMemoryRouter(
       element: <AppLayout />,
       children: [
         { path: paths.home, element: <WorkbenchView /> },
-        { path: paths.capabilities, element: <CapabilitiesView /> },
+        { path: paths.capabilities, element: <Navigate replace to={paths.home} /> },
         { path: paths.conversation, element: <ConversationView /> },
         { path: paths.run, element: <RunDetailView /> },
         { path: paths.workspaces, element: <ProjectsView /> },
         { path: paths.station, element: <ProjectsView /> },
+        { path: paths.newProject, element: <ProjectsView /> },
         { path: paths.stationEditor, element: <ProjectsView /> },
         { path: paths.project, element: <ProjectsView /> },
+        { path: paths.projectChat, element: <ProjectsView /> },
         { path: paths.projectEditor, element: <ProjectsView /> },
         { path: paths.projectChats, element: <ProjectsView chatsOnly /> },
         { path: paths.history, element: <HistoryView /> },

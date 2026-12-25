@@ -8,6 +8,7 @@ import { StudyProgress } from "../workbench/run/TaskProgress";
 import { ReportWorkspace } from "../workspaces/ReportWorkspace";
 import { reportProject } from "../../core/preview/projects";
 import { matchWorkspacePreference } from "../../core/preview/preferences";
+import { RememberDetails } from "../memory/RememberDetails";
 import { RememberPreference } from "./RememberPreference";
 import { StudyButton } from "./StudyButton";
 
@@ -15,7 +16,7 @@ export function ComparisonReport({ report }: { report: Report }) {
   const { say, label, projects, preferences, memoryEnabled } = useDesk();
   const [params] = useSearchParams();
   const project = projects.find((p) => p.id === reportProject(report));
-  const match = project
+  const match = project?.revision
     ? matchWorkspacePreference({
         projectId: project.id,
         stationId: project.stationId,
@@ -43,7 +44,7 @@ export function ComparisonReport({ report }: { report: Report }) {
             {report.source === "sample"
               ? say("Fictional sample", "合成示例")
               : say("Pasted data", "粘贴数据")}{" "}
-            · {report.backend ? "Python" : say("Preview", "预览")} · {report.id.slice(0, 8)}
+            · {report.backend ? "Python" : report.retained ? say("Local report","本机报告") : say("Preview", "预览")} · {report.id.slice(0, 8)}
           </span>
           {project && (
             <Link className="subtle" to={detail("project", project.id)}>
@@ -205,7 +206,7 @@ export function ComparisonReport({ report }: { report: Report }) {
         )}
         {view === "report" && <ReportWorkspace key={report.id} report={report} />}
         {project && (
-          <div className="row">
+          <div className="row memory-actions">
             {activeRule && (
               <small className="badge">
                 {match?.matchedScope === "station"
@@ -220,7 +221,8 @@ export function ComparisonReport({ report }: { report: Report }) {
                 <Link to={paths.preferences}>{say("Resolve in Settings", "前往设置处理")}</Link>
               </small>
             )}
-            <RememberPreference
+            <RememberDetails key={"details-" + report.id} project={project} report />
+            <RememberPreference key={report.id + project.id}
               project={project}
               goal={report.goal}
               view={view}
@@ -230,8 +232,8 @@ export function ComparisonReport({ report }: { report: Report }) {
         )}
         <div className="row report-foot">
           <small>
-            {report.backend?.keep
-              ? say("Sample saved locally", "示例已保存在本机")
+            {report.retained || report.backend?.keep
+              ? say("Local report", "本机报告")
               : say("This window only", "仅当前窗口")}
           </small>
           <StudyButton

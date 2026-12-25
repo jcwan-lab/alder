@@ -1,8 +1,12 @@
 mod commands;
+mod desktop_store;
 mod profiles;
 mod sidecar;
 use commands::*;
-use profiles::{forget_model_profile, get_model_profile, test_connection, ProfileStore};
+use profiles::{
+    forget_model_profile, get_model_profile, import_model_profile, list_model_profiles,
+    set_model_effort, test_connection, ProfileStore,
+};
 
 use sidecar::{Answer, Disconnected, Health, Message, SampleReport, Sidecar};
 use tauri::Manager;
@@ -34,14 +38,18 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             app.manage(ProfileStore::new(&app.config().identifier));
+            app.manage(desktop_store::Store(app.path().app_data_dir()?));
             app.manage(Sidecar::new(app.path().app_data_dir()?));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             health,
+            desktop_store::load_desktop,
+            desktop_store::save_desktop,
             inspect_sample,
             choose_folder_label,
             test_connection,
+            list_models,
             send_message,
             disconnect_model,
             start_run,
@@ -52,10 +60,17 @@ fn main() {
             pause_run,
             resume_run,
             cancel_run,
+            desk_action,
             inspect_workspace,
             discard_workspace,
             save_workspace,
             list_workspaces,
+            save_project,
+            delete_project,
+            list_projects,
+            suggest_memory,
+            preview_memory,
+            resolve_memory,
             list_preferences,
             save_preference,
             update_preference,
@@ -74,6 +89,9 @@ fn main() {
             get_conversation,
             rename_conversation,
             get_model_profile,
+            list_model_profiles,
+            import_model_profile,
+            set_model_effort,
             forget_model_profile
         ])
         .build(tauri::generate_context!())
@@ -86,6 +104,14 @@ fn main() {
 }
 
 #[tauri::command]
+async fn list_models(
+    state: tauri::State<'_, Sidecar>,
+    payload: sidecar::CatalogQuery,
+) -> Result<sidecar::ModelCatalog, &'static str> {
+    state.list_models(&payload).await
+}
+
+#[tauri::command]
 async fn send_message(
     state: tauri::State<'_, Sidecar>,
     payload: Message,
@@ -94,8 +120,15 @@ async fn send_message(
 }
 
 #[tauri::command]
-async fn disconnect_model(state: tauri::State<'_, Sidecar>) -> Result<Disconnected, &'static str> {
-    state.disconnect().await
+async fn disconnect_model(
+    state: tauri::State<'_, Sidecar>,
+    payload: Option<sidecar::CatalogQuery>,
+) -> Result<Disconnected, &'static str> {
+    if let Some(q) = payload {
+        state.disconnect_provider(&q).await
+    } else {
+        state.disconnect().await
+    }
 }
 
 #[tauri::command]
@@ -193,6 +226,24 @@ async fn inspect_workspace(
         .await?
     {
         sidecar::Response::FolderPreview(preview) => Ok(Some(preview)),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+async fn desk_action(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Sidecar>,
+    mut payload: sidecar::desk::DeskRequest,
+) -> Result<sidecar::desk::DeskResult, &'static str> {
+    if matches!(payload.op.as_str(), "open" | "enable_auto") {
+        payload.path = Some(pick_folder_async(&app).await?.ok_or("cancelled")?.path);
+    }
+    match state
+        .request(sidecar::CommandKind::DeskAction(&payload))
+        .await?
+    {
+        sidecar::Response::DeskResult(result) => Ok(result),
         _ => Err("invalid_reply"),
     }
 }

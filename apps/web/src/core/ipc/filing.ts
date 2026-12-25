@@ -50,6 +50,8 @@ type Message = {
   conversation_id: string;
   text: string | null;
   answer: string | null;
+  timing?: import("./chat").ReplyTiming | null;
+  receipt?: import("./chat").Receipt | null;
   run_id: string | null;
   file_task: boolean;
 };
@@ -60,9 +62,9 @@ type Index = {
   conversations: { conversation_id: string; last_seq: number; pending: number; title?: string | null }[];
   next_before: number | null;
 };
-export async function renameConversation(conversation_id: string, title: string) {
+export async function renameConversation(conversation_id: string, title: string, onlyIfUntitled = false) {
   const result = await invoke<{ conversation_id: string; title: string }>("rename_conversation", {
-    payload: { conversation_id, title },
+    payload: { conversation_id, title, only_if_untitled: onlyIfUntitled },
   });
   if (result.conversation_id !== conversation_id || result.title !== title) throw new Error("invalid_title");
 }

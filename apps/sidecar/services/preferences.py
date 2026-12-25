@@ -3,6 +3,7 @@
 from pathlib import Path
 from threading import RLock
 
+from alder.contracts.enums import TaskStatus
 from alder.contracts.filing import Stage
 from alder.contracts.preferences import (
     MemorySettings,
@@ -20,16 +21,23 @@ from alder.memory.matcher import MatchResult, resolve_preference
 from alder.sandbox.policy import PathPolicy, SandboxError
 from alder.storage.history import Conflict, PlanConflict
 from alder.storage.preferences import PreferenceStore
+from alder.storage.projects import ProjectStore
 from alder.storage.task_store import TaskStore
+from alder.storage.workspaces import WorkspaceStore
 
 
 class Preferences:
     """Owns confirmed preference lifecycle and in-memory match cache invalidation."""
 
-    def __init__(self, store: TaskStore, lock: RLock) -> None:
+    def __init__(
+        self, store: TaskStore, lock: RLock, projects: ProjectStore, stations: WorkspaceStore
+    ) -> None:
         self._store = store
         self._lock = lock
         self.store = PreferenceStore(store.db)
+        self.store.quarantine_unbound()
+        self.projects = projects
+        self.stations = stations
         self._cache: dict[tuple[ScopeType, str, PreferenceKind], tuple[Preference, ...]] = {}
 
     def invalidate_cache(self) -> None:
@@ -44,6 +52,8 @@ class Preferences:
         with self._lock:
             self._require_persistent()
             if request.scope_type == ScopeType.DIRECTORY:
+                if request.kind != PreferenceKind.FILING_LAYOUT or request.station_id is not None:
+                    raise Conflict
                 if request.source_run_id is None:
                     raise Conflict
                 state = self._store.history.load(request.source_run_id)
@@ -58,12 +68,31 @@ class Preferences:
                     raise PlanConflict from exc
                 if policy.identity != state.root:
                     raise PlanConflict
-            elif (
-                request.source_run_id is not None
-                and self._store.find(request.source_run_id) is None
-                and self._store.history.load(request.source_run_id) is None
-            ):
-                raise Conflict
+            else:
+                if request.kind != PreferenceKind.RESEARCH_DEFAULT:
+                    raise Conflict
+                if request.scope_type == ScopeType.PROJECT:
+                    project = self.projects.find(request.scope_id)
+                    if project is None or project.station_id != request.station_id:
+                        raise PlanConflict
+                    label = project.profile.name
+                else:
+                    station = self.stations.find(request.scope_id)
+                    if station is None or request.station_id not in (None, request.scope_id):
+                        raise PlanConflict
+                    label = station.profile.name
+                if request.source_run_id is not None:
+                    run = self._store.find(request.source_run_id)
+                    if (
+                        run is None
+                        or run.status != TaskStatus.COMPLETED
+                        or request.research is None
+                        or run.start.goal != request.research.goal
+                    ):
+                        raise Conflict
+                    if not run.start.keep:
+                        request = request.model_copy(update={"source_run_id": None})
+                request = request.model_copy(update={"scope_label": label.strip()})
             pref = self.store.create(request)
             self._cache.clear()
             return pref

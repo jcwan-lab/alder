@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum ScopeType {
     Workspace,
+    Project,
     Directory,
 }
 
@@ -57,6 +58,7 @@ pub struct Preference {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreferenceCreate {
+    station_id: Option<String>,
     scope_type: ScopeType,
     scope_id: String,
     scope_label: String,
@@ -191,9 +193,33 @@ mod tests {
             .join(concat!("alder-sidecar-", env!("ALDER_TARGET")));
 
         let mut worker = Worker::start(&exe, Some(&dir)).unwrap();
+        let folder = dir.join("studio");
+        fs::create_dir_all(&folder).unwrap();
+        let pick = super::super::filing::HostSelection {
+            path: folder.to_string_lossy().into_owned(),
+        };
+        let Response::FolderPreview(preview) = worker
+            .request(CommandKind::InspectWorkspace(&pick))
+            .await
+            .unwrap()
+        else {
+            panic!()
+        };
+        let id = serde_json::to_value(preview).unwrap()["workspace_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let save = serde_json::from_value(serde_json::json!({
+            "workspace_id": id, "editing": false, "profile": {"template":"creator", "name":"Studio Lab"}
+        })).unwrap();
+        worker
+            .request(CommandKind::SaveWorkspace(&save))
+            .await
+            .unwrap();
         let create = PreferenceCreate {
+            station_id: None,
             scope_type: ScopeType::Workspace,
-            scope_id: "a".repeat(32),
+            scope_id: id,
             scope_label: "Studio Lab".into(),
             kind: PreferenceKind::ResearchDefault,
             source_run_id: None,
@@ -237,9 +263,7 @@ mod tests {
         assert_eq!(updated.version, 2);
         assert_eq!(updated.status, PreferenceStatus::Paused);
         assert!(matches!(
-            worker
-                .request(CommandKind::UpdatePreference(&update))
-                .await,
+            worker.request(CommandKind::UpdatePreference(&update)).await,
             Err("plan_conflict")
         ));
         worker.close().await;

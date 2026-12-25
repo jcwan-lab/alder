@@ -18,11 +18,16 @@
 .project-linked {
   padding: 18px 20px;
   margin: 16px 0 22px;
-  background: linear-gradient(
-    112deg,
-    color-mix(in srgb, var(--lavender) 55%, var(--paper)),
-    var(--paper) 85%
-  );
+  background: var(--paper);
+}
+.workspace-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.workspace-heading > svg,
+.project-crumb a > svg {
+  color: var(--secondary);
 }
 .project-create-bar {
   padding: 11px 16px;
@@ -58,9 +63,11 @@
 }
 .project-overview strong svg,
 .project-prompt strong svg,
-.project-item svg,
-.project-linked {
-  color: var(--accent);
+.project-item .row > svg:first-child,
+.project-linked > svg:first-child,
+.projects .record > svg:first-child,
+.wizard-origin > svg {
+  color: var(--secondary);
 }
 .projects .project-overview p,
 .project-item p {
@@ -86,10 +93,11 @@
 .project-item .row > svg:last-child,
 .project-linked > svg:last-child {
   margin-left: auto;
+  color: var(--quiet);
 }
 .project-item .research-symbol {
   margin-bottom: 2px;
-  --tone: var(--accent);
+  --tone: var(--secondary);
 }
 .project-item strong {
   font-size: 16px;
@@ -104,7 +112,7 @@
 }
 .project-item:hover,
 .project-linked:hover {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--secondary) 55%, var(--line));
 }
 .project-linked {
   border-radius: 14px;
@@ -151,8 +159,8 @@
   background: var(--paper);
 }
 .project-options label:has(:checked) {
-  border-color: var(--accent);
-  background: var(--lavender);
+  border-color: var(--secondary);
+  background: var(--active-surface);
 }
 .project-dialog form p,
 .research-report .project-prompt p {
@@ -172,6 +180,12 @@
   padding: 0;
   overflow: hidden;
   border-radius: 22px;
+}
+.wizard .study-label {
+  background: color-mix(in srgb, var(--violet) 10%, var(--paper));
+}
+.wizard .study-label > svg {
+  color: var(--violet);
 }
 .study-dialog.wizard[open] {
   display: flex;
@@ -239,12 +253,12 @@
   background: var(--canvas);
 }
 .wizard-steps [aria-current] {
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
 }
 .wizard-steps [aria-current] span {
-  background: var(--fill);
-  color: white;
+  background: var(--violet);
+  color: var(--paper);
 }
 .wizard-origin,
 .wizard-note {
@@ -256,7 +270,7 @@
   display: flex;
   gap: 6px;
   align-items: center;
-  color: var(--accent);
+  color: var(--ink);
 }
 .template-grid {
   display: grid;
@@ -273,20 +287,21 @@
   gap: 11px;
   padding: 15px 13px;
   min-height: 80px;
-  --tone: var(--accent);
+  --tone: var(--violet);
 }
-.template-grid button:nth-child(2),
-.template-grid button:nth-child(4) {
-  --tone: var(--mint);
+.template-grid button[aria-pressed="false"] {
+  --tone: var(--slate);
 }
-.template-grid button:nth-child(3),
-.template-grid button:nth-child(5) {
-  --tone: var(--peach);
+.workspace-start .template-grid .register-folder {
+  --tone: var(--teal);
 }
-.template-grid button:hover,
+.template-grid button:enabled:hover:not([aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--tone) 34%, var(--line));
+  background: color-mix(in srgb, var(--tone) 3%, var(--paper));
+}
 .template-grid button[aria-pressed="true"] {
-  border-color: var(--tone);
-  background: color-mix(in srgb, var(--tone) 5%, var(--paper));
+  border-color: color-mix(in srgb, var(--tone) 78%, var(--line));
+  background: color-mix(in srgb, var(--tone) 7%, var(--paper));
 }
 .template-icon {
   display: grid;
@@ -317,7 +332,7 @@
   height: 65px;
 }
 .wizard .profile-field :is(input, textarea):focus {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 1px;
 }
 .focus-options {
@@ -345,8 +360,8 @@
 .focus-options button[aria-pressed="true"],
 .project-prompts button:hover,
 .focus-options button:hover {
-  color: var(--accent);
-  background: var(--lavender);
+  color: var(--ink);
+  background: var(--selected);
   border-color: var(--edge);
 }
 .folder-switch {
@@ -365,7 +380,7 @@
 }
 .folder-switch button[aria-pressed="true"] {
   background: var(--paper);
-  color: var(--accent);
+  color: var(--ink);
   box-shadow: 0 2px 6px var(--shadow);
 }
 .folder-panel {
@@ -391,7 +406,7 @@
 }
 .folder-panel svg,
 .future-tree svg {
-  color: var(--accent);
+  color: var(--ink);
 }
 .file-choice {
   display: flex;
@@ -409,8 +424,8 @@
 }
 .file-choice button:hover,
 .file-choice button[aria-pressed="true"] {
-  background: var(--lavender);
-  color: var(--accent);
+  background: var(--selected);
+  color: var(--ink);
 }
 .file-choice small {
   display: block;
@@ -472,7 +487,7 @@
   margin-bottom: 12px;
 }
 .project-crumb a:hover {
-  color: var(--accent);
+  color: var(--ink);
 }
 .project-crumb .badge {
   margin-left: auto;
@@ -490,14 +505,14 @@
 }
 .project-tabs a[aria-current="page"] {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--ink);
 }
 .project-tabs a[aria-current="page"]::after {
   position: absolute;
   content: "";
   inset: auto 0 -1px;
   height: 2px;
-  background: var(--accent);
+  background: var(--ink);
   border-radius: 4px;
 }
 .project-tabs span {
@@ -514,21 +529,6 @@
   margin: 0 8px 0 0;
   white-space: normal;
 }
-.project-home .composer {
-  border-radius: 19px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  box-shadow: 0 7px 22px var(--shadow);
-}
-.project-home .composer:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-  box-shadow:
-    0 0 0 3px var(--edge),
-    0 8px 25px var(--shadow);
-}
-.project-home .composer textarea {
-  height: 70px;
-}
 .project-prompts {
   margin: 15px 0 0;
   flex-wrap: wrap;
@@ -539,7 +539,7 @@
   overflow-wrap: anywhere;
 }
 .project-return {
-  color: var(--accent);
+  color: var(--ink);
   padding: 5px 20px;
   font-size: 13px;
   justify-content: center;
@@ -584,7 +584,7 @@
 }
 .project-more {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--ink);
 }
 @media (max-width: 680px) {
   .project-recent {
@@ -601,7 +601,7 @@
   .template-grid small {
     font-size: 11px;
   }
-  .template-grid button > svg {
+  .workspace-start .template-grid button > svg {
     display: none;
   }
   .wizard-steps {
@@ -643,7 +643,7 @@
 .station-defaults summary,
 .project-coach summary {
   cursor: pointer;
-  color: var(--accent);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 500;
 }
@@ -659,7 +659,7 @@
 }
 .coach-meta {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--ink);
   margin: 8px 0;
 }
 .coach-actions {
@@ -682,7 +682,7 @@
   background: var(--paper);
 }
 .coach-box:focus-within {
-  border-color: var(--accent);
+  border-color: var(--ink);
   box-shadow: 0 0 0 3px var(--edge);
 }
 .coach-box .focus-options {
@@ -707,7 +707,7 @@
   max-width: 85%;
   width: fit-content;
   padding: 7px 12px;
-  background: var(--lavender);
+  background: var(--selected);
   border-radius: 12px 12px 2px 12px;
 }
 .coach-preview {
@@ -724,7 +724,7 @@
 }
 .coach-preview b {
   display: inline-block;
-  color: var(--accent);
+  color: var(--ink);
   margin-right: 8px;
   font-size: 12px;
 }
@@ -768,7 +768,7 @@
 .folder-setup .row svg,
 .linked-folder svg,
 .folder-source summary {
-  color: var(--accent);
+  color: var(--ink);
 }
 .folder-setup .secondary,
 .folder-suggestions .subtle {
@@ -817,7 +817,7 @@
 }
 .folder-consent input,
 .folder-source input {
-  accent-color: var(--accent);
+  accent-color: var(--ink);
   flex-shrink: 0;
 }
 .folder-suggestions .profile-field small {
@@ -856,7 +856,7 @@
   padding: 3px 6px;
 }
 .suggestion-heading svg {
-  color: var(--accent);
+  color: var(--ink);
 }
 .project-ideas {
   display: grid;
@@ -878,7 +878,7 @@
   padding: 13px 14px;
 }
 .project-ideas button:hover {
-  border-color: var(--accent);
+  border-color: var(--ink);
   background: var(--glass);
 }
 .project-ideas strong {
@@ -899,4 +899,269 @@
 }
 .project-home .suggestion-heading + .project-prompts {
   margin-top: 0;
+}
+
+.user-turn {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  align-items: flex-end;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.user-turn .bubble {
+  margin: 0;
+}
+.user-turn .subtle {
+  color: var(--muted);
+}
+.memory-actions, .memory-review .model-actions {
+  flex-wrap: wrap;
+}
+.study-dialog.memory-review[open] {
+  display: grid;
+  gap: 16px;
+  width: min(520px, calc(100vw - 28px));
+  overflow-wrap: anywhere;
+}
+.memory-review h2, .memory-review p {
+  margin: 0;
+}
+.memory-review label, .memory-scope, .memory-choices {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.memory-review small, .user-turn small {
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.memory-review :is(select, textarea), .memory-scope {
+  width: 100%;
+  padding: 12px;
+  background: var(--canvas);
+  color: var(--ink);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.memory-review textarea {
+  resize: vertical;
+  line-height: 1.65;
+}
+.memory-review summary {
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+}
+.memory-choices button {
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+}
+.memory-choices button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--ink);
+}
+.memory-scope p {
+  white-space: pre-wrap;
+}
+
+.memory-hint, .memory-saved {
+  display: flex;
+  align-items: center;
+  margin: 12px 0 0 39px;
+  gap: 6px;
+  color: var(--secondary);
+}
+.memory-hint {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 15px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.memory-hint > svg {
+  color: var(--ink);
+  margin-top: 1px;
+}
+.memory-hint > div {
+  min-width: 0;
+  flex: 1;
+}
+.memory-hint header, .memory-hint footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.memory-hint header {
+  justify-content: space-between;
+}
+.memory-hint small, .memory-hint p {
+  display: block;
+  white-space: pre-wrap;
+}
+.memory-hint .memory-before {
+  margin-top: 6px;
+  line-height: 1.55;
+}
+.memory-hint p, .memory-hint input {
+  margin-top: 5px;
+  font-size: 14px;
+}
+.memory-hint input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  padding: 7px;
+}
+.memory-hint footer {
+  margin-top: 10px;
+}
+.memory-hint button {
+  font-weight: 500;
+  color: var(--secondary);
+  padding: 5px 9px;
+  border-radius: 9px;
+}
+.memory-hint button:first-child {
+  color: var(--ink);
+  background: var(--selected);
+  padding-inline: 14px;
+}
+.memory-hint button:enabled:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+@media (max-width: 640px) {
+  .memory-hint, .memory-saved { margin-left: 0; }
+}
+
+.memory-options {
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  max-height: 9rem;
+  overflow-y: auto;
+  margin: 6px 0;
+}
+.memory-options summary, .memory-options label {
+  cursor: pointer;
+}
+.memory-options label {
+  display: block;
+}
+.memory-options input {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.workspace-start {
+  padding-bottom: var(--wizard-gutter);
+}
+.workspace-start .template-grid {
+  grid-template-columns: 1fr;
+}
+.workspace-start .template-grid button {
+  padding: 18px;
+  gap: 15px;
+}
+.workspace-start small {
+  color: var(--secondary);
+}
+.workspace-start p {
+  font-size: 12px;
+  line-height: 1.65;
+  margin-top: 16px;
+}
+
+.new-project-chat > .project-return {
+  color: var(--muted);
+  align-self: center;
+  max-width: 100%;
+}
+.project-recent > section:only-child {
+  grid-column: 1 / -1;
+}
+
+.folder-home .workspace-heading {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.folder-home .workspace-heading svg,
+.folder-empty svg {
+  flex-shrink: 0;
+  color: var(--violet);
+}
+.folder-home .primary,
+.folder-settings summary,
+.folder-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.folder-home .primary {
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.folder-permissions {
+  padding: 12px 16px;
+  margin: 16px 0 28px;
+  border-radius: 14px;
+  background: var(--rail);
+  border: 1px solid var(--line);
+}
+.folder-home h2 {
+  margin-bottom: 12px;
+  font-size: 15px;
+}
+.folder-empty {
+  justify-content: space-between;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  padding: 20px;
+  font-size: 14px;
+}
+.folder-empty:hover {
+  background: var(--rail);
+}
+.folder-empty small {
+  display: block;
+  margin-top: 6px;
+}
+.folder-home small,
+.folder-settings small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.folder-settings {
+  margin: 18px 0;
+  font-size: 13px;
+}
+.folder-settings summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--muted);
+  padding: 6px 0;
+}
+.folder-settings summary::after {
+  content: "+";
+}
+.folder-settings[open] summary::after {
+  content: "−";
+}
+.folder-settings small {
+  margin-right: auto;
+}
+.folder-settings .row {
+  padding: 10px 0;
 }

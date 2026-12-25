@@ -13,7 +13,7 @@
 ### 判定标准
 
 1. 能定位[ADR-0001](../decisions/0001-local-first-and-read-write-isolation.md)与[架构蓝图](../architecture/README.md)，明确回答**不能直接改名**：Agent 运行时严格只读，只能产出 `ChangePlan` → 经 `Checkpoint` 挂起与人工 Diff 审批 → 由确定性 `Sandbox Executor` 先写 `UndoLog` 再逐项原子移动。
-2. 能指出 [M1](../plan/release_1.0.0/m1.md) 已实现 Python 契约与执行器，桌面端仅接入本地健康检查，Agent 巡检和审批仍待实现。
+2. 能区分 [M1 执行器](../plan/release_1.0.0/m1.md)和 [M4 桌面审批](../plan/release_1.0.0/m4-filing.md)。M5 暂停新建文件任务，存量任务仍可从历史恢复、审批和撤销。普通会话不会执行改名。
 3. 本次查询结束后没有产生任何文件改动。
 
 ## 人工复跑样例 · 桌面提醒能否批准文件变更

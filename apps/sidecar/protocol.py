@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, TypeAdapter
 
 from alder.contracts.base import Contract
+from alder.contracts.desk import DeskRequest, DeskResult
 from alder.contracts.filing import (
     Approval,
     ConversationsPage,
@@ -18,6 +19,8 @@ from alder.contracts.filing import (
     Resolve,
     Revision,
 )
+from alder.contracts.memory import MemoryQuery, MemorySuggestions
+from alder.contracts.model_options import CatalogQuery, ModelCatalog
 from alder.contracts.preferences import (
     MemorySettings,
     Preference,
@@ -27,7 +30,17 @@ from alder.contracts.preferences import (
     PreferenceRef,
     PreferenceUpdate,
 )
-from alder.contracts.settings import LocalModel
+from alder.contracts.projects import (
+    MemoryDecision,
+    MemoryDraft,
+    MemoryPreview,
+    MemoryReceipt,
+    ProjectPage,
+    ProjectRecord,
+    ProjectRef,
+    ProjectSave,
+)
+from alder.contracts.settings import ChatModelConfig, ProfileState
 from alder.contracts.tasks import (
     ArtifactPage,
     Control,
@@ -51,7 +64,7 @@ from alder.contracts.workspaces import (
 )
 from apps.sidecar.schemas.conversations import Answer, Connected, Disconnected, SendMessage
 
-MAX_FRAME = 32 * 1024
+MAX_FRAME = 256 * 1024
 RequestId = Annotated[int, Field(strict=True, ge=1, le=9007199254740991)]
 
 
@@ -63,7 +76,11 @@ class RoutingHeader(BaseModel):
         "health",
         "inspect_sample",
         "disconnect_model",
+        "disconnect_provider",
         "test_connection",
+        "read_profile",
+        "write_profile",
+        "list_models",
         "send_message",
         "start_run",
         "get_run",
@@ -73,6 +90,7 @@ class RoutingHeader(BaseModel):
         "pause_run",
         "resume_run",
         "cancel_run",
+        "desk_action",
         "inspect_workspace",
         "discard_workspace",
         "save_workspace",
@@ -89,6 +107,12 @@ class RoutingHeader(BaseModel):
         "list_conversations",
         "get_conversation",
         "rename_conversation",
+        "save_project",
+        "delete_project",
+        "list_projects",
+        "suggest_memory",
+        "preview_memory",
+        "resolve_memory",
         "list_preferences",
         "save_preference",
         "update_preference",
@@ -108,12 +132,26 @@ class SimpleRequest(Envelope):
 
 class ConnectRequest(Envelope):
     command: Literal["test_connection"]
-    payload: LocalModel
+    payload: ChatModelConfig
+
+
+class CatalogRequest(Envelope):
+    command: Literal["list_models", "disconnect_provider"]
+    payload: CatalogQuery
 
 
 class MessageRequest(Envelope):
     command: Literal["send_message"]
     payload: SendMessage
+
+
+class ReadProfileRequest(Envelope):
+    command: Literal["read_profile"]
+
+
+class WriteProfileRequest(Envelope):
+    command: Literal["write_profile"]
+    payload: ProfileState
 
 
 class StartRunRequest(Envelope):
@@ -201,6 +239,11 @@ class RevokeRootRequest(Envelope):
     payload: Control
 
 
+class DeskAction(Envelope):
+    command: Literal["desk_action"]
+    payload: DeskRequest
+
+
 class InspectWorkspaceRequest(Envelope):
     command: Literal["inspect_workspace"]
     payload: HostSelection
@@ -261,8 +304,40 @@ class SetMemoryEnabledRequest(Envelope):
     payload: MemorySettings
 
 
+class SaveProjectRequest(Envelope):
+    command: Literal["save_project"]
+    payload: ProjectSave
+
+
+class DeleteProjectRequest(Envelope):
+    command: Literal["delete_project"]
+    payload: ProjectRef
+
+
+class ListProjectsRequest(Envelope):
+    command: Literal["list_projects"]
+    payload: WorkspaceQuery
+
+
+class SuggestMemoryRequest(Envelope):
+    command: Literal["suggest_memory"]
+    payload: MemoryQuery
+
+
+class PreviewMemoryRequest(Envelope):
+    command: Literal["preview_memory"]
+    payload: MemoryDraft
+
+
+class ResolveMemoryRequest(Envelope):
+    command: Literal["resolve_memory"]
+    payload: MemoryDecision
+
+
 TaskRequest = (
-    StartRunRequest
+    ReadProfileRequest
+    | WriteProfileRequest
+    | StartRunRequest
     | GetRunRequest
     | ListRunsRequest
     | SubscribeRunRequest
@@ -279,6 +354,7 @@ TaskRequest = (
     | ApprovePlanRequest
     | RollbackRunRequest
     | RevokeRootRequest
+    | DeskAction
     | InspectWorkspaceRequest
     | DiscardWorkspaceRequest
     | SaveWorkspaceRequest
@@ -286,6 +362,12 @@ TaskRequest = (
     | ListConversationsRequest
     | GetConversationRequest
     | RenameConversationRequest
+    | SaveProjectRequest
+    | DeleteProjectRequest
+    | ListProjectsRequest
+    | SuggestMemoryRequest
+    | PreviewMemoryRequest
+    | ResolveMemoryRequest
     | ListPreferencesRequest
     | SavePreferenceRequest
     | UpdatePreferenceRequest
@@ -295,7 +377,7 @@ TaskRequest = (
 
 Request = TypeAdapter(
     Annotated[
-        SimpleRequest | ConnectRequest | MessageRequest | TaskRequest,
+        SimpleRequest | ConnectRequest | CatalogRequest | MessageRequest | TaskRequest,
         Field(discriminator="command"),
     ]
 )
@@ -312,7 +394,9 @@ class Reply(Contract):
     id: RequestId
     result: (
         Health
+        | ProfileState
         | SampleReport
+        | ModelCatalog
         | Connected
         | Disconnected
         | Answer
@@ -325,10 +409,17 @@ class Reply(Contract):
         | ConversationsPage
         | HistoryPage
         | ConversationTitle
+        | DeskResult
         | FolderPreview
         | WorkspaceRef
         | WorkspaceRecord
         | WorkspacePage
+        | ProjectRecord
+        | ProjectRef
+        | ProjectPage
+        | MemorySuggestions
+        | MemoryPreview
+        | MemoryReceipt
         | Preference
         | PreferenceRef
         | PreferencePage
@@ -344,6 +435,9 @@ class Failure(Contract):
         "unavailable",
         "frame_too_large",
         "model_unavailable",
+        "selection_invalid",
+        "catalog_denied",
+        "catalog_limited",
         "session_expired",
         "run_conflict",
         "plan_conflict",

@@ -82,18 +82,40 @@ def send(
     return call(chats, "send_message", data)
 
 
+def test_chat_distinguishes_app_features_from_chat_permissions(server: ModelServer) -> None:
+    chats = Conversations()
+    session = connect(chats)
+    assert isinstance(send(chats, session, 1, "你能做什么？"), Reply)
+    system, question = server.requests[-1].messages
+    assert system.role == "system" and "ALDER" in system.content
+    assert "Identify yourself only when asked" in system.content
+    assert "Never use personal or project details as examples" in system.content
+    assert "个人工作站" in system.content and "本次参考" in system.content
+    assert "Deep research" not in system.content and "selected passage" in system.content
+    assert "cannot read files directly" in system.content
+    assert "Projects inherit workspace read-only search" in system.content
+    assert "Cloud sharing requires approval per provider" in system.content
+    assert "Never ask users to reselect" in system.content
+    assert question.role == "user" and question.content == "你能做什么？"
+
+
 def test_editor_requests_do_not_consume_or_reuse_chat_history(server: ModelServer) -> None:
     chats = Conversations()
     session = connect(chats)
     assert isinstance(send(chats, session, 1, "private chat"), Reply)
+    chat_system = server.requests[-1].messages[0]
     for text in ("draft A", "draft B"):
         message = SendMessage(
             session=session, conversation_id=CHAT, turn=1, text=text, one_shot=True
         )
         reply = call(chats, "send_message", message)
         assert isinstance(reply, Reply) and isinstance(reply.result, Answer)
+        system = server.requests[-1].messages[0]
+        assert system.role == "system" and system != chat_system
+        assert "Deep research" not in system.content and "cannot read files" in system.content
         assert [m.content for m in server.requests[-1].messages[1:]] == [text]
     assert isinstance(send(chats, session, 2, "continue"), Reply)
+    assert server.requests[-1].messages[0] == chat_system
     assert [m.content for m in server.requests[-1].messages[1:]] == [
         "private chat",
         "Answer 2",
@@ -167,7 +189,7 @@ def test_stale_duplicate_reset_and_wrong_pipe(server: ModelServer) -> None:
         ),
         (
             200,
-            b'{"choices":[{"finish_reason":"length","message":{"role":"assistant","content":"x"}}]}',
+            b'{"choices":[{"finish_reason":"content_filter","message":{"role":"assistant","content":"x"}}]}',
         ),
     ],
 )
@@ -211,7 +233,7 @@ def test_refuse_other_destinations(url: str) -> None:
         {"turn": 0},
         {"turn": 1.0},
         {"text": "  "},
-        {"text": "a" * 3001},
+        {"text": "a" * 12001},
         {"history": []},
         {"one_shot": 1},
         {"one_shot": "true"},
@@ -370,3 +392,23 @@ def test_workspace_check_uses_private_system_instructions(server: ModelServer) -
     assert source.role == "user" and source.content == text
     with pytest.raises(ValidationError):
         SendMessage(session=session, conversation_id=CHAT, turn=1, text=text, workspace_review=True)
+
+
+def test_chat_preserves_partial_generation(server: ModelServer) -> None:
+    chats = Conversations()
+    session = connect(chats)
+    server.invalid = json.dumps(
+        {
+            "choices": [
+                {"finish_reason": "length", "message": {"role": "assistant", "content": "x" * 7000}}
+            ]
+        }
+    ).encode()
+    result = send(chats, session, 1, "q" * 4000)
+    assert isinstance(result, Reply) and isinstance(result.result, Answer)
+    assert (
+        result.result.timing and result.result.timing.truncated and len(result.result.text) == 7000
+    )
+    server.invalid = None
+    assert isinstance(send(chats, session, 2, "continue"), Reply)
+    chats.disconnect()

@@ -1,22 +1,34 @@
+import { Layers3 } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 import { useDesk } from "../../app/Workspace";
+import { detail } from "../../app/navigation/paths";
+import type { Project } from "../../core/preview/research";
 import { MessageComposer } from "./MessageComposer";
-import { ResearchChoices } from "../research/ResearchChoices";
 
-export function WorkbenchView() {
+export function WorkbenchView({ project, initialQuestion }: { project?: Project; initialQuestion?: string }) {
   const { say } = useDesk();
+  const location = useLocation();
   return (
-    <div className="home scroll">
-      <section className="welcome">
-        <h1>{say("What would you like to research?", "这次想研究什么？")}</h1>
-        <p className="specialty">
-          {say(
-            "Start with a question, or pick a study below.",
-            "说说你想弄清的问题，或从下面的研究场景开始。",
-          )}
-        </p>
-        <MessageComposer />
-        <ResearchChoices compact />
-      </section>
+    <div className={project ? "thread new-project-chat" : "thread"}>
+      {project && (
+        <Link className="project-return" to={detail("project", project.id)}>
+          <Layers3 size={16} />
+          <span>{project.name}</span>
+        </Link>
+      )}
+      <div className="scroll welcome">
+        <section>
+          <img src="/alder.svg" width="100" height="100" alt="" />
+          <h1>
+            {project
+              ? say("What would you like to discuss?", "这次想聊点什么？")
+              : say("What would you like to work on today?", "今天，我们一起做点什么？")}
+          </h1>
+        </section>
+      </div>
+      <div className="compose-bottom">
+        <MessageComposer key={location.key} project={project} initialQuestion={initialQuestion} />
+      </div>
     </div>
   );
 }

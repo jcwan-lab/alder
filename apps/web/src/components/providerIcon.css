@@ -1,0 +1,9 @@
+.provider-icon {
+  flex: none;
+}
+.provider-icon[data-monochrome="false"] {
+  filter: saturate(0.8);
+}
+:root[data-appearance="night"] .provider-icon[data-monochrome="true"] {
+  filter: invert(1);
+}

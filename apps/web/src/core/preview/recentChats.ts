@@ -11,6 +11,22 @@ export function chatLists(projects: readonly Project[], chats: readonly Chat[]) 
   return { byProject, recent: chats.slice(0, 5) };
 }
 
+// Preserve empty tasks at the end, and order active tasks by their newest conversation.
+export function recentTasks(stationId: string, projects: readonly Project[], chats: readonly Chat[]) {
+  const tasks = new Map(
+    projects
+      .filter((project) => project.stationId === stationId)
+      .map((project) => [project.id, { project, count: 0, rank: chats.length }]),
+  );
+  chats.forEach((chat, rank) => {
+    const task = chat.projectId && tasks.get(chat.projectId);
+    if (!task) return;
+    if (!task.count) task.rank = rank;
+    task.count++;
+  });
+  return [...tasks.values()].sort((a, b) => a.rank - b.rank);
+}
+
 export const titleLimit = 80;
 
 export function chatTitle(input: string): string | undefined {

@@ -16,7 +16,7 @@ export function ReportWorkspace({ report }: { report: Report }) {
       <Link className="project-linked" to={detail("project", project.id)}>
         <CheckCircle2 size={17} />
         <span>
-          {say("In project", "已加入项目")} · {project.name} · {project.id}
+          {say("In project", "已加入项目")} · {project.name} · {project.id.slice(0, 8)}
         </span>
         <ArrowUpRight size={16} />
       </Link>
@@ -32,12 +32,12 @@ export function ReportWorkspace({ report }: { report: Report }) {
               <Layers3 size={17} />
               {say("Keep following this topic?", "还想继续跟进这个方向吗？")}
             </strong>
-            <span className="badge">{say("This window only", "仅当前窗口")}</span>
+            <span className="badge">{say("Link report","关联报告")}</span>
           </div>
           <p>
             {say(
-              "Group this report with a research goal. Closing the window clears the project.",
-              "把研究目标和报告放在一起，方便接着研究。关闭窗口后项目会清空。",
+              "Add this report to an existing project or link it when you send the first message in a new one.",
+              "加入已有项目，或新建项目并在发送第一条消息时关联这份报告。",
             )}
           </p>
         </>

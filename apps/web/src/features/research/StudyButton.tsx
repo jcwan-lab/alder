@@ -3,22 +3,17 @@ import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   ArrowRight,
-  ChartNoAxesCombined,
   ChevronRight,
   ClipboardList,
-  Lightbulb,
-  GraduationCap,
-  Building2,
-  ChartColumn,
-  Cpu,
   Table2,
   Telescope,
   X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { desktop } from "../../core/ipc/sample";
+import { ResearchChoices } from "./ResearchChoices";
 import { Steps } from "../workbench/run/TaskProgress";
-import { questions, studyExamples } from "../../core/preview/taskView";
+import { studyExamples } from "../../core/preview/taskView";
 import {
   localDifferences,
   comparison,
@@ -32,6 +27,7 @@ import { reportPath } from "../../app/navigation/paths";
 import {
   goals,
   parseTable,
+  researchPresetsEnabled,
   problems,
   sample,
   summarize,
@@ -45,17 +41,19 @@ type Options = {
   pasteFor?: Goal;
   presetGoal?: Goal;
   table?: string;
-  variant?: "choice";
   children?: ReactNode;
+  onTableUsed?:()=>void;
 };
 
 export function StudyButton(props: Options) {
   const { say } = useDesk();
   const [open, setOpen] = useState(false);
+  if (!researchPresetsEnabled) return null;
   return (
     <>
       <button
-        className={props.variant === "choice" ? "research-choice" : "study-button"}
+        className="study-button"
+        title={say("Deep research", "深度研究")}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
@@ -66,9 +64,13 @@ export function StudyButton(props: Options) {
           </>
         )}
       </button>
-      {open && createPortal(<StudyGuide {...props} close={() => setOpen(false)} />, document.body)}
+      {open && <StudyDialog {...props} close={() => setOpen(false)} />}
     </>
   );
+}
+
+export function StudyDialog(props: Options & { close: () => void }) {
+  return createPortal(<StudyGuide {...props} />, document.body);
 }
 
 type Step = "goal" | "source" | "paste" | "plan";
@@ -79,9 +81,10 @@ function StudyGuide({
   pasteFor,
   presetGoal,
   table,
+  onTableUsed,
   close,
 }: Options & { close: () => void }) {
-  const { say, label, study, projects, prepare } = useDesk();
+  const { say, label, study, projects, prepare,saveChat } = useDesk();
   const go = useNavigate();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -97,18 +100,10 @@ function StudyGuide({
   const started = useRef(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(false);
-  const [keep, setKeep] = useState(false);
+  const [keep, setKeep] = useState(saveChat);
   const [pause, setPause] = useState(false);
   const payload = useRef<ReturnType<typeof prepare> | null>(null);
   const preset = comparison(goal) ? templates[goal] : null;
-  const icons = {
-    models: GraduationCap,
-    products: Building2,
-    industry: ChartColumn,
-    technology: Cpu,
-    ideas: Lightbulb,
-    peers: ChartNoAxesCombined,
-  };
   const retainable = desktop && data.source === "sample" && !project && !chatId;
   useEffect(() => {
     payload.current = null;
@@ -158,6 +153,7 @@ function StudyGuide({
       chatId,
       projectId: project || undefined,
       keep: retainable && keep,
+      retained: desktop&&keep,
       pause,
     };
     payload.current ??= prepare(options);
@@ -165,6 +161,7 @@ function StudyGuide({
     setFailure(false);
     try {
       const id = await study(options, payload.current);
+      if(table&&data.source==="paste")onTableUsed?.();
       close();
       void go(reportPath(id));
     } catch {
@@ -215,29 +212,11 @@ function StudyGuide({
               )}
             </p>
           )}
-          <div className="goal-list">
-            {(Object.keys(goals) as Goal[]).map((key) => {
-              const Icon = icons[key];
-              return (
-                <button
-                  className="study-option"
-                  key={key}
-                  onClick={() => {
-                    setProblem(undefined);
-                    setGoal(key);
-                    setStep(table ? "paste" : "source");
-                  }}
-                >
-                  <Icon />
-                  <span>
-                    <strong>{label(goals[key])}</strong>
-                    <small>{label(questions[key])}</small>
-                  </span>
-                  <ChevronRight size={16} />
-                </button>
-              );
-            })}
-          </div>
+          <ResearchChoices onSelect={(key) => {
+            setProblem(undefined);
+            setGoal(key);
+            setStep(table ? "paste" : "source");
+          }} />
         </>
       )}
       {step === "source" && (
@@ -467,7 +446,7 @@ function StudyGuide({
               {say("Pause after validation", "校验后暂停，等我继续")}
             </label>
           )}
-          {retainable && (
+          {desktop && (
             <label className="line">
               <input
                 disabled={busy}
@@ -475,7 +454,7 @@ function StudyGuide({
                 checked={keep}
                 onChange={(e) => setKeep(e.target.checked)}
               />
-              {say("Save this sample on this Mac", "在本机保存本次示例任务，重启后可继续")}
+              {say("Save the completed report and its data on this Mac", "在本机保存完成的报告及其表格数据")}
             </label>
           )}
           {failure && (
@@ -491,14 +470,14 @@ function StudyGuide({
       <p className="study-privacy">
         {desktop && step === "plan"
           ? retainable && keep
-            ? say("Only this sample and its progress are saved locally.", "仅在本机保存示例任务和进度。")
-            : say(
+            ? say("Save this sample and its progress locally.", "本机保存示例及进度，重启后可继续。")
+            : keep ? say("Only completed reports and their data are saved. No cloud access.","完成后保存报告和表格数据，不联网。") : say(
                 "Local Python analysis, in memory only. No network, model or file access.",
                 "本机 Python 计算，仅保留在内存中。不联网、不调用模型、不读取个人文件。",
               )
           : say(
-              "Kept in this window only. No web, model or file access.",
-              "仅保留到窗口关闭。不联网、不调用模型、不读取文件。",
+              "Choose whether to save before starting. No web, model or file access.",
+              "开始前可选择是否保存。不联网、不调用模型、不读取文件。",
             )}
       </p>
       <div className="row">

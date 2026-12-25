@@ -46,6 +46,19 @@ def test_rename_preserves_messages_order_and_cursor(tmp_path: Path) -> None:
         assert index.conversations[-1].last_seq == 1
 
 
+def test_automatic_title_cannot_overwrite_manual_rename(tmp_path: Path) -> None:
+    auto = ConversationTitle(conversation_id=OWNER, title="First topic", only_if_untitled=True)
+    manual = ConversationTitle(conversation_id=OWNER, title="My title")
+    with TaskService(tmp_path / "tasks.sqlite3") as service:
+        service.reserve(OWNER, OWNER, "Original", 1, allow_new=True)
+        service.finish(OWNER, OWNER, "Answer")
+        assert service.rename_conversation(auto) == auto
+        assert service.rename_conversation(manual) == manual
+        with pytest.raises(Conflict):
+            service.rename_conversation(auto)
+        assert service.list_conversations(RunQuery()).conversations[0].title == manual.title
+
+
 def test_rename_protocol_rejects_extras_and_missing_fields(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -58,6 +71,7 @@ def test_rename_protocol_rejects_extras_and_missing_fields(
             frame = {"id": 1, "protocol": 1, "command": "rename_conversation", "payload": payload}
             return dispatch(json.dumps(frame).encode(), tasks=session)
 
+        assert isinstance(rename(conversation_id=OWNER, title="New", only_if_untitled="yes"), Failure)
         assert isinstance(rename(conversation_id=OWNER), Failure)
         assert isinstance(rename(title="New"), Failure)
         assert isinstance(rename(conversation_id=OWNER, title="New", text="Override"), Failure)

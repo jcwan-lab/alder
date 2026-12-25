@@ -4,10 +4,11 @@ from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, Field, StrictBool, model_validator
 
 from .base import Contract, Count, Positive, Sha256, Text
 from .enums import ChangeOpType
+from .model_options import ModelReceipt, ReplyTiming
 from .plan import ApprovalRequest, ChangePlan
 from .sandbox import Root
 from .tasks import Control, Key, RunRef
@@ -224,6 +225,7 @@ Title = Annotated[
 class ConversationTitle(Contract):
     conversation_id: Key
     title: Title
+    only_if_untitled: StrictBool = False
 
 
 class HistoryQuery(Contract):
@@ -232,6 +234,8 @@ class HistoryQuery(Contract):
 
 
 class Message(Contract):
+    timing: ReplyTiming | None = None
+    receipt: ModelReceipt | None = None
     conversation_id: Key
     message_id: Key
     seq: Positive
@@ -242,6 +246,8 @@ class Message(Contract):
 
     @model_validator(mode="after")
     def content(self) -> Self:
+        if (self.receipt or self.timing) and not self.answer:
+            raise ValueError("Reply metadata requires a saved answer")
         if (self.run_id is None) == (self.text is None) or (self.answer and not self.text):
             raise ValueError("Expected text or task reference")
         return self

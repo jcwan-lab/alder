@@ -131,6 +131,8 @@ pub struct Op {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConversationTitle {
+    #[serde(default)]
+    only_if_untitled: bool,
     conversation_id: String,
     title: String,
 }
@@ -149,6 +151,8 @@ pub struct HistoryPage {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
+    timing: Option<super::ReplyTiming>,
+    receipt: Option<super::ModelReceipt>,
     conversation_id: String,
     message_id: String,
     seq: u64,
@@ -248,7 +252,10 @@ pub(super) fn validate(response: &Response, cmd: CommandKind<'_>) -> bool {
     match (response, cmd) {
         (Response::Grant(g), AuthorizeRoot(_)) => key(&g.root_id) && !g.label.is_empty(),
         (Response::ConversationTitle(t), RenameConversation(q)) => {
-            key(&t.conversation_id) && t.conversation_id == q.conversation_id && t.title == q.title
+            key(&t.conversation_id)
+                && t.conversation_id == q.conversation_id
+                && t.title == q.title
+                && t.only_if_untitled == q.only_if_untitled
         }
         (Response::HistoryPage(p), GetConversation(q)) => {
             (1..=32).contains(&p.messages.len())
@@ -358,6 +365,7 @@ mod tests {
             panic!()
         };
         let change = ConversationTitle {
+            only_if_untitled: false,
             conversation_id: q.conversation_id.clone(),
             title: "复盘 · Review".into(),
         };

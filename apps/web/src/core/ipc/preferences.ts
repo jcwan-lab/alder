@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Goal } from "../preview/research.ts";
 import type { Choice } from "./filingTypes.ts";
 
-export type ScopeType = "workspace" | "directory";
+export type ScopeType = "project" | "workspace" | "directory";
 export type PreferenceKind = "filing_layout" | "research_default";
 export type PreferenceStatus = "active" | "paused";
 export type ReportView = "report" | "data" | "sources";
@@ -29,6 +29,7 @@ export type Preference = {
 };
 
 export type PreferenceCreate = {
+  station_id?: string;
   scope_type: ScopeType;
   scope_id: string;
   scope_label: string;

@@ -65,11 +65,15 @@ export function matchWorkspacePreference(options: {
   enabled: boolean;
   explicitOverride?: boolean;
 }): MatchResult {
+  // Window-local W1/WS1 labels are never durable identities, including on fallback.
+  if (!options.enabled) return { outcome: "disabled", candidates: [] };
+  if (![options.projectId, options.stationId].every((id) => id && /^[a-f0-9]{32}$/.test(id)))
+    return { outcome: "none", candidates: [] };
   const goalPrefs = options.preferences.filter(
     (p) => p.kind === "research_default" && p.research?.goal === options.goal,
   );
   const projectMatch = matchPreference({
-    scopeType: "workspace",
+    scopeType: "project",
     scopeId: options.projectId,
     kind: "research_default",
     preferences: goalPrefs,

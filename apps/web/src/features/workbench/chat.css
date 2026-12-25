@@ -1,0 +1,434 @@
+.chat-age {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.in-chat .thread .content,
+.thread .compose-bottom {
+  max-width: 842px;
+  padding-inline: clamp(16px, 3vw, 32px);
+}
+.in-chat .thread .content {
+  padding-block: 26px 12px;
+}
+.thread .compose-bottom {
+  position: relative;
+  padding-block: 12px 18px;
+}
+.thread .recommendation,
+.thread .turn .study-card {
+  margin-left: 0;
+}
+.jump-latest {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 2px 9px var(--shadow);
+  border: 1px solid var(--line);
+}
+.turn:last-child {
+  margin-bottom: 8px;
+}
+.turn .user-turn {
+  margin: 0 0 20px;
+  align-items: center;
+}
+.user-turn .bubble {
+  background: var(--hover);
+  padding: 9px 15px;
+  border-radius: 21px;
+  font-size: 15px;
+  color: var(--ink);
+}
+:root:not([data-appearance="night"]) .user-turn .bubble {
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line), 0 2px 6px var(--shadow);
+}
+.reply-meta,
+.model-receipt summary,
+.reply-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.reply-meta,
+.model-receipt {
+  margin: 0 0 11px;
+}
+.model-receipt summary {
+  width: fit-content;
+  list-style: none;
+}
+.model-receipt summary::-webkit-details-marker {
+  display: none;
+}
+.model-receipt[open] summary {
+  margin-bottom: 6px;
+}
+.model-receipt[open] summary .lucide-chevron-right {
+  transform: rotate(90deg);
+}
+.reply-tools {
+  gap: 10px;
+  margin: 11px 0 0 -6px;
+  flex-wrap: wrap;
+}
+.reply-tools [role="status"]:empty {
+  display: none;
+}
+.reply-source {
+  overflow-wrap: anywhere;
+}
+.reply .answer-text {
+  font-size: 15px;
+  line-height: 1.65;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.reply .answer-text p {
+  margin: 0;
+  white-space: pre-line;
+  line-height: inherit;
+}
+.reply .answer-text strong {
+  font-size: inherit;
+  font-weight: 700;
+}
+.answer-text > * + * {
+  margin-top: 0.8em !important;
+}
+.answer-text :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.09em;
+  line-height: 1.5;
+  font-weight: 620;
+}
+.answer-text ul,
+.answer-text ol {
+  padding-left: 1.45em;
+  list-style: disc;
+}
+.answer-text ol {
+  list-style: decimal;
+}
+.answer-text li + li {
+  margin-top: 0.32em;
+}
+.answer-text a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--quiet);
+  text-underline-offset: 3px;
+}
+.answer-text a:hover {
+  text-decoration-color: currentColor;
+}
+.answer-text blockquote {
+  padding-left: 1em;
+  border-left: 3px solid color-mix(in srgb, var(--quiet) 55%, var(--line));
+  color: var(--secondary);
+}
+.answer-text hr {
+  border-color: var(--line);
+  margin-block: 24px;
+}
+.answer-text pre,
+.answer-text :not(pre) > code {
+  background: var(--hover);
+  border-radius: 5px;
+  padding: 2px 5px;
+  font-size: 0.92em;
+}
+.answer-text pre {
+  padding: 14px;
+  overflow: auto;
+  border-radius: 10px;
+  white-space: pre;
+}
+
+/* A wide comparison scrolls inside its reply, never the whole thread. */
+.answer-table {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.answer-table table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.95em;
+}
+.answer-table :is(th, td) {
+  padding: 6px 18px;
+  min-width: 9em;
+  vertical-align: top;
+}
+.answer-table th {
+  background: color-mix(in srgb, var(--selected) 65%, var(--paper));
+  font-weight: 550;
+  text-align: left;
+}
+.answer-table th:first-child {
+  border-radius: 7px 0 0 7px;
+}
+.answer-table th:last-child {
+  border-radius: 0 7px 7px 0;
+}
+.answer-table td {
+  border-bottom: 1px solid var(--line);
+}
+.answer-table td:first-child {
+  font-weight: 550;
+}
+.answer-table td:not(:first-child) > svg {
+  display: none;
+}
+.answer-table td:first-child > svg {
+  display: inline-block;
+  margin-inline-end: 10px;
+  vertical-align: -3px;
+  color: var(--secondary);
+}
+.composer-area {
+  container-type: inline-size;
+}
+.composer-shell {
+  position: relative;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--rail);
+  box-shadow: 0 5px 18px var(--shadow);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.composer-shell::before {
+  content: "";
+  position: absolute;
+  inset: -2px 22px auto;
+  height: 2px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, var(--composer-accent) 15% 85%, transparent);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.composer-shell:focus-within {
+  border-color: color-mix(in srgb, var(--composer-accent) 60%, var(--line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--composer-accent) 16%, transparent),
+    0 5px 18px var(--shadow);
+}
+.composer-area .composer {
+  --corner-glow: color-mix(in srgb, var(--composer-accent) 22%, transparent);
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 180px 100px at right top, var(--corner-glow), transparent),
+    radial-gradient(ellipse 110px 70px at left bottom, var(--corner-glow), transparent),
+    var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 10px 7px 6px;
+  box-shadow: 0 1px 3px var(--shadow);
+  color: var(--ink);
+}
+/* Keep the two textured corners behind the text without clipping popovers. */
+.composer::before,
+.composer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--composer-accent);
+  mask: url("/composer-corner.png") top right / min(350px, 85%) auto no-repeat;
+}
+.composer::after {
+  transform: rotate(180deg);
+  mask-size: min(235px, 60%) auto;
+}
+.composer-area .composer textarea {
+  field-sizing: content;
+  height: auto;
+  min-height: 28px;
+  max-height: min(165px, 22dvh);
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 2px 6px;
+}
+.composer-area .actions {
+  gap: 4px;
+  margin-top: 6px;
+}
+.composer .actions :is(.study-button, .subtle) {
+  border: 0;
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+  font-size: 13px;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--secondary);
+  background: transparent;
+  border-radius: 20px;
+}
+.composer .actions :is(.study-button, .subtle):hover,
+.composer .actions :is(.model-options, .model-trigger, .access-trigger):has(+ dialog[open]) {
+  color: var(--ink);
+  background: var(--selected);
+}
+.composer .actions .model {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+}
+.composer .actions .model-options {
+  flex: none;
+  color: var(--muted);
+}
+.model-options svg:last-child:not(:first-child) {
+  color: var(--ink);
+}
+.composer .model span {
+  min-width: 0;
+  max-width: min(32cqw, 260px);
+}
+.composer .model b {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 450;
+}
+.composer .actions .access-trigger {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.composer .actions .send {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--action);
+  color: var(--action-ink);
+}
+.composer .actions .send:disabled {
+  opacity: 0.45;
+}
+.composer .actions .send:enabled:hover {
+  background: var(--secondary);
+}
+.composer .study-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.thread .actions .study-button span,
+.thread .actions .add-context span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@container (max-width:560px) {
+  .composer .actions :is(.study-button, .add-context, .access-trigger) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .composer .reference-toggle span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .composer .actions :is(.study-button, .subtle) {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+}
+@container (max-width:370px) {
+  .composer .model-options span,
+  .composer .model-trigger b {
+    display: none;
+  }
+  .composer .actions {
+    gap: 1px;
+  }
+}
+
+.skill-picker {
+  flex: none;
+}
+.composer .actions .skill-trigger > svg,
+.composer .actions .skill-trigger[aria-expanded=true] {
+  color: var(--ink);
+}
+.skill-menu {
+  position: absolute;
+  z-index: 5;
+  left: 6px;
+  bottom: calc(100% + 10px);
+  width: min(325px, calc(100% - 12px));
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--paper);
+  box-shadow: 0 7px 28px var(--shadow);
+}
+.skill-menu button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  width: 100%;
+  padding: 11px;
+  border-radius: 10px;
+  color: var(--ink);
+}
+.skill-menu button:hover,
+.skill-menu button:focus-visible,
+.skill-menu button[aria-current=true] {
+  background: var(--hover);
+  outline: none;
+}
+.skill-menu svg {
+  color: var(--ink);
+}
+.skill-menu small {
+  display: block;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.skill-menu kbd {
+  font-size: 11px;
+  margin-left: auto;
+  color: var(--secondary);
+}
+.skill-chip {
+  display: inline-flex;
+  background: var(--selected);
+  color: var(--ink);
+  font-size: 12px;
+  border-radius: 12px;
+  margin: 0 3px 6px;
+}
+.skill-chip button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: inherit;
+}
+.skill-chip button:hover {
+  background: var(--hover);
+}
+@container (max-width: 480px) {
+  .skill-trigger span { display: none; }
+}

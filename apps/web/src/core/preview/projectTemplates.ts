@@ -225,7 +225,7 @@ export function projectFiles(
     heading(title);
     append(notes, field, text);
   }
-  section("objective", say("Goal", "研究目标"));
+  section("objective", say("Goal", "项目目标"));
   section("background", notes.title);
   section("opener", say("Opening question", "开场问题"));
   section("stage", say("Stage", "当前阶段"));

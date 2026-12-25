@@ -12,22 +12,51 @@ export type ProjectChange =
   | { kind: "link"; projectId: string; reportId: string }
   | { kind: "dismiss"; reportId: string };
 
+// The host derives blank from the persisted identity, even when access is revoked.
+// folder holds the original label, never a live grant or a later source selection.
+export function workspaceOrigin(station: Station): "existing_folder" | "from_scratch" {
+  return station.folder ? "existing_folder" : "from_scratch";
+}
+
 export function reportProject(report: Report) {
   return report.projectId ?? report.linkedProjectId;
 }
 
 export function nextProjectId(projects: PreviewState["projects"]) {
-  return "W" + (projects.length + 1);
+  let next=projects.length+1;
+  while(projects.some(p=>p.id==="W"+next))next++;
+  return "W"+next;
 }
 
 export function nextStationId(stations: Station[]) {
-  return "WS" + (stations.length + 1);
+  let next=stations.length+1;
+  while(stations.some(s=>s.id==="WS"+next))next++;
+  return "WS"+next;
 }
 
 // Copy editable defaults once. Later station edits cannot rewrite a project's context.
 export function projectDraft(station: Station): ProjectProfile {
   const { template, objective, background, stage, interests, guide } = station;
   return { name: "", template, objective, background, stage, interests: interests?.slice(), guide };
+}
+
+// Keep saved conversations readable without replaying project material in regular chats.
+export function withoutProject(state: PreviewState, id: string): PreviewState {
+  if (!state.projects.some((p) => p.id === id)) return state;
+  return {
+    ...state,
+    projects: state.projects.filter((p) => p.id !== id),
+    chats: state.chats.map((chat) =>
+      chat.projectId === id
+        ? { ...chat, projectId: undefined, turns: chat.turns.map((turn) => ({ ...turn, privateTurn: true })) }
+        : chat,
+    ),
+    reports: state.reports.map((report) =>
+      reportProject(report) === id
+        ? { ...report, projectId: undefined, linkedProjectId: undefined }
+        : report,
+    ),
+  };
 }
 
 export function changeProject(state: PreviewState, change: ProjectChange): PreviewState {

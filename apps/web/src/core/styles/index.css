@@ -1,13 +1,15 @@
 @import "tailwindcss";
 @import "./palette.css";
+@font-face {
+  font-family: "Google Sans";
+  src: url("@fontsource-variable/google-sans/files/google-sans-latin-wght-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
 :root {
-  font:
-    14px/1.5 -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    "PingFang SC",
-    "Microsoft YaHei",
-    sans-serif;
+  font: 14px/1.5 "Google Sans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
   color: var(--ink);
   background: var(--canvas);
 }
@@ -40,24 +42,26 @@ a:focus-visible,
 summary:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #8482ed;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 svg {
   flex-shrink: 0;
-  stroke-width: 1.8;
+  stroke-width: 1.65;
 }
 b,
-strong,
+strong {
+  font-weight: 600;
+}
 h1,
 h2,
 h3 {
-  font-weight: 600;
+  font-weight: 500;
 }
 h1 {
-  font-size: 25px;
+  font-size: 24px;
   line-height: 1.25;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
 }
 h2,
@@ -73,11 +77,14 @@ p {
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
-a:not([class]) {
-  color: var(--accent);
+p a:not([class]),
+small a:not([class]) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--ink);
 }
 input[type="checkbox"] {
-  accent-color: var(--accent);
+  accent-color: var(--ink);
   width: 16px;
   height: 16px;
   flex-shrink: 0;
@@ -162,7 +169,7 @@ input[type="checkbox"] {
 .popup button:hover,
 .record:hover {
   background: var(--hover);
-  color: var(--accent);
+  color: var(--ink);
 }
 .navitem span,
 .subtle span,
@@ -175,8 +182,8 @@ input[type="checkbox"] {
 }
 .tabs [aria-current="page"],
 .tabs [aria-pressed="true"] {
-  background: var(--lavender);
-  color: var(--accent);
+  background: var(--active-surface);
+  color: var(--ink);
 }
 .actions {
   gap: 6px;
@@ -207,14 +214,15 @@ input[type="checkbox"] {
   max-width: 190px;
   width: 100%;
 }
-.send,
 .primary {
-  background: var(--fill);
-  color: white;
+  background: var(--action);
+  color: var(--action-ink);
 }
-.primary:enabled:hover,
-.send:enabled:hover {
-  background: #4944cf;
+.primary:enabled:hover {
+  background: var(--secondary);
+}
+.primary:enabled:active {
+  background: var(--action);
 }
 .popup {
   position: absolute;
@@ -222,7 +230,7 @@ input[type="checkbox"] {
   width: 237px;
   padding: 6px;
   background: var(--paper);
-  box-shadow: 0 6px 32px #25234019;
+  box-shadow: 0 6px 32px #00000019;
   border: 1px solid var(--line);
   border-radius: 14px;
   z-index: 2;
@@ -241,8 +249,8 @@ input[type="checkbox"] {
   color: var(--secondary);
 }
 .secondary:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 .content,
 .compose-bottom {
@@ -261,10 +269,6 @@ input[type="checkbox"] {
   margin-bottom: 24px;
 }
 .bubble {
-  background: var(--lavender);
-  color: var(--ink);
-  padding: 11px 15px;
-  border-radius: 17px 17px 4px 17px;
   max-width: 78%;
   width: fit-content;
   margin: 0 0 24px auto;
@@ -273,14 +277,6 @@ input[type="checkbox"] {
 .reply {
   align-items: flex-start;
   gap: 12px;
-}
-.reply strong {
-  font-size: 13px;
-}
-.reply p {
-  margin-top: 6px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .reply > div {
   min-width: 0;
@@ -302,9 +298,6 @@ input[type="checkbox"] {
   gap: 12px;
   margin: 18px 0 6px;
 }
-.model-actions .primary svg {
-  color: inherit;
-}
 .model-actions button:disabled {
   opacity: 0.55;
 }
@@ -320,8 +313,8 @@ input[type="checkbox"] {
   font-weight: 500;
   line-height: 1.5;
   border-radius: 6px;
-  color: var(--accent);
-  background: var(--lavender);
+  color: var(--ink);
+  background: var(--selected);
   padding: 3px 7px;
   white-space: nowrap;
 }
@@ -333,7 +326,7 @@ input[type="checkbox"] {
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 18px;
-  box-shadow: 0 3px 6px #48449303;
+  box-shadow: 0 3px 6px #00000003;
 }
 .turn .card,
 .sample {
@@ -354,10 +347,10 @@ input[type="checkbox"] {
 .file > svg,
 .record > svg,
 .settings svg {
-  color: var(--accent);
+  color: var(--ink);
 }
-.sample .primary svg {
-  color: white;
+.primary svg {
+  color: inherit;
 }
 .tabs {
   flex-wrap: wrap;
@@ -367,7 +360,7 @@ input[type="checkbox"] {
 }
 .tabs a:hover,
 .tabs button:hover {
-  color: var(--accent);
+  color: var(--ink);
 }
 .tabs select,
 .search,
@@ -386,7 +379,7 @@ input[type="checkbox"] {
   min-width: 0;
 }
 .search:focus-within {
-  border-color: #9086ef;
+  border-color: var(--focus);
 }
 .records {
   margin: 14px 0;
@@ -408,7 +401,7 @@ input[type="checkbox"] {
   flex: 1;
 }
 .record > svg:last-child {
-  color: #9396a8;
+  color: var(--quiet);
 }
 .empty {
   padding: 24px;
@@ -477,7 +470,7 @@ details {
   font-weight: 550;
 }
 .file-body > button:hover {
-  color: var(--accent);
+  color: var(--ink);
 }
 .file-body small {
   overflow-wrap: anywhere;
@@ -518,7 +511,7 @@ details {
   height: 100vh;
   max-height: 100vh;
   padding: 24px;
-  box-shadow: -6px 0 32px #20203510;
+  box-shadow: -6px 0 32px #00000010;
   color: var(--ink);
 }
 .evidence h3 {
@@ -527,7 +520,7 @@ details {
 .evidence blockquote {
   padding: 14px;
   border-radius: 10px;
-  background: var(--lavender);
+  background: var(--selected);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -539,7 +532,7 @@ details {
 .confirm::backdrop,
 .evidence::backdrop,
 .shade {
-  background: #22223a36;
+  background: #18181836;
 }
 .shade {
   position: fixed;
@@ -636,3 +629,22 @@ details {
   padding: 0;
   flex-shrink: 0;
 }
+
+.settings .legacy-profile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  margin-top: 12px;
+}
+.settings .legacy-profile button {
+  color: var(--ink);
+  background: var(--selected);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.settings .legacy-profile small { margin: 0; }

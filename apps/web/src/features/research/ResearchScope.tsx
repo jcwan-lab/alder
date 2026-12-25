@@ -50,11 +50,11 @@ export function ResearchScope({ report }: { report: Report }) {
               {report.backend
                 ? data
                   ? say(
-                      "Only numeric IDs and values go to local Python. Original labels stay in this window.",
-                      "仅将数字编号和数值传给本机 Python，原始标签保留在当前窗口。",
+                      "Only numeric IDs and values go to local Python. Labels stay on this device.",
+                      "仅将数字编号和数值传给本机 Python，原始标签留在本机。",
                     )
                   : say("Local Python uses the built-in sample.", "本机 Python 使用内置样例计算。")
-                : say("Calculated in this window.", "在当前窗口中计算。")}
+                : report.retained ? say("Saved report on this Mac.","已保存在本机的报告。") : say("Calculated in this window.", "在当前窗口中计算。")}
             </dd>
             <dt>{say("Limits", "访问限制")}</dt>
             <dd>
@@ -70,7 +70,7 @@ export function ResearchScope({ report }: { report: Report }) {
                     "Sample and progress saved on this Mac. Resume manually after restart.",
                     "示例与进度已保存在本机，重启后手动继续。",
                   )
-                : say("Temporary. Closing the session clears this study.", "临时研究，关闭窗口后清除。")}
+                : report.retained ? say("Save completed report and data locally.","完成后在本机保存报告和表格数据。") : say("Temporary. Closing the session clears this study.", "临时研究，关闭窗口后清除。")}
             </dd>
           </dl>
           <Link to={paths.privacy} state={{ studyId: report.id }}>

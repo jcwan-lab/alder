@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from apps.sidecar.protocol import (
     MAX_FRAME,
+    CatalogRequest,
     ConnectRequest,
     Failure,
     Health,
@@ -22,11 +23,19 @@ from apps.sidecar.protocol import (
     SimpleRequest,
     TaskRequest,
 )
-from apps.sidecar.services.conversations import Conversations, ModelUnavailable, SessionExpired
+from apps.sidecar.services.conversations import (
+    CatalogDenied,
+    CatalogLimited,
+    Conversations,
+    ModelUnavailable,
+    SelectionInvalid,
+    SessionExpired,
+)
+from apps.sidecar.services.model_sessions import ModelSessions
 from apps.sidecar.services.task_session import TaskSession
 from apps.sidecar.services.tasks import Busy, Conflict, PlanConflict
 
-type ValidRequest = TaskRequest | ConnectRequest | MessageRequest | SimpleRequest
+type ValidRequest = TaskRequest | CatalogRequest | ConnectRequest | MessageRequest | SimpleRequest
 
 
 def dispatch(
@@ -57,6 +66,20 @@ def _handle(
             return Failure(id=request.id, error="unavailable")
         try:
             service = tasks.open()
+            if request.command == "desk_action":
+                desk = request.payload
+                if desk.op in ("restore_search", "allow_search") and chats:
+                    destination = chats.destination(desk.session)
+                    return Reply(id=request.id, result=service.desk.action(desk, destination))
+                if desk.op == "agent" and chats:
+                    return Reply(id=request.id, result=chats.lookup(desk, service))
+                if desk.op == "cancel" and chats and desk.session and desk.conversation:
+                    chats.cancel(desk.session, desk.conversation)
+                return Reply(id=request.id, result=service.desk.action(desk))
+            if request.command == "read_profile":
+                return Reply(id=request.id, result=service.read_profile())
+            if request.command == "write_profile":
+                return Reply(id=request.id, result=service.write_profile(request.payload))
             if request.command == "inspect_workspace":
                 return Reply(
                     id=request.id, result=service.inspect_workspace(Path(request.payload.path))
@@ -67,6 +90,18 @@ def _handle(
                 return Reply(id=request.id, result=service.save_workspace(request.payload))
             if request.command == "list_workspaces":
                 return Reply(id=request.id, result=service.list_workspaces(request.payload))
+            if request.command == "save_project":
+                return Reply(id=request.id, result=service.save_project(request.payload))
+            if request.command == "delete_project":
+                return Reply(id=request.id, result=service.delete_project(request.payload))
+            if request.command == "list_projects":
+                return Reply(id=request.id, result=service.list_projects(request.payload))
+            if request.command == "suggest_memory" and chats:
+                return Reply(id=request.id, result=chats.suggest(request.payload, service))
+            if request.command == "preview_memory":
+                return Reply(id=request.id, result=service.preview_memory(request.payload))
+            if request.command == "resolve_memory":
+                return Reply(id=request.id, result=service.resolve_memory(request.payload))
             if request.command == "list_preferences":
                 return Reply(id=request.id, result=service.list_preferences(request.payload))
             if request.command == "save_preference":
@@ -132,19 +167,41 @@ def _handle(
     try:
         if isinstance(request, ConnectRequest):
             return Reply(id=request.id, result=(chats or Conversations()).connect(request.payload))
+        if isinstance(request, CatalogRequest):
+            if request.command == "disconnect_provider":
+                return Failure(id=request.id, error="invalid_request")
+            return Reply(
+                id=request.id, result=(chats or Conversations()).discover(request.payload.session)
+            )
         if isinstance(request, MessageRequest):
             return Reply(
                 id=request.id,
                 result=(chats or Conversations()).send(
-                    request.payload, tasks.open() if tasks and request.payload.request_id else None
+                    request.payload,
+                    tasks.open()
+                    if tasks
+                    and (
+                        request.payload.request_id
+                        or request.payload.memory
+                        or request.payload.review
+                    )
+                    else None,
                 ),
             )
         if request.command == "disconnect_model":
             return Reply(id=request.id, result=(chats or Conversations()).disconnect())
+    except PlanConflict:
+        return Failure(id=request.id, error="plan_conflict")
     except Conflict:
         return Failure(id=request.id, error="run_conflict")
     except (ValueError, OSError, sqlite3.Error):
         return Failure(id=request.id, error="unavailable")
+    except SelectionInvalid:
+        return Failure(id=request.id, error="selection_invalid")
+    except CatalogDenied:
+        return Failure(id=request.id, error="catalog_denied")
+    except CatalogLimited:
+        return Failure(id=request.id, error="catalog_limited")
     except ModelUnavailable:
         return Failure(id=request.id, error="model_unavailable")
     except SessionExpired:
@@ -169,7 +226,7 @@ def _handle(
 
 def serve(reader: BinaryIO, writer: BinaryIO) -> None:
     tasks = TaskSession()
-    chats = Conversations()
+    chats = ModelSessions()
     try:
         _serve(reader, writer, tasks, chats)
     finally:
@@ -177,9 +234,36 @@ def serve(reader: BinaryIO, writer: BinaryIO) -> None:
         tasks.close()
 
 
-def _serve(reader: BinaryIO, writer: BinaryIO, tasks: TaskSession, chats: Conversations) -> None:
+def _route(request: ValidRequest, pool: ModelSessions, tasks: TaskSession) -> Reply | Failure:
+    try:
+        if isinstance(request, ConnectRequest):
+            return Reply(id=request.id, result=pool.connect(request.payload))
+        if request.command == "disconnect_model":
+            return Reply(id=request.id, result=pool.disconnect())
+        if isinstance(request, CatalogRequest) and request.command == "disconnect_provider":
+            return Reply(id=request.id, result=pool.disconnect(request.payload.session))
+        session = None
+        if isinstance(request, (CatalogRequest, MessageRequest)) or request.command in (
+            "suggest_memory",
+            "desk_action",
+        ):
+            session = request.payload.session
+        client = pool.get(session) if session else None
+        if request.command == "suggest_memory" and not session:
+            client = Conversations()  # offline rule matching
+        return _handle(request, client, tasks)
+    except SessionExpired:
+        return Failure(id=request.id, error="session_expired")
+    except ModelUnavailable:
+        return Failure(id=request.id, error="model_unavailable")
+    except (OSError, ValueError):
+        return Failure(id=request.id, error="unavailable")
+
+
+def _serve(reader: BinaryIO, writer: BinaryIO, tasks: TaskSession, chats: ModelSessions) -> None:
     output = Lock()
     capacity = BoundedSemaphore(8)
+    extraction = BoundedSemaphore(1)
 
     def respond(response: Reply | Failure) -> None:
         data = response.model_dump_json().encode() + b"\n"
@@ -193,13 +277,18 @@ def _serve(reader: BinaryIO, writer: BinaryIO, tasks: TaskSession, chats: Conver
 
     def model_call(request: ValidRequest) -> None:
         try:
-            respond(_handle(request, chats, tasks))
+            respond(_route(request, chats, tasks))
         finally:
-            capacity.release()
+            if request.command == "suggest_memory":
+                extraction.release()
+            else:
+                capacity.release()
 
-    # Preserve ordering within a model session. A slow model never owns the task lane.
+    # The conversation service serializes each chat. Keep connection changes in order.
     with (
-        ThreadPoolExecutor(max_workers=1, thread_name_prefix="alder-chat") as model,
+        ThreadPoolExecutor(max_workers=1, thread_name_prefix="alder-memory") as memory,
+        ThreadPoolExecutor(max_workers=1, thread_name_prefix="alder-control") as control,
+        ThreadPoolExecutor(max_workers=2, thread_name_prefix="alder-chat") as model,
         ThreadPoolExecutor(max_workers=1, thread_name_prefix="alder-approval") as writes,
     ):
         while frame := reader.readline(MAX_FRAME + 1):
@@ -209,21 +298,38 @@ def _serve(reader: BinaryIO, writer: BinaryIO, tasks: TaskSession, chats: Conver
             request = _parse(frame) if frame.endswith(b"\n") else Failure(error="invalid_request")
             if isinstance(request, Failure):
                 respond(request)
-            elif request.command in (
+            elif request.command == "suggest_memory":
+                # No delayed model dispatch after a user revokes consent or switches project.
+                if extraction.acquire(blocking=False):
+                    memory.submit(model_call, request)
+                else:
+                    respond(Failure(id=request.id, error="busy"))
+            elif (
+                request.command == "desk_action" and request.payload.op == "agent"
+            ) or request.command in (
                 "approve_plan",
                 "rollback_run",
                 "test_connection",
+                "list_models",
                 "send_message",
                 "disconnect_model",
+                "disconnect_provider",
                 "inspect_sample",
             ):
                 if capacity.acquire(blocking=False):
                     lane = writes if request.command in ("approve_plan", "rollback_run") else model
+                    if request.command in (
+                        "test_connection",
+                        "disconnect_model",
+                        "disconnect_provider",
+                        "list_models",
+                    ):
+                        lane = control
                     lane.submit(model_call, request)
                 else:
                     respond(Failure(id=request.id, error="busy"))
             else:
-                respond(_handle(request, chats, tasks))
+                respond(_route(request, chats, tasks))
 
 
 if __name__ == "__main__":

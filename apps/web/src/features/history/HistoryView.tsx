@@ -47,9 +47,11 @@ export function HistoryView() {
               {say("File tasks", "文件任务")}
             </button>
           )}
-          <button aria-pressed={studies} onClick={() => select(paths.reports)}>
-            {say("Reports", "研究报告")}
-          </button>
+          {(studies || reports.length > 0) && (
+            <button aria-pressed={studies} onClick={() => select(paths.reports)}>
+              {say("Reports", "已有报告")}
+            </button>
+          )}
           {tasks && (
             <select
               aria-label={say("Status", "状态")}
@@ -148,8 +150,8 @@ export function HistoryView() {
         )}
         <p className="hint">
           {say(
-            "Only saved chats and sample studies return after restart. Pasted tables are temporary.",
-            "聊天与示例研究仅在主动保存后恢复。粘贴的表格仅本次有效。",
+            "Saved messages return after restart. Temporary messages stay in this session.",
+            "重启后可查看本机保存的消息。临时消息仅在当前会话期间保留。",
           )}
         </p>
       </section>

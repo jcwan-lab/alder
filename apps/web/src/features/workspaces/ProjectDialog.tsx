@@ -1,11 +1,15 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ComponentProps } from "react";
+import { useNavigate } from "react-router-dom";
+import { detail } from "../../app/navigation/paths";
 import { createPortal } from "react-dom";
 import { Check, Layers3, X } from "lucide-react";
 import { useDesk } from "../../app/Workspace";
 import type { Project, Report } from "../../core/preview/research";
 import { reportProject } from "../../core/preview/projects";
 
-const Wizard = lazy(() => import("./ProjectWizard").then(({ ProjectWizard }) => ({ default: ProjectWizard })));
+const Wizard = lazy(() =>
+  import("./ProjectWizard").then(({ ProjectWizard }) => ({ default: ProjectWizard })),
+);
 
 export function ProjectWizard(props: ComponentProps<typeof Wizard>) {
   const { say } = useDesk();
@@ -17,15 +21,21 @@ export function ProjectWizard(props: ComponentProps<typeof Wizard>) {
 }
 
 type Action =
-  { kind: "create"; report?: Report } | { kind: "link"; report: Report } | { kind: "edit"; project: Project };
+  | { kind: "create"; report?: Report }
+  | { kind: "link"; report: Report }
+  | { kind: "edit"; project: Project };
 
 export function ProjectDialog({ action, close }: { action: Action; close: () => void }) {
   const { stations, say } = useDesk();
-  const [chosen, choose] = useState<string>();
+  const go = useNavigate();
   const dialog = useRef<HTMLDialogElement>(null);
-  const target = action.kind === "edit" ? action.project.stationId : chosen;
-  const station = stations.find((s) => s.id === target);
-  const pickStation = action.kind === "create" && stations.length > 0 && !target;
+  function choose(id: string) {
+    if (action.kind !== "create") return;
+    close();
+    void go(detail("newProject", id), { state: { reportId: action.report?.id } });
+  }
+  const [creatingStation, setCreatingStation] = useState(false);
+  const pickStation = action.kind === "create" && stations.length > 0 && !creatingStation;
   useEffect(() => {
     if (!pickStation) return;
     const panel = dialog.current!;
@@ -33,18 +43,14 @@ export function ProjectDialog({ action, close }: { action: Action; close: () => 
     return () => panel.close();
   }, [pickStation]);
   if (action.kind === "link") return <LinkReport report={action.report} close={close} />;
-  if (station)
-    return (
-      <ProjectWizard
-        key={station.id}
-        kind="project"
-        parent={station}
-        project={action.kind === "edit" ? action.project : undefined}
-        report={action.kind === "create" ? action.report : undefined}
-        close={close}
-      />
-    );
-  if (!pickStation) return <ProjectWizard key="station" kind="station" onCreated={choose} close={close} />;
+  if (action.kind === "edit") {
+    const station = stations.find((s) => s.id === action.project.stationId);
+    return station ? (
+      <ProjectWizard kind="project" parent={station} project={action.project} close={close} />
+    ) : null;
+  }
+  if (!pickStation)
+    return <ProjectWizard key="station" kind="station" onCreated={choose} close={close} />;
   return createPortal(
     <dialog
       ref={dialog}
@@ -52,7 +58,7 @@ export function ProjectDialog({ action, close }: { action: Action; close: () => 
       aria-label={say("Choose workspace", "选择工作站")}
       onCancel={close}
     >
-      <h2>{say("Where should this project go?", "在哪个工作站下创建项目？")}</h2>
+      <h2>{say("Which workspace should this project use?", "这个项目使用哪个工作站？")}</h2>
       <div className="project-options">
         {stations.map((s) => (
           <button className="secondary" key={s.id} onClick={() => choose(s.id)}>
@@ -64,7 +70,7 @@ export function ProjectDialog({ action, close }: { action: Action; close: () => 
         <button className="subtle" onClick={close}>
           {say("Cancel", "取消")}
         </button>
-        <button className="primary" onClick={() => choose("new")}>
+        <button className="primary" onClick={() => setCreatingStation(true)}>
           {say("New workspace", "新建工作站")}
         </button>
       </div>
@@ -102,7 +108,7 @@ function LinkReport({ report, close }: { report: Report; close: () => void }) {
       <div className="row">
         <span className="study-label">
           <Layers3 size={17} />
-          {say("This window only", "仅当前窗口")}
+          {say("Link report", "关联报告")}
         </span>
         <button className="icon" onClick={cancel} aria-label={say("Close", "关闭")}>
           <X size={17} />
@@ -140,7 +146,7 @@ function LinkReport({ report, close }: { report: Report; close: () => void }) {
                 />
                 <span>
                   <strong>
-                    {stations.find((s) => s.id === p.stationId)?.name} / {p.name} · {p.id}
+                    {stations.find((s) => s.id === p.stationId)?.name} / {p.name} · {p.id.slice(0, 8)}
                   </strong>
                   {p.objective && <small>{p.objective}</small>}
                   <small>
@@ -159,8 +165,8 @@ function LinkReport({ report, close }: { report: Report; close: () => void }) {
         </div>
         <p>
           {say(
-            "Only this report will be linked. The goal stays the same. Closing the window clears the project.",
-            "仅关联这份报告，保留原有项目目标。关闭窗口后项目和关联清空。",
+            "Only this report will be linked. The goal stays the same. The link is kept with the saved report.",
+            "仅关联这份报告，保留原有项目目标。关联随报告一起保存。",
           )}
         </p>
         <div className="row">

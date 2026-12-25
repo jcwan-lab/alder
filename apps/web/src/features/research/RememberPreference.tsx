@@ -22,10 +22,10 @@ export function RememberPreference({
   excludeOutlier = false,
   sourceRunId,
 }: Props) {
-  const { say, label, stations, savePreference } = useDesk();
+  const { say, label, stations, savePreference, memoryEnabled } = useDesk();
   const station = stations.find((s) => s.id === project.stationId);
   const durableStation = station?.folder ? station : undefined;
-  const [scope, setScope] = useState<"station" | "project">(durableStation ? "station" : "project");
+  const [scope, setScope] = useState<"station" | "project">("project");
   const [note, setNote] = useState("");
   const [previewing, setPreviewing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -41,7 +41,8 @@ export function RememberPreference({
     try {
       const cleaned = validPreferenceNote(note);
       await savePreference({
-        scope_type: "workspace",
+        scope_type: scope === "station" ? "workspace" : "project",
+        station_id: project.stationId,
         scope_id: targetId,
         scope_label: targetLabel,
         kind: "research_default",
@@ -62,6 +63,11 @@ export function RememberPreference({
     }
   }
 
+  if (!durableStation || !project.revision) return <small>
+    {say("No linked folder. Create a project in a linked workspace to keep defaults.",
+      "此项目未关联文件夹。如需记住偏好，请在已关联文件夹的工作站中创建项目。")}
+  </small>;
+  if (!memoryEnabled) return null;
   if (savedLabel) {
     return (
       <div className="row" role="status">
@@ -123,6 +129,11 @@ export function RememberPreference({
             : say("Report", "简报")}
         {excludeOutlier ? say(" · Exclude single peak", " · 排除唯一峰值") : ""}
       </p>
+      <small>
+        {goal === "ideas" || goal === "peers"
+          ? say("Fixed metric · Median likes on day 7", "固定口径 · 发布后第七天的点赞中位数")
+          : say("Metrics and periods follow the source table.", "指标与观察期沿用各自的来源表格。")}
+      </small>
       <label>
         {say("Optional note (up to 160 chars)", "可选备注（最多 160 字）")}
         <input
@@ -135,8 +146,8 @@ export function RememberPreference({
       </label>
       <small>
         {say(
-          "Only saves display defaults for this scope ID. Never grants file, tool, or network access. Pause or forget anytime in Settings.",
-          "只保存当前范围的默认展示口径，绝不授予文件、工具或联网权限，随时可在设置中修改、暂停或忘记。",
+          "Saves display defaults only. Notes are for reference. You can pause or forget defaults in Settings.",
+          "只保存展示偏好，备注仅供查看，不会改变计算或授予权限。可在设置里暂停或忘记。",
         )}
       </small>
       {error && (

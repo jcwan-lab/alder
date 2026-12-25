@@ -1,3 +1,4 @@
+import { desktop } from "../../core/ipc/sample";
 import { useState } from "react";
 import { Check, FileText, FolderOpen, Quote, Sparkles, Undo2 } from "lucide-react";
 import { useDesk } from "../../app/Workspace";
@@ -24,8 +25,8 @@ type EditorProps = { project: Project; station?: never } | { station: Station; p
 export default function ProjectEditor(props: EditorProps) {
   const station = props.station;
   const target: Project | Station = station ?? props.project;
-  const durable = !!station?.folder;
-  const { say, label, editorDrafts, applyProject, registerStation } = useDesk();
+  const durable = !!station?.id.match(/^[a-f0-9]{32}$/) || !!props.project?.revision;
+  const { say, label, editorDrafts, applyProject, registerStation, registerProject } = useDesk();
   const [draft, setDraft] = useState<ProjectProfile>(() => editorDrafts.current.get(target.id) ?? target);
   const [role, choose] = useState<FileRole>("background");
   const [preview, showPreview] = useState(false);
@@ -85,6 +86,8 @@ export default function ProjectEditor(props: EditorProps) {
       if (station) {
         if (durable) await registerStation(station.id, normalized, true);
         else applyProject({ kind: "editStation", stationId: station.id, profile: normalized });
+      } else if (props.project?.revision) {
+        await registerProject(props.project.stationId, normalized, props.project);
       } else {
         applyProject({ kind: "edit", projectId: target.id, profile: normalized });
       }
@@ -153,7 +156,7 @@ export default function ProjectEditor(props: EditorProps) {
                   : saved
                     ? durable
                       ? say("Saved locally · No disk writes", "已保存到本机 · 未改写磁盘文件")
-                      : say("Applied in this window", "已应用到当前窗口")
+                      : desktop ? say("Applied locally","已在本机应用") : say("Applied in this window", "已应用到当前窗口")
                     : say("No disk writes", "未写入磁盘")}
         </span>
         {previous && (
@@ -204,10 +207,10 @@ export default function ProjectEditor(props: EditorProps) {
           <small>
             {durable
               ? say(
-                  "Saves workspace settings in ALDER’s local database. Files in your folder stay unchanged.",
+                  "Saves these settings in ALDER’s local database. Files in your folder stay unchanged.",
                   "保存到 ALDER 本机数据库，重启后保留。不会改写文件夹里的原文件。",
                 )
-              : say("Window only. Closing clears your edits.", "仅当前窗口有效，关窗后清空。")}
+              : desktop ? say("Apply changes to save them on this Mac.","应用后将保存在本机。") : say("Window only. Closing clears your edits.", "仅当前窗口有效，关窗后清空。")}
           </small>
         </div>
         <div
@@ -334,8 +337,8 @@ export default function ProjectEditor(props: EditorProps) {
                   "保存后将应用于本工作站后续新建的项目，不会改写磁盘文件。",
                 )
               : say(
-                  "Chats use the last applied settings. Add background manually to include it.",
-                  "会话沿用上次确认的设置。点「带入背景」才会加入消息草稿。",
+                  "Choose saved notes under References before sending.",
+                  "发送前可在「本次参考」勾选已保存的项目资料。",
                 )}
           </small>
           <button

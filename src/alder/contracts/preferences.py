@@ -13,7 +13,8 @@ from .tasks import Key
 
 
 class ScopeType(StrEnum):
-    WORKSPACE = "workspace"
+    WORKSPACE = "workspace"  # Registered station (existing wire name).
+    PROJECT = "project"
     DIRECTORY = "directory"
 
 
@@ -82,6 +83,7 @@ class Preference(Contract):
 
 
 class PreferenceCreate(Contract):
+    station_id: Key | None = None
     scope_type: ScopeType
     scope_id: ScopeId
     scope_label: ScopeLabel

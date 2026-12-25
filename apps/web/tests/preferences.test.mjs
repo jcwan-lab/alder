@@ -190,7 +190,7 @@ test("workspace preference falls back from project ID to durable station ID by g
   );
 
   const stationHit = matchWorkspacePreference({
-    projectId: "W_NEW",
+    projectId: "b".repeat(32),
     stationId,
     goal: "peers",
     preferences: list,
@@ -202,7 +202,7 @@ test("workspace preference falls back from project ID to durable station ID by g
 
   // Different goal on the same station does not match.
   const wrongGoal = matchWorkspacePreference({
-    projectId: "W_NEW",
+    projectId: "b".repeat(32),
     stationId,
     goal: "models",
     preferences: list,
@@ -214,8 +214,8 @@ test("workspace preference falls back from project ID to durable station ID by g
   const withProject = upsertLocalPreference(
     list,
     {
-      scope_type: "workspace",
-      scope_id: "W_NEW",
+      scope_type: "project",
+      scope_id: "b".repeat(32),
       scope_label: "Project X",
       kind: "research_default",
       research: { goal: "peers", exclude_outlier: false, default_view: "sources" },
@@ -224,7 +224,7 @@ test("workspace preference falls back from project ID to durable station ID by g
     "2026-12-24T12:02:00.000Z",
   );
   const projectHit = matchWorkspacePreference({
-    projectId: "W_NEW",
+    projectId: "b".repeat(32),
     stationId,
     goal: "peers",
     preferences: withProject.list,
@@ -233,4 +233,18 @@ test("workspace preference falls back from project ID to durable station ID by g
   assert.equal(projectHit.outcome, "matched");
   assert.equal(projectHit.matchedScope, "project");
   assert.equal(projectHit.applied?.research?.default_view, "sources");
+});
+
+test("a new window cannot inherit a legacy W1 preference or a parent default", () => {
+  const stationId = "a".repeat(32);
+  for (const scope_id of ["W1", stationId]) {
+    const { list } = upsertLocalPreference([], {
+      scope_type: "workspace", scope_id, scope_label: "A", kind: "research_default",
+      research: { goal: "peers", default_view: "data", exclude_outlier: true },
+    }, "e".repeat(32));
+    const hit = matchWorkspacePreference({
+      projectId: "W1", stationId, goal: "peers", preferences: list, enabled: true,
+    });
+    assert.equal(hit.outcome, "none");
+  }
 });

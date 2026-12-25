@@ -98,6 +98,8 @@ class Workspaces:
         return ref
 
     def save(self, request: WorkspaceSave) -> WorkspaceRecord:
+        if request.blank and not request.editing:
+            return self.store.blank(request)
         if request.editing:
             return self.store.edit(request)
         pick = self._selection
@@ -120,6 +122,6 @@ class Workspaces:
         result = WorkspaceRecord(
             workspace_id=pick.key, label=Path(pick.root.path).name, profile=request.profile
         )
-        self.store.create(pick.root, result)
+        self.store.create(pick.root, result, allow_search=request.allow_search)
         self._selection = None
         return result

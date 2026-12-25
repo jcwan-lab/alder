@@ -1,0 +1,34 @@
+.composer-context,
+.composer-context > span {
+  display: flex;
+  align-items: center;
+}
+.composer-context {
+  height: 36px;
+  gap: 12px;
+  padding: 0 8px 3px 14px;
+  color: var(--muted);
+}
+.composer-context > span {
+  flex: none;
+  gap: 6px;
+}
+.composer-context .workspace-trigger {
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  padding: 3px 8px;
+  gap: 6px;
+}
+.composer-context .workspace-trigger span {
+  max-width: min(45cqw, 260px);
+}
+.composer-context .workspace-trigger[data-selected="true"],
+.composer-context .workspace-trigger:has(+ dialog[open]) {
+  background: var(--active-surface);
+  color: var(--ink);
+}
+.workspace-menu [role="menuitemradio"] small {
+  padding: 2px 0 0;
+  font-size: 11px;
+}

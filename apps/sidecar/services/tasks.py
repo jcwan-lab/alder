@@ -14,6 +14,7 @@ from alder.contracts.filing import (
     HistoryQuery,
     Message,
 )
+from alder.contracts.model_options import ModelReceipt, ReplyTiming
 from alder.contracts.preferences import (
     MemorySettings,
     Preference,
@@ -23,6 +24,17 @@ from alder.contracts.preferences import (
     PreferenceRef,
     PreferenceUpdate,
 )
+from alder.contracts.projects import (
+    MemoryDecision,
+    MemoryDraft,
+    MemoryPreview,
+    MemoryReceipt,
+    ProjectPage,
+    ProjectRecord,
+    ProjectRef,
+    ProjectSave,
+)
+from alder.contracts.settings import ProfileState
 from alder.contracts.tasks import (
     ArtifactPage,
     Checkpoint,
@@ -47,11 +59,15 @@ from alder.contracts.workspaces import (
 )
 from alder.runtime.scheduler import Busy, Scheduler
 from alder.storage.history import PlanConflict
+from alder.storage.projects import ProjectStore
 from alder.storage.task_store import Conflict, TaskStore
 from alder.storage.workspaces import WorkspaceStore
 
+from .desk import Desk
 from .filing import Filing
+from .memory import MemoryService
 from .preferences import Preferences
+from .projects import ProjectMemories
 from .workspaces import Workspaces
 
 __all__ = ["Busy", "Conflict", "PlanConflict", "TaskService"]
@@ -84,7 +100,20 @@ class TaskService:
         self._store = TaskStore(path)
         try:
             self._workspaces = Workspaces(WorkspaceStore(self._store.db))
-            self._preferences = Preferences(self._store, self._lock)
+            self._projects = ProjectStore(self._store.db)
+            self._memories = ProjectMemories(self._projects, self._workspaces.store)
+            self._preferences = Preferences(
+                self._store, self._lock, self._projects, self._workspaces.store
+            )
+            self.desk = Desk(
+                self._store.db, self._lock, self._memories, self._preferences.store.is_enabled
+            )
+            self.memory = MemoryService(
+                self._lock,
+                self._memories.project,
+                lambda: self._store.persistent and self._preferences.store.is_enabled(),
+                self.desk.epoch,
+            )
             self._files = (
                 Filing(self._store, self._lock, self._scheduler, path.parent, self._preferences)
                 if path
@@ -98,6 +127,14 @@ class TaskService:
         except Exception:
             self._store.close()
             raise
+
+    def read_profile(self) -> ProfileState:
+        with self._lock:
+            return self._store.read_profile()
+
+    def write_profile(self, state: ProfileState) -> ProfileState:
+        with self._lock:
+            return self._store.write_profile(state)
 
     def __enter__(self) -> Self:
         return self
@@ -115,6 +152,7 @@ class TaskService:
             if self._closed:
                 return
             self._closed = True
+            self._memories.clear()
             if self._files:
                 self._files.close()
         self._scheduler.shutdown()
@@ -143,6 +181,36 @@ class TaskService:
                 raise Conflict
             return self._workspaces.save(request)
 
+    def save_project(self, request: ProjectSave) -> ProjectRecord:
+        with self._lock:
+            if not self._store.persistent:
+                raise Conflict
+            return self._projects.save(request)
+
+    def delete_project(self, request: ProjectRef) -> ProjectRef:
+        with self._lock:
+            if not self._store.persistent:
+                raise Conflict
+            result = self._projects.delete(request)
+            self._preferences.invalidate_cache()
+            return result
+
+    def list_projects(self, request: WorkspaceQuery) -> ProjectPage:
+        with self._lock:
+            return self._projects.page(request)
+
+    def preview_memory(self, request: MemoryDraft) -> MemoryPreview:
+        with self._lock:
+            if not self._store.persistent or not self._preferences.store.is_enabled():
+                raise Conflict
+            return self._memories.preview(request)
+
+    def resolve_memory(self, request: MemoryDecision) -> MemoryReceipt:
+        with self._lock:
+            if request.confirm and not self._preferences.store.is_enabled():
+                raise Conflict
+            return self._memories.decide(request)
+
     @property
     def preferences(self) -> Preferences:
         return self._preferences
@@ -160,7 +228,11 @@ class TaskService:
         return self._preferences.forget(ref)
 
     def set_memory_enabled(self, settings: MemorySettings) -> MemorySettings:
-        return self._preferences.set_enabled(settings)
+        with self._lock:
+            if not settings.enabled:
+                self._memories.clear()
+                self.memory.revoke()
+            return self._preferences.set_enabled(settings)
 
     def list_workspaces(self, query: WorkspaceQuery) -> WorkspacePage:
         with self._lock:
@@ -188,9 +260,16 @@ class TaskService:
                 raise Conflict
             return self._store.history.reserve(owner, key, text, turn, allow_new=allow_new)
 
-    def finish(self, owner: str, key: str, answer: str) -> None:
+    def finish(
+        self,
+        owner: str,
+        key: str,
+        answer: str,
+        receipt: ModelReceipt | None = None,
+        timing: ReplyTiming | None = None,
+    ) -> None:
         with self._lock:
-            self._store.history.finish(owner, key, answer)
+            self._store.history.finish(owner, key, answer, receipt, timing)
 
     def _owned(self, ref: RunRef) -> Checkpoint:
         state = self._store.find(ref.run_id)

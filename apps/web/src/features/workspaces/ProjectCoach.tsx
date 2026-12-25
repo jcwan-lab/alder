@@ -140,7 +140,7 @@ export function ProjectCoach({ draft, replace, busy, setBusy, setUnsent }: Props
       setRounds((prev) => [...prev, { message: submittedText, answer: result.reply, previous: submittedDraft }]);
       replace({ ...submittedDraft, ...result.changes });
       input("");
-    });
+    }, {one_shot:true});
     if (sent) setBusy(true);
     else setProblem(say("Model busy. Try again shortly.", "模型正忙，请稍后重试。"));
   }
@@ -222,8 +222,8 @@ export function ProjectCoach({ draft, replace, busy, setBusy, setUnsent }: Props
             <div className="coach-actions">
               <small>
                 {say(
-                  "Send the details below and your feedback to the local model. No chat is saved.",
-                  "把下方内容和补充发给本机模型润色，不保存为会话。",
+                  "Send the details below and your feedback to the connected model. ALDER does not save a chat.",
+                  "把下方内容和补充发给已连接的模型润色，不保存为会话。",
                 )}
               </small>
               {text.trim() && !busy && (

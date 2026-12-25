@@ -1,10 +1,21 @@
+import { desktop } from "../../core/ipc/sample";
 import { lazy, Suspense, useState } from "react";
-import { Link, Navigate, NavLink, useMatch, useParams } from "react-router-dom";
+import {
+  Link,
+  Navigate,
+  NavLink,
+  useLocation,
+  useNavigate,
+  useMatch,
+  useParams,
+} from "react-router-dom";
 import {
   ChevronRight,
   FileChartColumn,
   FilePenLine,
   Folder,
+  FolderTree,
+  FolderOpen,
   Layers3,
   Sparkles,
   Pencil,
@@ -13,8 +24,11 @@ import {
 import { useDesk } from "../../app/Workspace";
 import { detail, paths, reportPath } from "../../app/navigation/paths";
 import { studyStatus } from "../../core/preview/taskView";
-import { reportProject } from "../../core/preview/projects";
-import { projectTemplates, type ProjectProfile } from "../../core/preview/projectTemplates";
+import { NewProjectDialog } from "./NewProjectDialog";
+import { FolderHome } from "./FolderHome";
+import { reportProject, workspaceOrigin } from "../../core/preview/projects";
+import { WorkbenchView } from "../workbench/WorkbenchView";
+import { projectTemplates } from "../../core/preview/projectTemplates";
 import type { Station } from "../../core/preview/research";
 import { ProjectWizard } from "./ProjectDialog";
 import { localProjects } from "../../core/preview/recommendations";
@@ -23,10 +37,15 @@ const ProjectEditor = lazy(() => import("./ProjectEditor"));
 
 export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
   const { stationId, projectId } = useParams();
+  const go = useNavigate();
+  const newChat = useMatch(paths.projectChat);
+  const starting = useMatch(paths.newProject);
+  const location = useLocation();
   const { say, label, stations, projects, reports, stationError, restoreStations } = useDesk();
   const [open, setOpen] = useState(false);
   if (projectId) {
     const project = projects.find((p) => p.id === projectId);
+    if (project && newChat) return <WorkbenchView key={location.key} project={project} initialQuestion={location.state?.question} />;
     return project ? (
       <ProjectHome key={project.id} project={project} chatsOnly={chatsOnly} />
     ) : (
@@ -35,6 +54,24 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
   }
   if (stationId) {
     const station = stations.find((s) => s.id === stationId);
+    if (starting && station) {
+      const { question, reportId } = location.state ?? {};
+      const report = reports.find((item) => item.id === reportId && !reportProject(item));
+      if (reportId && !report) return <Navigate replace to={detail("station", station.id)} />;
+      return (
+        <>
+          <StationHome key={station.id} station={station} />
+          <NewProjectDialog
+            key={location.key}
+            station={station}
+            reportId={report?.id}
+            reportTitle={report && label(report.title)}
+            close={() => void go(detail("station", station.id), { replace: true })}
+            created={(id) => void go(detail("projectChat", id), { replace: true, state: { question } })}
+          />
+        </>
+      );
+    }
     return station ? (
       <StationHome key={station.id} station={station} />
     ) : (
@@ -45,20 +82,21 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
   return (
     <div className="scroll">
       <section className="content projects">
-        <div className="row">
-          <h1>{say("Personal workspaces", "个人工作站")}</h1>
-        </div>
+        <h1 className="workspace-heading">
+          <Layers3 size={25} aria-hidden="true" />
+          {say("Personal workspaces", "个人工作站")}
+        </h1>
         <div className="card project-overview project-start project-create-bar">
           <div className="row">
             <div className="project-create-copy">
               <strong>
-                <Layers3 size={17} />
+                <FolderTree size={17} aria-hidden="true" />
                 {say("One workspace, many projects", "一个工作站，多个项目")}
               </strong>
               <small>
                 {say(
-                  "Link a local folder to save settings, or start fresh.",
-                  "可关联本地文件夹保留设置，也可从空白开始。",
+                  "Open a folder or start from scratch with ALDER.",
+                  "打开已有文件夹，或从零开始与 ALDER 共创。",
                 )}
               </small>
             </div>
@@ -75,27 +113,40 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
         )}
         {open && <ProjectWizard kind="station" close={() => setOpen(false)} />}
         <div className="project-list">
-          {stations.map((s) => (
-            <Link className="card project-item" to={detail("station", s.id)} key={s.id}>
-              <div className="row">
-                <Layers3 size={17} />
+          {stations.map((s) => {
+            const folder = workspaceOrigin(s) === "existing_folder";
+            const count = projects.filter((p) => p.stationId === s.id).length;
+            const Icon = folder ? FolderOpen : Layers3;
+            return (
+              <Link className="card project-item" to={detail("station", s.id)} key={s.id}>
+                <div className="row">
+                  <Icon size={17} />
+                  <small>
+                    {folder
+                      ? say("Local folder", "本地文件夹")
+                      : label(projectTemplates[s.template ?? "custom"].title) +
+                        " · " +
+                        (desktop
+                          ? say("On this Mac", "本机")
+                          : say("This window only", "仅当前窗口"))}
+                  </small>
+                  <ChevronRight size={15} />
+                </div>
+                <strong>{s.name}</strong>
+                {!folder && s.objective && <p>{s.objective}</p>}
                 <small>
-                  {label(projectTemplates[s.template ?? "custom"].title)} ·{" "}
-                  {s.folder ? say("Local folder", "本地文件夹") : say("This window only", "仅当前窗口")}
+                  {count}{" "}
+                  {folder
+                    ? say(count === 1 ? "task" : "tasks", "个任务")
+                    : say(count === 1 ? "project" : "projects", "个项目")}
                 </small>
-                <ChevronRight size={15} />
-              </div>
-              <strong>{s.name}</strong>
-              {s.objective && <p>{s.objective}</p>}
-              <small>
-                {projects.filter((p) => p.stationId === s.id).length} {say("projects", "个项目")}
-              </small>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
         {visible.length > 0 && (
           <>
-            <h2>{say("One-time studies", "单次研究")}</h2>
+            <h2>{say("Unassigned reports", "未归入项目的报告")}</h2>
             <div className="card records">
               {visible.map((r) => (
                 <Link className="record" key={r.id} to={reportPath(r.id)}>
@@ -116,11 +167,15 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
 }
 
 function StationHome({ station }: { station: Station }) {
-  const { say, label, projects, chats, reports, local, recommendations, editorDrafts } = useDesk();
+  const { say, label, projects, chats, local, recommendations, editorDrafts } = useDesk();
   const [editing, setEditing] = useState(false);
-  const [preset, setPreset] = useState<Partial<ProjectProfile>>();
+  const go = useNavigate();
+  const start = (question?: string) =>
+    void go(detail("newProject", station.id), { state: { question } });
   const editor = useMatch(paths.stationEditor);
   const home = detail("station", station.id);
+  const folder = workspaceOrigin(station) === "existing_folder";
+  if (folder && !editor) return <FolderHome station={station} />;
   const children = projects.filter((p) => p.stationId === station.id);
   const template = projectTemplates[station.template ?? "custom"];
   const result = recommendations.read("projects", station);
@@ -138,9 +193,9 @@ function StationHome({ station }: { station: Station }) {
             {say("Workspaces", "个人工作站")}
           </Link>
           <ChevronRight size={13} />
-          {label(template.title)}
+          {folder ? say("Local folder", "本地文件夹") : label(template.title)}
           <span className="badge">
-            {station.folder ? say("Saved locally", "已保存在本机") : say("This window only", "仅当前窗口")}
+            {desktop ? say("On this Mac", "本机") : say("This window only", "仅当前窗口")}
           </span>
         </div>
         <div className="row">
@@ -158,8 +213,10 @@ function StationHome({ station }: { station: Station }) {
           </NavLink>
           <NavLink className="editor-link" to={detail("stationEditor", station.id)}>
             <FilePenLine size={14} />
-            {say("Workspace editor", "工作站编辑器")}
-            {!editor && editorDrafts.current.has(station.id) && <span> · {say("Draft", "有草稿")}</span>}
+            {say("Background & preferences", "背景与偏好")}
+            {!editor && editorDrafts.current.has(station.id) && (
+              <span> · {say("Draft", "有草稿")}</span>
+            )}
           </NavLink>
         </nav>
         {editor ? (
@@ -168,115 +225,109 @@ function StationHome({ station }: { station: Station }) {
           </Suspense>
         ) : (
           <>
-        {station.folder && (
-          <div className="linked-folder">
-            <Folder size={16} />
-            <strong>{station.folder}</strong>
-            <small>
-              {say(
-                "Read-only link · Projects last for this window only.",
-                "只读关联 · 不会自动重读文件，项目仅当前窗口有效。",
-              )}
-            </small>
-          </div>
-        )}
-        {station.objective && <div className="project-goal">{station.objective}</div>}
-        <details className="station-defaults">
-          <summary>{say("About you and your preferences", "你的背景和回答偏好")}</summary>
-          {station.background && <p>{station.background}</p>}
-          {station.stage && <p>{station.stage}</p>}
-          <p>{station.guide || label(template.guide)}</p>
+            {station.objective && <div className="project-goal">{station.objective}</div>}
+            <details className="station-defaults">
+              <summary>{say("About you and your preferences", "你的背景和回答偏好")}</summary>
+              {station.background && <p>{station.background}</p>}
+              {station.stage && <p>{station.stage}</p>}
+              <p>{station.guide || label(template.guide)}</p>
 
-          <small>
-            {say("Changes apply to future projects only.", "修改工作站设置仅影响之后新建的项目。")}
-          </small>
-        </details>
-        <div className="card project-overview project-start">
-          <div className="row">
-            <strong>
-              <Folder size={18} />
-              {children.length
-                ? say("Projects", "我的项目")
-                : say("Create your first project", "先创建一个项目")}
-            </strong>
-            <button className="primary" onClick={() => setPreset({})}>
-              <Plus size={15} />
-              {say("New project", "新建项目")}
-            </button>
-          </div>
-          <div className="suggestion-heading">
-            <span role="status">
-              <Sparkles size={14} />
-              {result === "busy"
-                ? say("Finding projects for you…", "正在为你推荐项目…")
-                : generated
-                  ? say("Agent recommendations", "Agent 推荐项目")
-                  : result === "failed"
-                    ? say("Model unavailable · Showing local ideas", "未获得可用建议，已显示本地推荐")
-                    : say("Suggested projects · Local", "推荐项目 · 本地建议")}
-            </span>
-            {local.active && (
-              <button
-                className="subtle"
-                disabled={!!local.busy}
-                title={
-                  say("Send type, interests, background and goal to ", "将类型、关注方向、背景和目标发给 ") +
-                  local.active.endpoint
-                }
-                onClick={() => recommendations.generate("projects", station.id, station)}
-              >
-                {generated ? say("Suggest more", "换一批") : say("Ask Agent", "请 Agent 推荐")}
-              </button>
-            )}
-          </div>
-          {result !== "busy" &&
-            (examples.length ? (
-              <div className="project-ideas">
-                {examples.map((example) => (
-                  <button
-                    type="button"
-                    key={example.name}
-                    onClick={() => setPreset({ ...example, interests: [] })}
-                  >
-                    <strong>
-                      {example.name}
-                      <ChevronRight size={15} />
-                    </strong>
-                    <span>{example.objective}</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
               <small>
                 {say(
-                  "You’ve created these projects. Start a new one anytime.",
-                  "这些项目都已创建，也可以自己新建项目。",
+                  "Changes apply to future projects only.",
+                  "修改工作站设置仅影响之后新建的项目。",
                 )}
               </small>
-            ))}
-        </div>
-        <div className="project-list">
-          {children.map((p) => (
-            <Link className="card project-item" key={p.id} to={detail("project", p.id)}>
+            </details>
+            <div className="card project-overview project-start">
               <div className="row">
-                <Folder size={16} />
-                <small>{p.id}</small>
-                <ChevronRight size={15} />
+                <strong>
+                  <Folder size={18} />
+                  {children.length
+                    ? say("Projects", "我的项目")
+                    : say("Create your first project", "先创建一个项目")}
+                </strong>
+                <button className="primary" onClick={() => start()}>
+                  <Plus size={15} />
+                  {say("New project", "新建项目")}
+                </button>
               </div>
-              <strong>{p.name}</strong>
-              {p.objective && <p>{p.objective}</p>}
-              <small>
-                {chats.filter((c) => c.projectId === p.id).length} {say("chats", "段会话")} ·{" "}
-                {reports.filter((r) => reportProject(r) === p.id).length} {say("studies", "项研究")}
-              </small>
-            </Link>
-          ))}
-        </div>
+              <div className="suggestion-heading">
+                <span role="status">
+                  <Sparkles size={14} />
+                  {result === "busy"
+                    ? say("Finding projects for you…", "正在为你推荐项目…")
+                    : generated
+                      ? say("Agent recommendations", "Agent 推荐项目")
+                      : result === "failed"
+                        ? say(
+                            "Model unavailable · Showing local ideas",
+                            "未获得可用建议，已显示本地推荐",
+                          )
+                        : say("Suggested projects · Local", "推荐项目 · 本地建议")}
+                </span>
+                {local.active && (
+                  <button
+                    className="subtle"
+                    disabled={!!local.busy}
+                    title={
+                      say(
+                        "Send type, interests, background and goal to ",
+                        "将类型、关注方向、背景和目标发给 ",
+                      ) + local.active.endpoint
+                    }
+                    onClick={() => recommendations.generate("projects", station.id, station)}
+                  >
+                    {generated ? say("Suggest more", "换一批") : say("Ask Agent", "请 Agent 推荐")}
+                  </button>
+                )}
+              </div>
+              {result !== "busy" &&
+                (examples.length ? (
+                  <div className="project-ideas">
+                    {examples.map((example) => (
+                      <button
+                        type="button"
+                        key={example.name}
+                        onClick={() => start(example.objective || example.name)}
+                      >
+                        <strong>
+                          {example.name}
+                          <ChevronRight size={15} />
+                        </strong>
+                        <span>{example.objective}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <small>
+                    {say(
+                      "You’ve created these projects. Start a new one anytime.",
+                      "这些项目都已创建，也可以自己新建项目。",
+                    )}
+                  </small>
+                ))}
+            </div>
+            <div className="project-list">
+              {children.map((p) => (
+                <Link className="card project-item" key={p.id} to={detail("project", p.id)}>
+                  <div className="row">
+                    <Folder size={16} />
+                    <small>{p.id.slice(0, 8)}</small>
+                    <ChevronRight size={15} />
+                  </div>
+                  <strong>{p.name}</strong>
+                  {p.objective && <p>{p.objective}</p>}
+                  <small>
+                    {chats.filter((c) => c.projectId === p.id).length} {say("chats", "段会话")}
+                  </small>
+                </Link>
+              ))}
+            </div>
           </>
         )}
-        {editing && <ProjectWizard kind="station" station={station} close={() => setEditing(false)} />}
-        {preset && (
-          <ProjectWizard kind="project" parent={station} preset={preset} close={() => setPreset(undefined)} />
+        {editing && (
+          <ProjectWizard kind="station" station={station} close={() => setEditing(false)} />
         )}
       </section>
     </div>

@@ -30,7 +30,7 @@ from alder.storage.task_store import Conflict, TaskStore
 from apps.sidecar.__main__ import dispatch, serve
 from apps.sidecar.protocol import MAX_FRAME, Failure, Reply
 from apps.sidecar.schemas.conversations import Disconnected
-from apps.sidecar.services.conversations import Conversations
+from apps.sidecar.services.model_sessions import ModelSessions
 from apps.sidecar.services.runs import inspect_sample
 from apps.sidecar.services.tasks import TaskService
 
@@ -340,7 +340,7 @@ def test_invalid_identifiers_and_pages() -> None:
 def test_slow_model_lane_does_not_block_health_or_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
     release = Event()
 
-    def blocked(_self: Conversations) -> Disconnected:
+    def blocked(_self: ModelSessions) -> Disconnected:
         assert release.wait(timeout=3)
         return Disconnected()
 
@@ -351,7 +351,7 @@ def test_slow_model_lane_does_not_block_health_or_tasks(monkeypatch: pytest.Monk
                 release.set()
             return size
 
-    monkeypatch.setattr(Conversations, "disconnect", blocked)
+    monkeypatch.setattr(ModelSessions, "disconnect", blocked)
     monkeypatch.delenv("ALDER_APP_DATA", raising=False)
     reader = io.BytesIO(
         b'{"id":1,"command":"disconnect_model","protocol":1}\n'
@@ -365,3 +365,43 @@ def test_slow_model_lane_does_not_block_health_or_tasks(monkeypatch: pytest.Monk
         3,
         1,
     ]
+
+
+def test_v2_history_backup_and_repeat_open(tmp_path: Path) -> None:
+    path = tmp_path / "tasks.sqlite3"
+    store = TaskStore(path)
+    store.close()
+    with sqlite3.connect(path) as db:
+        db.executescript("""
+            DROP TABLE reply_timings;
+            DROP TABLE model_receipts;
+            INSERT INTO messages(owner,id,seq,text,answer,turn)
+                VALUES ('chat','question',1,'sample','reply',1);
+            PRAGMA user_version=2;
+        """)
+    for _ in range(2):
+        store = TaskStore(path)
+        try:
+            assert store.db.execute("PRAGMA user_version").fetchone()[0] == 3
+            assert store.db.execute("SELECT answer FROM messages").fetchone()[0] == "reply"
+            assert store.db.execute("SELECT count(*) FROM reply_timings").fetchone()[0] == 0
+        finally:
+            store.close()
+    (backup,) = tmp_path.glob("tasks.sqlite3.v2.*.bak")
+    assert backup.stat().st_mode & 0o077 == 0
+    with sqlite3.connect(backup) as original:
+        assert original.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert original.execute("SELECT text FROM messages").fetchall() == [("sample",)]
+
+
+def test_upgrade_rolls_back_incompatible_store(tmp_path: Path) -> None:
+    path = tmp_path / "tasks.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.executescript("CREATE TABLE messages (data TEXT); PRAGMA user_version=2;")
+        db.execute("INSERT INTO messages VALUES ('keep')")
+    with pytest.raises(sqlite3.OperationalError):
+        TaskStore(path)
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("SELECT * FROM messages").fetchall() == [("keep",)]
+        assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='reply_timings'").fetchall()
