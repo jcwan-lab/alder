@@ -493,7 +493,7 @@ function useStateModel() {
   // Only the first successful exchange may suggest a title. It never renames a project.
   async function nameConversation(id: string, session: string, question: string, stored: boolean) {
     const excerpt = titleExcerpt(question);
-    if (!excerpt) return;
+    if (!excerpt || !desktopState.read().save) return;
     try {
       const result = await sendMessage({
         session, conversation_id: tasks.key(), turn: 1, text: titleRequest(excerpt), one_shot: true,

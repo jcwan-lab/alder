@@ -5,7 +5,7 @@ import { detail } from "../../app/navigation/paths";
 import type { Project } from "../../core/preview/research";
 import { MessageComposer } from "./MessageComposer";
 
-export function WorkbenchView({ project, initialQuestion }: { project?: Project; initialQuestion?: string }) {
+export function WorkbenchView({ project }: { project?: Project }) {
   const { say } = useDesk();
   const location = useLocation();
   return (
@@ -27,7 +27,7 @@ export function WorkbenchView({ project, initialQuestion }: { project?: Project;
         </section>
       </div>
       <div className="compose-bottom">
-        <MessageComposer key={location.key} project={project} initialQuestion={initialQuestion} />
+        <MessageComposer key={location.key} project={project} />
       </div>
     </div>
   );

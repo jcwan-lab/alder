@@ -459,8 +459,8 @@ export function ProjectWizard(props: WizardProps) {
             </div>
             <p>
               {say(
-                "Pick an idea or ask your own question. Sending it creates a project.",
-                "确认后，可以挑一个建议或直接提问。发送第一条消息时会自动创建项目。",
+                "Pick an idea or start a new project. Enter a project name before you start chatting.",
+                "确认后，选择一个建议或新建项目。给项目起个名字，就可以开始会话了。",
               )}
             </p>
           </>

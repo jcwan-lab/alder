@@ -30,9 +30,7 @@ export function MessageComposer({
   chatId,
   project,
   insertRef,
-  initialQuestion,
 }: {
-  initialQuestion?: string;
   chatId?: string;
   project?: Project;
   insertRef?: Ref<InsertDraft>;
@@ -50,7 +48,7 @@ export function MessageComposer({
     local.choices.setScope(scope);
   }, [scope, local.choices.setScope]);
   const linked = stations.find((s) => s.id === project?.stationId);
-  const task = linked && workspaceOrigin(linked) === "existing_folder";
+  const task = !chatId && linked && workspaceOrigin(linked) === "existing_folder";
   const folder = desktop && linked?.folder ? linked.id : undefined;
   const access = folder ? workspaceAccess.get(folder) : undefined;
   const blocked =
@@ -88,7 +86,7 @@ export function MessageComposer({
   }, [owner]);
   const occupied = local.blocked(chatId);
 
-  const [text, changeText] = useState(() => projectDrafts.current.get(scope) ?? initialQuestion ?? "");
+  const [text, changeText] = useState(() => projectDrafts.current.get(scope) ?? "");
   const [method, setMethod] = useState<"menu" | "slash" | "guide" | "selected" | null>(null);
   const menuOpen = researchPresetsEnabled && (method === "menu" || method === "slash");
   const research = researchPresetsEnabled && (method === "guide" || method === "selected");
@@ -97,7 +95,7 @@ export function MessageComposer({
   const [source, setSource] = useState<DraftSource>(() =>
     movedDraft.current?.scope === scope
       ? movedDraft.current.source
-      : projectDrafts.current.get(scope) ? "restored" : initialQuestion ? "project" : "typed",
+      : projectDrafts.current.get(scope) ? "restored" : "typed",
   );
   useEffect(() => {
     if (movedDraft.current?.scope === scope) movedDraft.current = undefined;

@@ -83,7 +83,7 @@
 1. 从[个人工作站](../../apps/web/src/features/workspaces/ProjectsView.tsx)选择「从零开始」，使用默认的自定义方向或选择模板，填写名称。两个独立的选填框分别问「你做的是什么？」和「你的目标是什么？」。在[共创步骤](../../apps/web/src/features/workspaces/ProjectCoach.tsx)说明在做什么、希望长期得到什么帮助、喜欢怎样的回答。三项都选填，可以多选回答偏好。连接本机模型后可发送补充、撤回建议或直接修改。确认之前不会登记工作站。
 2. 从工作站或全局新建会话选择工作站后，先[填写项目名称](../../apps/web/src/features/workspaces/NewProjectDialog.tsx)，确认后进入空白会话。推荐问题只填入可编辑草稿。项目沿用创建时的默认设置，首轮回复后模型只为会话拟题。
 3. 在[项目概览](../../apps/web/src/features/workspaces/ProjectHome.tsx)发起会话。推荐问题只填草稿，「本次参考」选择本轮要提交的字段和片段。侧栏「项目」可展开各自的会话，下方「最近」平铺最近五条，包含独立会话。「最近」默认展开，点击标题仅收起或展开列表。两处指向同一条记录。
-4. 在[报告末尾](../../apps/web/src/features/workspaces/ReportWorkspace.tsx)可新建项目、加入已有项目或仅本次。选择工作站后仍然先提问，首问提交并建好项目才关联报告。退出草稿不会撤销工作站或关联报告。
+4. 在[报告末尾](../../apps/web/src/features/workspaces/ReportWorkspace.tsx)可新建项目、加入已有项目或仅本次。从报告新建项目时，选择工作站、填写项目名并确认后即关联报告。取消创建保留原报告。
 
 [两层推荐](../../apps/web/src/core/preview/recommendations.ts)分开处理。在「我的动画工作室」工作站可以看到「创意灵感库」「同行研究」「运营复盘」等项目。进入「创意灵感库」才看到「这周有哪些能马上拍的短视频点子？」。点击后还能修改，发送前不会创建会话。
 

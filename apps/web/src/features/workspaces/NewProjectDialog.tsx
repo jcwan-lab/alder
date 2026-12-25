@@ -63,7 +63,12 @@ export function NewProjectDialog({ station, reportId, reportTitle, close, create
         if (!pending) close();
       }}
     >
-      <form onSubmit={(event) => { event.preventDefault(); void create(); }}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
         <h2>{title}</h2>
         <small>{station.name}</small>
         <label className="profile-field">
@@ -82,13 +87,21 @@ export function NewProjectDialog({ station, reportId, reportTitle, close, create
           />
         </label>
         {reportTitle && <small>{say("Link report · ", "关联报告 · ")}{reportTitle}</small>}
-        {failed && <small role="alert">{say("Could not create. Check the name and retry.", "创建失败，请检查名称后重试。")}</small>}
+        {failed && (
+          <small role="alert">
+            {say("Could not create. Check the name and retry.", "创建失败，请检查名称后重试。")}
+          </small>
+        )}
         <div className="row">
           <button type="button" className="subtle" disabled={pending} onClick={close}>
             {say("Cancel", "取消")}
           </button>
           <button type="submit" className="primary" disabled={!name || pending}>
-            {pending ? say("Creating…", "正在创建…") : task ? say("Create task", "创建任务") : say("Create project", "创建项目")}
+            {pending
+              ? say("Creating…", "正在创建…")
+              : task
+                ? say("Create task", "创建任务")
+                : say("Create project", "创建项目")}
           </button>
         </div>
       </form>

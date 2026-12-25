@@ -36,8 +36,8 @@ export function ReportWorkspace({ report }: { report: Report }) {
           </div>
           <p>
             {say(
-              "Add this report to an existing project or link it when you send the first message in a new one.",
-              "加入已有项目，或新建项目并在发送第一条消息时关联这份报告。",
+              "Add this report to an existing project or name a new project to link it on creation.",
+              "选择已有项目，或填写新项目名称，创建时关联这份报告。",
             )}
           </p>
         </>

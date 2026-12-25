@@ -23,7 +23,8 @@ export function conversationTitle(excerpt: string, response = "") {
     .replace(/^["“「《]|["”」》]$/gu, "")
     .trim();
   if (
-    chatTitle(proposed) && Array.from(proposed).length <= 60 &&
+    chatTitle(proposed) &&
+    Array.from(proposed).length <= 60 &&
     safeExcerpt(proposed) &&
     !/[\p{Cc}\p{Cf}<>`#*]/u.test(proposed)
   )

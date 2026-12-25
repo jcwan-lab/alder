@@ -21,6 +21,7 @@ import {
   Pencil,
   Plus,
 } from "lucide-react";
+import { choiceKey } from "../../app/useModelChoices";
 import { useDesk } from "../../app/Workspace";
 import { detail, paths, reportPath } from "../../app/navigation/paths";
 import { studyStatus } from "../../core/preview/taskView";
@@ -41,11 +42,11 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
   const newChat = useMatch(paths.projectChat);
   const starting = useMatch(paths.newProject);
   const location = useLocation();
-  const { say, label, stations, projects, reports, stationError, restoreStations } = useDesk();
+  const { say, label, stations, projects, reports, stationError, restoreStations, projectDrafts, movedDraft } = useDesk();
   const [open, setOpen] = useState(false);
   if (projectId) {
     const project = projects.find((p) => p.id === projectId);
-    if (project && newChat) return <WorkbenchView key={location.key} project={project} initialQuestion={location.state?.question} />;
+    if (project && newChat) return <WorkbenchView key={location.key} project={project} />;
     return project ? (
       <ProjectHome key={project.id} project={project} chatsOnly={chatsOnly} />
     ) : (
@@ -67,7 +68,14 @@ export function ProjectsView({ chatsOnly = false }: { chatsOnly?: boolean }) {
             reportId={report?.id}
             reportTitle={report && label(report.title)}
             close={() => void go(detail("station", station.id), { replace: true })}
-            created={(id) => void go(detail("projectChat", id), { replace: true, state: { question } })}
+            created={(id) => {
+              if (typeof question === "string" && question) {
+                const scope = choiceKey(undefined, id);
+                projectDrafts.current.set(scope, question);
+                movedDraft.current = { scope, source: "project" };
+              }
+              void go(detail("projectChat", id), { replace: true });
+            }}
           />
         </>
       );

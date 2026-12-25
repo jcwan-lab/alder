@@ -117,7 +117,7 @@ export function FolderHome({ station }: { station: Station }) {
         ) : (
           <Link className="folder-empty" to={start} state={{ question }}>
             <span>
-              <strong>{say("Start with a question", "从一个问题开始")}</strong>
+              <strong>{say("Create a task with a suggested question", "新建任务并带入示例问题")}</strong>
               <small>{question}</small>
             </span>
             <ChevronRight size={16} />
