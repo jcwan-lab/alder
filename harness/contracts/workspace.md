@@ -1,6 +1,6 @@
 # 项目上下文与保存契约草案
 
-**双路径目标**　[ADR-0021](../decisions/0021-workspace-origins.md) 定义创建来源 `WorkspaceOrigin`，取值 `existing_folder`、`from_scratch`。服务按创建流程确定，兼容现有 `blank` 和已核验的持久登记记录，不能从当前目录可达性、模板或名称推断。旧记录无法判定时保留原 ID 和通用入口，提示核对，不新增授权。目录工作站的「任务」沿用项目 ID，执行任务另用 Run ID。
+**双路径已接入（v1.1.0）**　[ADR-0021](../decisions/0021-workspace-origins.md) 定义创建来源 `WorkspaceOrigin`，取值 `existing_folder`、`from_scratch`。服务按创建流程确定，兼容现有 `blank` 和已核验的持久登记记录，不能从当前目录可达性、模板或名称推断。旧记录无法判定时保留原 ID 和通用入口，提示核对，不新增授权。两条路径在界面均统一使用「新建项目」承接 Project，一次实际执行另用 Run ID。
 
 ## M2.1 个人工作站只读注册
 
@@ -10,9 +10,11 @@
 2. 选定即登记。前端用 `workspace_id`、目录名（最长 60 个 UTF-16 单元）和 `custom` 模板直接提交，`editing=false`、`allow_search=true`。空白工作站及编辑请求不得授予检索权限。忽略文件片段，不请求模型，不触发项目创建。空白工作站另走共创和预览。
 3. `save_workspace` 首次登记时核对目录身份和文件版本。拒绝重复目录、过期或失效的选择。编辑时仅更新已有设置。SQLite 保存标识、目录路径及身份、名称和已确认的设置，不另存原始片段。重启通过 `list_workspaces` 分页加载，不返回绝对路径。目录身份匹配才可恢复已授权的只读检索。
 
-## M1 项目身份和 M2.1 会话恢复
+## M1 项目身份、M2.1 会话恢复与完整删除
 
-用户确认后，`delete_project` 只接收项目 ID、父工作站 ID 和修订号。三者匹配才删除项目记录、项目偏好和记忆确认记录，保留创建请求 ID 防止旧请求重放。删除会使已授权的上下文失效。桌面解除会话与报告的关联，旧轮次不自动加入普通会话的上下文。工作站与磁盘文件保持原样。
+- **删除项目**：用户确认后，`delete_project` 只接收项目 ID、父工作站 ID 和修订号。三者匹配才删除项目记录、项目偏好和记忆确认记录，保留创建请求 ID 防止旧请求重放。删除会使已授权的上下文失效。桌面解除会话与报告的关联，旧轮次不自动加入普通会话的上下文。工作站与磁盘文件保持原样。
+- **删除工作站（v1.1.0）**：用户确认后，`delete_workspace` 仅接收 `workspace_id`，在同一 SQLite 事务中原子删除工作站及其下属 `local_projects`、`deleted_project_requests`、`memory_confirmations`、`scope_type='workspace'` 与子 `'project'` 的 `preferences` 和 `workspace_search_access`，撤销内存检索令牌并递增 `context_epoch`。Rust 校验返回 `workspace_id` 一致；磁盘文件夹与用户文件**绝不被修改或删除**。
+- **删除会话（v1.1.0）**：用户确认后，`delete_conversation` 接收 `conversation_id`；若存在活动文件任务则拒绝删除，否则清除 SQLite 中的消息与自定义标题并更新桌面索引，不触碰用户文件。
 
 已关联目录的工作站通过 [save_project 与 list_projects](../../apps/web/src/core/ipc/projects.ts)保存及恢复下属项目设置。`project_id` 对应下文目标契约的项目主键。`station_id` 来自上方工作站注册，编辑要核对父工作站和项目版本。M2.1 通过[桌面记录](../architecture/desktop-storage.md)按项目 ID 恢复已保存的会话与报告关联。M2.2 起无目录工作站以 `blank=true` 与幂等创建标识申请持久身份，旧编号经迁移重绑。详见[记忆契约](memory.md)。
 
@@ -67,7 +69,7 @@
 
 例如用户创建「内容灵感」项目，首轮讨论露营选题。模型可以给会话起名「新手露营选题」，项目名始终由用户决定。
 
-- [创建流程](../../apps/web/src/features/workspaces/NewProjectDialog.tsx)要求用户填写名称。确认后创建项目或任务并进入会话，取消不创建。保存失败时同名重试复用请求标识。关联的报告不拼入首问。
+- [创建流程](../../apps/web/src/features/workspaces/NewProjectDialog.tsx)要求用户填写名称。确认后创建项目并进入会话，取消不创建。保存失败时同名重试复用请求标识。关联的报告不拼入首问。
 - 首轮成功后按[命名规则](../../apps/web/src/core/preview/conversationNaming.ts)检查首问全文，使用前 400 个字符。仅在开启本机保存且已连接时，通过独立的 `one_shot` 调用连接的默认模型。只传命名指令与首问片段，不附加回答、工作站资料或其他轮次。
 - 临时会话、受限消息、表格和疑似凭据跳过命名。请求失败时保留首问，格式无效时取本地摘要。自动标题只写入未改名的会话，SQLite 使用 `only_if_untitled` 条件写入，避免覆盖用户改名。
 

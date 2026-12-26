@@ -1,14 +1,14 @@
 # 1.1.0 · 个人工作站与项目协作
 
-**四阶段已推进到 M3 本地验收。** 先按[整体验收清单](acceptance.md)走查项目、来源和遗忘。原生交互与真实模型结果需另行登记。
+**已合并 `main` 并发布 `v1.1.0` 标签。** 完整自动化测试、打包自检与本机 Gemini 实测记录见[验证记录](../../workflows/verification.md)，手工回归路径见[整体验收清单](acceptance.md)。其余云端与本机服务实机账号回归保留为持续核验项。
 
 空白创建走共创与预览，已有文件夹选定即注册。两条路径最终都可直接提问。侧栏选工作站或沿用当前工作站，用户填写项目名并确认创建，模型根据首问为会话拟题。开发者可直接沿用原 IDE，作者可按需进入「背景与偏好」，办公用户先看资料来源。参见[两种起点与三类场景](../../architecture/workspace.md)。
 
-**M3 双路径已接入，完成合成样本走查。** 已有文件夹突出「新建任务」与来源，背景编辑收进设置。从零开始保留共创与「新建项目」。两者均用首问建立 Project。目录撤权后保留原入口与历史，身份不变。成果和真实文件写入留给下一版。
+**M3 双路径与终版体验已交付。** 已有文件夹突出「新建项目」与只读来源，背景编辑收进设置；从零开始保留共创与「新建项目」，两者统一用「项目」组织会话。交互式对话不注入 ALDER 人设 System Prompt，支持端到端流式回答、实时思考时间线（思考原文不落盘、不回灌历史）、会话内思考强度切换、用户可配输出 Token 上限（256–16,384，默认 8,192）与清晰截断续写提示，以及会话/项目/工作站的级联删除（不修改磁盘文件）。目录撤权后保留原入口与历史，身份不变。成果和真实文件写入留给 [1.2.0](../release_1.2.0/README.md)。
 
 - [回复下的建议](../../../apps/web/src/features/memory/MemoryHint.tsx)默认来自 [Python 规则](../../architecture/memory-service.md)。使用已连接模型提取和比对旧字段需分别授权。书签支持[手动选段](../../../apps/web/src/features/memory/RememberDetails.tsx)。真实端点与模拟测试分开[登记](../../workflows/verification.md)。
 - 报告的「下次也这样看」、偏好管理和待审版本检查已有实现。项目事实、工作站偏好和目录规则分开保存。详细字段见[记忆契约](../../contracts/memory.md)。
-- M2.1 已接入四家服务的[模型和推理选项](../../architecture/model-providers.md)，模拟测试通过。账号权限和实际服务档待实测。M2.2–M2.5 已接入[本机预算](../../architecture/context-engineering.md)、按轮选材和[接收端核对](../../architecture/model-gateway.md)。M3 已接入共享服务的版本失效检查。
+- M2.1 已接入四家服务的[模型和推理选项](../../architecture/model-providers.md)，模拟测试全部通过，Gemini 已完成本机原生流式、思考时间线与上限截断实测；OpenAI / DeepSeek / Claude / Ollama 实机账号档位待持续登记。M2.2–M2.5 已接入[本机预算](../../architecture/context-engineering.md)、按轮选材和[接收端核对](../../architecture/model-gateway.md)。M3 已接入共享服务的版本失效检查及完整删除链路。
 
 [开发步骤](roadmap.md) · [学习练习](learning.md) · [版本总览](../README.md)
 

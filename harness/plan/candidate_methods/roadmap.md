@@ -1,6 +1,6 @@
 # 候选 · 开发方案
 
-**暂缓。** 按 [ADR-0020](../../decisions/0020-workspace-first.md)，当前只推进[个人工作站四阶段](../release_1.1.0/roadmap.md)。以下是保留的候选设计和历史基线，不作为 1.1.0 或 1.2.0 依赖，M1–M8 只在本候选内编号。
+**暂缓。** 按 [ADR-0020](../../decisions/0020-workspace-first.md) 与 [ADR-0021](../../decisions/0021-workspace-origins.md)，[1.1.0 个人工作站](../release_1.1.0/README.md)已发布，下一阶段主线为[1.2.0 项目成果与受控变更](../release_1.2.0/README.md)。以下是保留的候选设计和历史基线，不作为 1.1.0 或 1.2.0 依赖，M1–M8 只在本候选内编号。
 
 [版本范围与验收](README.md) · [对应学习清单](learning.md) · [版本总览](../README.md) · [目标目录](../../architecture/desktop-modules.md) · [页面路由](../../architecture/desktop-navigation.md)
 

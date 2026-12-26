@@ -2,7 +2,7 @@
 
 **M5–M6 兼容练习**　模拟从一份归档报告另存成果再改写。分别列出原任务证据、成果版本与用户确认记录，检查撤权后无法从副本恢复受限来源。
 
-**暂缓。** 按 [ADR-0020](../../decisions/0020-workspace-first.md)，当前只推进[个人工作站四阶段](../release_1.1.0/roadmap.md)。以下是保留的候选设计和历史基线，不作为 1.1.0 依赖。
+**暂缓归档（不建 1.0.1 发布分支）。** 按 [ADR-0020](../../decisions/0020-workspace-first.md) 与 [ADR-0021](../../decisions/0021-workspace-origins.md)，[1.1.0 个人工作站](../release_1.1.0/README.md)已发布，下一阶段主线为[1.2.0 项目成果与受控变更](../release_1.2.0/README.md)。以下是保留的候选设计和历史基线，不作为 1.1.0 或 1.2.0 依赖。
 
 [同编号开发方案](roadmap.md) · [预设与引导](../../architecture/research-experience.md) · [技术架构](../../architecture/research-runtime.md) · [验收样例](evaluation.md)
 

@@ -4,9 +4,9 @@
 
 ## 本机运行与沙箱范围
 
-ALDER 是本地优先的个人桌面智能助手，首版用 Tauri 2 承载 React，Python Sidecar 通过私有管道处理任务。处理用户文件时仅在用户显式授权的 `SandboxRoot` 目录内工作。任何 Agent 运行时工具都不允许直接执行磁盘写操作、访问 `SandboxRoot` 之外的路径，或静默上传本地文件内容到除用户配置模型端点外的外部服务。核心原则见[首份架构决策](harness/decisions/0001-local-first-and-read-write-isolation.md)。
+ALDER 是本地优先的个人桌面智能助手，采用 Tauri 2 承载 React，Python Sidecar 通过私有管道处理任务。处理用户文件时仅在用户显式授权的 `SandboxRoot` 目录内工作。任何 Agent 运行时工具都不允许直接执行磁盘写操作、访问 `SandboxRoot` 之外的路径，或静默上传本地文件内容到除用户明确授权的模型端点外的外部服务。核心原则见[首份架构决策](harness/decisions/0001-local-first-and-read-write-isolation.md)。
 
-[1.0.0 M1](harness/plan/release_1.0.0/m1.md) 已提供可独立测试的 Python 执行器，[M2](harness/plan/release_1.0.0/m2.md) 已验证三项只读工具。桌面已按 [ADR-0004](harness/decisions/0004-desktop-sidecar.md) 接通健康检查、合成票据巡检和[可选本机纯文本对话](harness/plan/release_1.0.0/m3-chat.md)。默认演示模式。普通聊天不创建文件任务。原合成巡检保留演示审批，另有[会话恢复和实际文件审批](harness/plan/release_1.0.0/m4-filing.md)。展开 [Agent Runtime、Agent Loop 与工具](harness/architecture/agent-runtime.md) 查看分层。界面默认英文，可切换简体中文，新增文案需同时提供两种语言。[版本计划](harness/plan/README.md)区分 1.0.0 至 1.5.0 的目标。以[自由会话和分步引导](harness/architecture/guided-conversation.md)为主入口，会话可关联零到多个任务，文件整理是首个应用场景。按 [ADR-0002](harness/decisions/0002-personal-desktop-assistant.md) 复用一个任务服务，按 [ADR-0003](harness/decisions/0003-langchain-langgraph.md) 使用 LangChain 与 LangGraph。记忆、Skill、MCP、桌面通知和图恢复都不能代替用户对当前文件计划的批准。
+当前基线为已发布的 **`v1.1.0`（个人工作站与项目协作）**，下一步主线为 [1.2.0 项目成果与受控变更](harness/plan/release_1.2.0/README.md)。以[自由会话和个人工作站](harness/architecture/workspace.md)为主入口（按 [ADR-0020](harness/decisions/0020-workspace-first.md) / [ADR-0021](harness/decisions/0021-workspace-origins.md)，已有目录与空白共创共用 `Station → Project → Conversation` 模型，界面统一以「项目」组织会话）。日常交互对话**不注入 ALDER 助手人设 System Prompt**，保持原生模型能力；支持本机与四家云端模型（Gemini / OpenAI / DeepSeek / Claude）的端到端流式回答、实时思考时间线（思考原文不落盘、不回灌历史）、会话内动态思考档位、用户可配输出 Token 上限、分层记忆确认，以及会话/项目/工作站级联删除（不触碰用户磁盘文件）。界面默认英文，可切换简体中文，新增文案需同时提供两种语言。原 [1.0.0](harness/plan/release_1.0.0/README.md) 的只读工具、沙箱执行器与存量文件审批（[M4](harness/plan/release_1.0.0/m4-filing.md)）继续保留为安全基线与回归；展开 [Agent Runtime、Agent Loop 与工具](harness/architecture/agent-runtime.md) 查看分层。按 [ADR-0002](harness/decisions/0002-personal-desktop-assistant.md) 复用一个任务服务，按 [ADR-0003](harness/decisions/0003-langchain-langgraph.md) 使用 LangChain 与 LangGraph，按 [ADR-0004](harness/decisions/0004-desktop-sidecar.md) 维持桌面私有管道架构。记忆、Skill、MCP、桌面通知和图恢复都不能代替用户对当前文件计划的批准。
 
 ## 写 Markdown 时，先考虑读者
 

@@ -2,9 +2,9 @@
 
 **先决定本轮应该看到哪些内容，再选择怎样发送。** 缓存命中可以节约计算。ALDER 不能靠命中数推断模型已经看过哪份材料，也不能预先删掉猜测会命中的前缀。
 
-当前 [LocalChat](../../src/alder/models/local_chat.py) 支持[本机回环地址和四家固定 HTTPS 端点](../../src/alder/contracts/settings.py)。Gemini、OpenAI 和 DeepSeek 共用 Chat Completions，Claude 使用 Messages。每次连接云端需明确同意。密钥只用于授权请求头，不跟随重定向。[会话服务](../../apps/sidecar/services/conversations.py)和[上下文裁剪](../../src/alder/context/conversation.py)最多带六轮历史，系统指令、历史与当前问题共享 12,000 字符。目前没有云端会话、供应商缓存统计或滚动摘要。[目录和单轮选项](../contracts/model-gateway.md)已实现。容量复算、统一清单与云端状态仍按 [ADR-0016](../decisions/0016-model-gateway.md) 推进。
+当前 [LocalChat](../../src/alder/models/local_chat.py) 支持[本机回环地址和四家固定 HTTPS 端点](../../src/alder/contracts/settings.py)及端到端 SSE 流式输出（非流式端点自动降级）。Gemini、OpenAI 和 DeepSeek 共用 Chat Completions，Claude 使用 Messages。每次连接云端需明确同意。密钥只用于授权请求头，不跟随重定向，且流式输出经过滑动窗口密钥防泄露检测。[会话服务](../../apps/sidecar/services/conversations.py)和[上下文组装](../../src/alder/context/window.py)在交互式对话中**不注入 ALDER 人设 System Prompt**（多轮历史以原生 user/assistant 消息对发送，参考资料用中立 `<references>` 附于当轮用户消息），最多带六轮完整历史，支持用户可配输出 Token 上限（256–16,384，默认 8,192）与思考/正文分流（思考过程仅前端实时展示，不落盘、不回灌历史）。目前没有云端会话、供应商缓存统计或滚动摘要。[目录、流式与单轮选项](../contracts/model-gateway.md)已实现。跨六轮动态扩窗、云端状态与显式缓存仍按 [ADR-0016](../decisions/0016-model-gateway.md) 留作后续演进。
 
-**M3 现状**　聊天按当轮选择发送，获准的自动记忆提取使用同一型号。命名、共创、选段润色、查找建议和整理背景使用当前连接的默认模型，各自独立发起。主回复展示估算，模型返回服务档时单独展示。后文的分用途独立配置、云端续接和缓存统计仍是目标。
+**v1.1.0 现状**　聊天按当轮选择、思考强度与 `max_tokens` 流式发送，获准的自动记忆提取使用同一型号。命名、共创、选段润色、查找建议和整理背景使用当前连接的默认模型，各自独立发起（`one_shot`）。主回复展示估算、截断原因与耗时，模型返回服务档时单独展示。后文的分用途独立配置、云端续接和缓存统计仍是后续目标。
 
 ## M2.1 先把连接和每轮选择分开
 

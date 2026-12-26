@@ -24,11 +24,13 @@ React 通过 `invoke("health")` 调用 Rust，不接收程序路径、脚本或�
 
 `inspect_sample` 与 `health` 共用封闭的请求格式，不接受目标、目录或任何扩展字段。返回四项合成文件名、抽读证据、重复标记和工具调用数。Rust 逐项核对命令、ID、名称和数量。`choose_folder_label` 只在 macOS 选择并回显末级名称，不签发授权，也不进入 Python。
 
-## M5 会话名称
+## M5 会话名称与完整删除（v1.1.0）
 
 [桌面端](../../apps/web/src/core/ipc/filing.ts)仅对已有保存记录的会话调用 `rename_conversation`。请求与成功回执均为 [ConversationTitle](../../src/alder/contracts/filing.py)，含 `conversation_id` 和 `title`。名称去掉首尾空白后限 1 至 80 个 Unicode 码点，拒绝控制字符和换行。Rust 校验返回的会话 ID 与名称，失败时界面保留原名称。
 
 [历史存储](../../src/alder/storage/history.py)在打开本机数据库时补建独立的 `conversation_titles` 表，按已有会话 ID 更新名称。`list_conversations` 的摘要增加可空字段 `title`，无自定义名称时沿用原有标题。改名不新增消息，不改变最近活动顺序。项目会话和演示会话的名称随已保存问答恢复。纯临时会话只更新窗口内状态。
+
+**会话与工作站删除**　桌面已接入 `delete_conversation`（[filing.ts](../../apps/web/src/core/ipc/filing.ts)）与 `delete_workspace`（[workspaces.ts](../../apps/web/src/core/ipc/workspaces.ts)），均需用户弹窗确认并校验返回 ID 一致。`delete_conversation` 拒绝删除存在活动文件任务的会话，否则清除本机 SQLite 消息与标题记录。`delete_workspace` 在同一 SQLite 事务中级联清理工作站、下属 `local_projects`、`deleted_project_requests`、`memory_confirmations`、`workspace` 与子 `project` 范围的 `preferences` 及 `workspace_search_access`，撤销内存令牌并递增 `context_epoch`。所有删除仅清理 ALDER 本机私有记录，**永不修改或删除用户磁盘文件**。详见[工作站契约](workspace.md)。
 
 **桌面记录**　[前端](../../apps/web/src/core/ipc/desktop.ts)调用 [Tauri](../../apps/web/src-tauri/src/desktop_store.rs) 的 `load_desktop` 和 `save_desktop`，不经过模型或 Agent 工具。前者仅在无记录时返回空值。后者接收版本、上次修订号及[界面数据](../architecture/desktop-storage.md)，成功返回新修订号。固定文件上限 64 MiB。损坏、过大、版本未知或并发冲突时中止写入并显示告警，不接受路径参数。
 
@@ -46,14 +48,16 @@ M2.1 起，[原生配置管理](../../apps/web/src-tauri/src/profiles.rs)通过�
 | --- | --- | --- |
 | `test_connection` | `provider`、`endpoint`、`model` 和可选 `api_key`，通过私有管道交给 Sidecar。默认限回环地址，四家云端服务各自只允许[指定 HTTPS 端点](../../src/alder/contracts/settings.py)并要求密钥 | 固定探针成功后返回新 `session` |
 | `list_models` | `session`，仅限指定的已授权云端或本机连接 | `session`、`revision`、`ttl` 和文本模型列表 |
-| `send_message` | `session`、`conversation_id`、`turn`、`text`，选择保存另带 `request_id`，编辑器单次调用使用 `one_shot=true`，项目聊天可带 `memory` 绑定。普通与项目聊天可带 `selection` | 原会话 ID、轮次、助手文本和可选 `receipt`、`timing` |
+| `send_message` | `session`、`conversation_id`、`turn`、`text`，可选 `max_tokens`（256–16,384，默认 8,192）；选择保存另带 `request_id`，编辑器单次调用使用 `one_shot=true`，项目聊天可带 `memory` 绑定。普通与项目聊天可带 `selection` | 流式阶段推送 `chunk` / `thinking` / `step` 帧（经 Tauri `Channel<StreamEvent>`），结束返回原会话 ID、轮次、助手文本和可选 `receipt`、`timing` |
 | `suggest_memory` | [轮次引用或规则演示](memory.md)，含请求标识、项目、父工作站和修订 | 返回同一请求和项目范围、来源引擎与 0–3 条建议 |
 | `disconnect_provider` | `session`，桌面通过 `disconnect_model({payload: {session}})` 调用 | `disconnected=true`，仅清除此连接的临时上下文 |
 | `disconnect_model` | 无参数的兼容命令 | `disconnected=true`，断开全部连接 |
 
-[回复计时](../../src/alder/contracts/model_options.py)的 `completed_at_ms` 是完成时刻的 Unix 毫秒数，`elapsed_ms` 用单调时钟测量上下文组装至获得回复的耗时。单次编辑器请求不计时。仅在用户选择保存问答时将时间与回答一起写入 SQLite。重试已完成的请求复用原时间，兼容缺少计时的旧消息。
+[回复计时](../../src/alder/contracts/model_options.py)的 `completed_at_ms` 是完成时刻的 Unix 毫秒数，`elapsed_ms` 用单调时钟测量上下文组装至获得回复的耗时，同时可记录 `truncated`、`truncated_in_thought` 与本轮生效的 `max_tokens`。单次编辑器请求不计时。仅在用户选择保存问答时将时间与回答一起写入 SQLite。重试已完成的请求复用原时间，兼容缺少计时的旧消息。
 
-编辑器使用可选布尔字段 `one_shot`，默认关闭。开启时仅允许 `turn=1` 且没有保存请求 ID。沿用连接检查、文本长度和应答关联校验。Sidecar 不读取、不推进任何会话，不占用会话名额，也不持久化。即使复用既有会话标识，模型也只接收系统说明和本次请求。
+**流式推送与思考隐私**　普通与项目聊天通过 Sidecar 流式 NDJSON 帧（`StreamChunk`、`StreamThinking`、`StreamStep`）与 Tauri 2 `Channel<StreamEvent>` 实时推送，并按帧重置空闲超时。流式回复与思考文本经过滑动窗口密钥防泄露检测。思考过程原文仅用于当前界面实时展示时间线，**归档（`desktop.json`）与 SQLite 均不落盘，也不回灌后续模型历史**。交互式对话不注入 ALDER 助手人设 `SystemMessage`，多轮历史以原生 user/assistant 消息对发送，参考资料用中立 `<references>` 附于当轮用户消息。
+
+编辑器使用可选布尔字段 `one_shot`，默认关闭。开启时仅允许 `turn=1` 且没有保存请求 ID。沿用连接检查、文本长度和应答关联校验。Sidecar 不读取、不推进任何会话，不占用会话名额，也不持久化。即使复用既有会话标识，单次内部调用也只接收对应任务指令和本次请求。
 
 两种 ID 均为 32 位小写十六进制字符串。新建桌面会话使用持久标识，旧示例路由在本窗口映射到独立 ID。输入 1–12,000 字符，回答 1–24,576 字符，均拒绝纯空白。轮次从 1 开始，最多 1,000,000。同一会话串行，最多两路聊天并行。保留最多 64 个活动会话缓存，可回收空闲项。传入 `review` 的会话从本次核验的上下文重建。相同会话最近一轮原文重发复用原结果，其他乱序请求或失效连接返回 `session_expired`。模型失败返回 `model_unavailable`，不回显服务错误或正文。这两种业务错误均不破坏管道。主动保存的问答按请求 ID 跨重启去重。
 

@@ -9,7 +9,8 @@
 1. **禁止给 Agent Runtime 暴露任何磁盘写工具**：文件巡检只绑定获准的只读工具，可产出结构化 `ChangePlan`。规划中的[研究任务](../architecture/research-runtime.md)只产出结果与证据。两者都禁止直接调用 `os.rename`、`shutil.move`、`unlink` 或写入目标目录。
 2. **禁止裸路径操作**：所有本地文件读取与写入都必须经由统一的 `SandboxRoot` 路径解析器，先做 `realpath` 规范化并校验路径仍位于 `SandboxRoot` 之内，拦截软链逃逸与 `..` 路径穿越。
 3. **禁止未截断且未脱敏的原始大文本进入上下文**：抽读 PDF/文本/目录列表的工具必须在工具层施加硬长度上限、执行本地 PII 脱敏（默认开启，脱敏记录写入 Trace）并返回截断标记；原始片段经提炼沉淀为 `FileCard` 后必须从后续推理上下文中裁剪。
-4. **禁止无 `UndoLog` 的写入提交**：任何落地到磁盘的移动、重命名或目录创建，必须在提交前落盘可校验的 `UndoLog`，且支持逆序安全回滚。
+4. **禁止无 `UndoLog` 的写入提交**：任何落地到磁盘的移动、重命名、导出或文本补丁，必须在提交前落盘可校验的 `UndoLog`，且支持逆序安全回滚。`delete_workspace` / `delete_project` / `delete_conversation` 仅清理 ALDER 本机 SQLite 私有记录，严禁触碰用户磁盘文件。
+5. **禁止静默外发与思考隐私泄漏**：云端模型调用必须校验显式同意与固定 HTTPS 端点白名单；日常交互对话不注入 ALDER 人设 `SystemMessage`（仅单次内部 `one_shot` 助手保留任务指令）；实时思考过程原文仅限前端时间线展示，禁止写入 SQLite / `desktop.json` 或回灌后续历史。
 
 ## 二、枚举与严格类型约定
 
@@ -19,7 +20,7 @@ Python 和 TypeScript 均禁止在业务代码中散落魔法字符串或裸 `di
 - **Pydantic 契约基类**：
   - 外部入参与工具调用参数统一启用 `extra="forbid"`，拒绝未声明字段；
   - 内部 DTO、响应结构与 `ChangePlan` / `FileCard` / `UndoLog` 均采用强类型 Pydantic 模型，外部工具返回的动态结果在进入 Agent 状态前必须完成校验与归一化。
-- **桌面类型与语言** React 通过 `apps/web/src/core/ipc/` 调用具名命令，保持 TypeScript、Rust 和 Python 的字段一致。界面默认英文，可选简体中文。新增用户文案同步维护两种语言。
+- **桌面类型、控件与语言** React 通过 `apps/web/src/core/ipc/` 调用具名命令（流式输出走 Tauri `Channel<StreamEvent>`），保持 TypeScript、Rust 和 Python 的字段一致。下拉选择统一使用自定义无障碍组件 `apps/web/src/components/Select.tsx`，避免原生 `<select>` 风格割裂或在 `<dialog>` 内裁切。界面默认英文，可选简体中文，新增用户文案同步维护两种语言。
 - **分模块配置（Settings）**：禁止在业务代码中散落 `os.environ.get(...)`。所有环境变量（含 LLM API Key、模型端点、本机数据目录、默认上下文上限与步数上限）统一收敛在分模块 Settings 类中读取，且凭据禁止出现在日志、Trace 导出或 Eval 报告中。
 
 ## 三、分层与文件规模约束

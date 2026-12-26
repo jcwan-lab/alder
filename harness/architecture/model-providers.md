@@ -2,11 +2,11 @@
 
 **先在 Gemini 上完成一次完整的会话内切换，再依次验证 OpenAI、DeepSeek 和 Anthropic Claude。** 前三家复用兼容接口的通用处理，各自校验参数。Claude 单独适配原生协议。本机服务使用兼容的模型列表接口。
 
-桌面已接入下表四家，均通过[模拟检查](../workflows/verification.md)，尚未用真实账号验收。每家可保存一组配置，多家可同时连接。查询目录后按[具体型号与协议](../../src/alder/models/catalog.py)开放选项。本机 Ollama、vLLM 和 OpenAI compatible 先手填 ID 测试，展开分组时通过回环地址查目录。
+桌面已接入下表四家，均通过[模拟检查](../workflows/verification.md)，其中 **Gemini 已完成原生桌面真实账号的流式输出、思考时间线、档位切换与输出上限截断实测**；OpenAI、DeepSeek、Claude 与本机服务实机账号档位仍待持续登记。每家可保存一组配置，多家可同时连接。查询目录后按[具体型号与协议](../../src/alder/models/catalog.py)开放选项。本机 Ollama、vLLM 和 OpenAI compatible 先手填 ID 测试，展开分组时通过回环地址查目录。
 
 | 实施顺序与依据 | 模型发现 | 思考 | 加速 | 首批验收重点 |
 | --- | --- | --- | --- | --- |
-| 1. [Google Gemini](https://ai.google.dev/gemini-api/docs/openai) | 兼容接口 `/v1beta/openai/models` | `reasoning_effort`。3.1 Flash-Lite 可选 minimal、low、medium、high，不能强制关闭 | [Priority](https://ai.google.dev/gemini-api/docs/priority-inference) 用 `service_tier=priority`，可能回落到标准档 | 先跑通发现、切换与回执。3.1 Flash-Lite 验证四档、无关闭项，以及加速降级提示。 |
+| 1. [Google Gemini](https://ai.google.dev/gemini-api/docs/openai) | 兼容接口 `/v1beta/openai/models` | `reasoning_effort`（已覆盖 `gemini-3.1-flash-lite`、`gemini-2.5-pro*`、`gemini-3*-pro*` 如 `gemini-3.1-pro-preview`，不能强制关闭）；尝试透传 `google.thinking_config.include_thoughts` 展示思考流，HTTP 400 自动降级重试 | [Priority](https://ai.google.dev/gemini-api/docs/priority-inference) 用 `service_tier=priority`，可能回落到标准档 | 已完成真机流式、思考时间线与上限截断实测；持续验证多档位与加速降级提示。 |
 | 2. [OpenAI](https://platform.openai.com/docs/api-reference/models/list) | `/v1/models` | [Chat 用 reasoning_effort，Responses 用 reasoning.effort](https://platform.openai.com/docs/guides/reasoning)，仅选模型列明的档位 | [服务档](https://platform.openai.com/docs/guides/priority-processing)按接口版本映射 `service_tier`，核对 fast 或 priority | 先用 Chat Completions。检查切换型号后可选档位更新，旧参数不会带入。Responses 续接留到 M2.5。 |
 | 3. [DeepSeek](https://api-docs.deepseek.com/api/list-models) | `/models`，读取可用能力 | [thinking.type 与 reasoning_effort](https://api-docs.deepseek.com/guides/thinking_mode)按模型组合 | 待核 | 按型号校验思考开关和强度组合。未核验加速时隐藏入口，拒绝伪造服务档。 |
 | 4. [Anthropic Claude](https://platform.claude.com/docs/en/api/http/models/list) | `/v1/models`，按游标翻页 | [output_config.effort](https://platform.claude.com/docs/en/build-with-claude/effort)，旧版思考预算单独处理 | [speed=fast](https://platform.claude.com/docs/en/build-with-claude/fast-mode) 与[服务等级](https://platform.claude.com/docs/en/api/service-tiers)分别核对 | 单独验证 Messages 请求和目录分页。区分思考强度、生成速度与服务等级，不套用兼容接口字段。 |

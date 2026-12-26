@@ -9,8 +9,9 @@
 **已接入的 [IPC](README.md) 与 [Python 契约](../../src/alder/contracts/model_options.py)**
 
 - `list_models(session)` 返回当前连接的目录版本、有效期和最多 100 个型号。仅在内存中保留 15 分钟。刷新后按新目录复核，过期、型号移除或选项失效须重新确认有效选择。
-- `send_message.selection` 包含 `revision`、`model`、可选 `effort` 和 `fast`。自动思考省略 `effort`。加速须提供同型号 `confirmed_model`。编辑器单次调用拒绝传入选择。省略选择的原有请求沿用连接默认值。
-- `receipt` 分开记录请求模型、返回模型、思考设置、是否请求加速、实际档和历史轮数。未报告的字段留空。用户主动保存问答时一同保存回执，重新打开不会授权再次加速。
+- `send_message.selection` 包含 `revision`、`model`、可选 `effort` 和 `fast`；`send_message.max_tokens` 支持用户配置单次回复输出上限（范围 `256..16384`，默认 `8192`）。自动思考省略 `effort`，支持按模型能力在输入框内联动态切换（已覆盖 Gemini 2.5/3.x Pro 与 3.1 Flash-Lite 等）。加速须提供同型号 `confirmed_model`。编辑器单次调用拒绝传入选择。省略选择的原有请求沿用连接默认值。
+- **流式与思考过程**：`send_message` 支持 OpenAI 兼容与 Claude SSE 流式输出（非流式端点自动降级回退），经 Sidecar NDJSON 帧（`chunk` / `thinking` / `step`）和 Tauri `Channel<StreamEvent>` 实时推送。分离 `<thought>` / `<think>`、`reasoning_content`、`thinking_delta` 等思考流；对 Gemini 尝试启用 `include_thoughts` 并在 HTTP 400 时自动降级重试。思考正文仅在前端时间线即时展示，**不持久化到 SQLite / `desktop.json`，也不进入后续对话上下文**。
+- `receipt` 分开记录请求模型、返回模型、思考设置、是否请求加速、实际档和历史轮数。`timing` 记录耗时、完成时间、`max_tokens`、`truncated` 与 `truncated_in_thought`（用于提示用户是正文中途截断还是思考耗尽输出上限，并提供保留原问题上下文的续写与上限调整入口）。未报告的字段留空。用户主动保存问答时一同保存回执，重新打开不会授权再次加速。
 
 **后续目标**　选择独立修订、费率版本、统一上下文清单与用量统计仍待实现。下表描述完整契约。
 

@@ -28,6 +28,18 @@
 - **RZ-3**：修改原子提交顺序（如先写盘后写 `UndoLog`）、跳过目标冲突/源文件哈希校验、引入不可逆删除操作。
 - **复核时看**：中途注入异常的回滚测试，以及提交前→提交后→一键回滚后的全目录哈希对比。[契约地图](../contracts/README.md)
 
+## 云端模型出站、凭据绑定与思考隐私（v1.1.0+）
+
+- **RZ-2**：新增已核验模型目录映射、调整流式事件字段或默认 `max_tokens` 区间（保持上下界与截断提示）。
+- **RZ-3**：绕过云端 `cloud_consent` 显式同意、放宽四家云端固定 HTTPS 端点白名单、将密钥写入明文存储/日志、削弱流式密钥防泄露检测，或把思考原文写入 SQLite/归档并回灌模型历史。
+- **复核时看**：[profiles/tests.rs](../../apps/web/src-tauri/src/profiles/tests.rs)、[test_chat.py](../../tests/models/test_chat.py) 与 [desktop.ts](../../apps/web/src/core/preview/desktop.ts) 归档脱敏测试。
+
+## 工作站/项目/会话删除与项目成果变更（v1.1.0 / 1.2.0）
+
+- **RZ-2**：扩展删除确认预览字段、新增工作站或项目元数据的级联清理项（仅限本机 SQLite 私有库）。
+- **RZ-3**：允许 `delete_workspace` / `delete_project` / `delete_conversation` 删除或修改用户磁盘目录中的任何文件、允许删除含活动文件任务的会话，或在 1.2.0 中绕过独立 Diff 审批与基线校验直接导出/打补丁到用户目录。
+- **复核时看**：[test_project_memory.py](../../tests/test_project_memory.py)、[sidecar.rs](../../apps/web/src-tauri/src/sidecar.rs) 删除回执校验与 [成果契约](../contracts/artifacts.md)。
+
 ## Sandbox Eval 与 Harness 验收依据
 
 - **RZ-2**：新增评测场景、补充效率/成本统计维度或调整自动检查触发范围。

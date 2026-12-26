@@ -2,6 +2,14 @@
 
 要做一次质量巡检，从[巡检规程](audit.md)开始。要跟进登记过的缺口或技术债，看[质量债务记录](debt.md)。判断依据在[黄金原则](principles.md)。
 
+## 2026-12-26 · v1.1.0 发布收口巡检
+
+完成 `release/1.1.0` 合入 `main` 并发布 `v1.1.0` 标签前的全链路代码与文档核验，范围涵盖个人工作站双路径、无 ALDER 人设原生对话、端到端 SSE 流式输出与 Thinking Timeline、会话内动态思考切换、用户可配 `max_tokens`（256–16,384）、会话/项目/工作站级联删除以及单色浅紫 UI 收口。
+
+- **自动化验证基线**：Python **372 passed**、Ruff **0 告警**、Web **94 passed**、Rust 与打包 Sidecar 集成测试 **20 passed / 1 ignored**（Keychain 交互项）、`ALDER.app/Contents/MacOS/alder --check-sidecar` 返回 `{"status":"ok","version":"1.1.0","database_backend":"sqlite"}`。完整明细见[验证指南](../workflows/verification.md)。
+- **文档收口**：已同步更新 `AGENTS.md`、版本规划、流式/思考/删除契约、项目术语、风控区、排障手册与自动检查登记，并通过 [test_agent_links.py](../../tests/test_agent_links.py) 路由与链接检查。
+- **已知待续项**：OpenAI / DeepSeek / Claude / 本机 Ollama 实机账号档位、原生多窗口并发失效，以及 [1.2.0 项目成果与受控变更](../plan/release_1.2.0/README.md) 的版本化导出与补丁审批。
+
 ## 2026-12-24 · M4 只读分支复查
 
 [任务服务](../plan/release_1.0.0/m4-tasks.md)已解决下表中的研究只读终态、长任务阻塞与示例恢复问题。研究方法现覆盖五类目标，四类数值比较复用同一输入和计算规则。真实授权、撤权、可执行文件计划及完整会话恢复仍未验收。详见[验证记录](../workflows/verification.md)。
