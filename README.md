@@ -8,11 +8,11 @@
 
 <p align="center"><strong>English</strong> · <a href="README_zh.md">简体中文</a></p>
 
-When several project chats and agent sessions are moving at once, it’s hard to keep up. Switching back to one thread can mean rereading dozens of messages just to remember where you left off. By then, you’ve lost your train of thought on the task at hand.
+**Agents can handle more tasks in parallel. Your attention is still finite.** Each new session gives you more context to keep track of. Sometimes, just figuring out whether a message needs your attention means switching windows, rereading a conversation, and losing your train of thought.
 
-ALDER connects to workplace messaging apps, starting with **Feishu**. It analyzes the direct and group chats you follow to identify requests assigned to you and match them to a project. Once you enable automatic creation for a chat, new messages with a clear assignment and project can trigger a workflow that prepares a draft in the background.
+ALDER looks for tasks in the Feishu direct and group chats you follow, skipping small talk, routine updates, and work assigned to others. You can turn on **Auto-create workflows** for each chat separately. With this setting on, only requests clearly assigned to you and matched to a specific project trigger a workflow that prepares a draft in the background.
 
-When you’re ready to take over, ALDER condenses **the goal, the draft and key quotes** into a short brief. Continue in a project chat or copy the brief into Codex or another agent without rereading the whole thread.
+**You decide when to take over.** ALDER puts the task goal, the draft, and key quotes from the conversation into a short brief. You can use it to continue in the project chat or copy it into Codex or another agent without piecing the context back together.
 
 ALDER runs on macOS and takes a local-first approach.
 
