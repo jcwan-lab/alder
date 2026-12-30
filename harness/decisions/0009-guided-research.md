@@ -2,7 +2,7 @@
 
 后续演进见 [ADR-0019](0019-general-assistant.md)。研究是通用会话中的专业场景，工作站可以承载代码、文档或混合项目。
 
-**已采纳。离线研究和合成巡检已接入统一只读任务服务。** 延续 [0006 会话优先](0006-conversation-first.md)、[0007 执行分层](0007-agent-execution-layers.md)和 [0008 目录边界](0008-python-source-layout.md)。当前边界见 [M4 只读任务](../plan/release_1.0.0/m4-tasks.md)。
+**已采纳。离线研究和合成巡检已接入统一只读任务服务。** 延续 [0006 会话优先](0006-conversation-first.md)、[0007 执行分层](0007-agent-execution-layers.md)和 [0008 目录边界](0008-python-source-layout.md)。当前边界见 [M4 只读任务](../workflows/baseline/m4-tasks.md)。
 
 ## 要解决的问题
 
@@ -16,4 +16,4 @@
 
 ## 边界
 
-随包预设不依赖可选技能，不能授予权限。[ADR-0010](0010-research-skills.md) 进一步确定预设由内置 Skill 生成。研究使用受限只读来源，个人文件整理的工具集合保持原样。研究完成不会创建文件变更计划。跨任务复用优先保留方法，重新核验范围和来源。详见[交互](../architecture/research-experience.md)、[架构](../architecture/research-runtime.md)及[验收](../plan/release_1.0.1/evaluation.md)。
+随包预设不依赖可选技能，不能授予权限。[ADR-0010](0010-research-skills.md) 进一步确定预设由内置 Skill 生成。研究使用受限只读来源，个人文件整理的工具集合保持原样。研究完成不会创建文件变更计划。跨任务复用优先保留方法，重新核验范围和来源。详见[交互](../architecture/research-experience.md)、[架构](../architecture/research-runtime.md)及[验收](../workflows/baseline/evaluation.md)。

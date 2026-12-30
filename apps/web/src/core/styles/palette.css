@@ -1,15 +1,15 @@
 :root {
   color-scheme: light;
-  --canvas: #fafafb;
-  --ink: #262830;
+  --canvas: #fff;
+  --ink: #252631;
   --secondary: #4e525f;
   --muted: #737785;
   --quiet: #969aa8;
-  --line: rgba(30, 32, 42, 0.085);
+  --line: #e6e7ec;
   --line-strong: rgba(30, 32, 42, 0.16);
   --paper: #ffffff;
   --hover: rgba(30, 32, 42, 0.042);
-  --rail: #f4f5f7;
+  --rail: #f7f8fa;
   --selected: rgba(30, 32, 42, 0.068);
   --fill: #343742;
   --alert: #b44324;
@@ -25,10 +25,11 @@
   --sheet: var(--paper);
   --caption: var(--muted);
   --badge: rgba(30, 32, 42, 0.055);
-  --violet: #7c6cd9;
+  --violet: #5b54bf;
   --violet-soft: rgba(143, 124, 224, 0.085);
   --violet-hover: rgba(143, 124, 224, 0.13);
   --violet-line: rgba(143, 124, 224, 0.34);
+  --composer-accent: #bca6f4;
   --focus: #8f7ce0;
   --focus-ring: rgba(143, 124, 224, 0.16);
   --selection-bg: rgba(181, 160, 239, 0.24);
@@ -37,23 +38,23 @@
   --action-ink: #ffffff;
   --disabled-bg: rgba(30, 32, 42, 0.07);
   --disabled-ink: #969aa8;
-  --active-surface: rgba(30, 32, 42, 0.055);
+  --active-surface: #e8e8f1;
   --slate: #64748b;
-  --teal: #3f7e77;
-  --composer-accent: #bca6f4;
+  --teal: #137962;
+  --solid: #6159cb;
 }
 :root[data-appearance="night"] {
   color-scheme: dark;
-  --canvas: #1c1d22;
+  --canvas: #1b1c20;
   --ink: #e8eaef;
   --secondary: #b9bdc9;
   --muted: #8b90a0;
   --quiet: #646878;
   --line: rgba(255, 255, 255, 0.085);
   --line-strong: rgba(255, 255, 255, 0.16);
-  --paper: #23252b;
+  --paper: #25262e;
   --hover: rgba(255, 255, 255, 0.055);
-  --rail: #15161a;
+  --rail: #18191d;
   --selected: rgba(255, 255, 255, 0.09);
   --fill: #474a56;
   --alert: #ffb196;
@@ -69,11 +70,12 @@
   --sheet: var(--paper);
   --caption: var(--muted);
   --badge: rgba(255, 255, 255, 0.08);
-  --violet: #b8a8f6;
+  --violet: #aaa6ff;
   --violet-soft: rgba(184, 168, 246, 0.12);
   --violet-hover: rgba(184, 168, 246, 0.18);
   --violet-line: rgba(184, 168, 246, 0.36);
-  --focus: #b8a8f6;
+  --composer-accent: #9b89d9;
+  --focus: #aaa6ff;
   --focus-ring: rgba(184, 168, 246, 0.22);
   --selection-bg: rgba(184, 168, 246, 0.28);
   --action: #e8eaef;
@@ -81,10 +83,10 @@
   --action-ink: #18191e;
   --disabled-bg: rgba(255, 255, 255, 0.085);
   --disabled-ink: #646878;
-  --active-surface: rgba(255, 255, 255, 0.085);
+  --active-surface: #31323c;
   --slate: #9eb0cb;
-  --teal: #82c4ba;
-  --composer-accent: #9b89d9;
+  --teal: #71d7b7;
+  --solid: #6966db;
 }
 @media (prefers-reduced-motion: reduce) {
   *,

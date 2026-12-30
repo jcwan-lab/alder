@@ -1,0 +1,31 @@
+.project-result, .progress-picker {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.project-result small { color: var(--muted); }
+.project-result button, .project-result a, .progress-picker button, .progress-picker a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 8px;
+  color: var(--ink);
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--hover);
+  text-decoration: none;
+}
+.project-result button:hover:not(:disabled), .progress-picker button:hover, .project-result a:hover {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.project-result button:disabled { opacity: .45; }
+.progress-picker { max-height: 32vh; overflow-y: auto; margin-bottom: 8px; }

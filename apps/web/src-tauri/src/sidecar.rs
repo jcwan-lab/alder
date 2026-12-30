@@ -1,8 +1,12 @@
+pub mod coordinator;
 pub mod desk;
+// Private native-to-sidecar channel. Never register a raw event command in the WebView.
+pub mod feishu;
 pub mod filing;
 pub mod preferences;
 pub mod projects;
 pub mod tasks;
+pub mod work;
 pub mod workspaces;
 use serde::{Deserialize, Serialize};
 mod transport;
@@ -17,6 +21,33 @@ use {
 const MAX_FRAME: u64 = 256 * 1024;
 const UNAVAILABLE: &str = "sidecar_unavailable";
 const INVALID: &str = "invalid_reply";
+const REFERENCE_ERRORS: &[&str] = &[
+    "work_project_changed",
+    "work_access_revoked",
+    "work_missing",
+    "work_changed",
+    "work_cancelled",
+    "work_incomplete",
+    "work_material_missing",
+    "work_reference_expired",
+    "work_target_changed",
+];
+const CHAT_ERRORS: &[&str] = &[
+    "model_auth",
+    "model_rate_limited",
+    "model_rejected",
+    "model_network",
+    "model_timeout",
+    "model_service",
+];
+const PROJECT_ERRORS: &[&str] = &[
+    "project_decision",
+    "project_tool",
+    "project_access",
+    "project_lookup",
+    "project_summary",
+    "project_limit",
+];
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +86,8 @@ pub struct ChatModelConfig {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogQuery {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) renew: Option<String>,
     pub(crate) session: String,
 }
 
@@ -100,13 +133,15 @@ struct ModelReceipt {
 #[serde(deny_unknown_fields)]
 pub struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    chat_revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     review: Option<desk::Review>,
     #[serde(skip_serializing_if = "Option::is_none")]
     selection: Option<Selection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     memory: Option<projects::MemoryBinding>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    max_tokens: Option<u32>,
+    max_tokens: Option<coordinator::Limit>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     one_shot: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -148,7 +183,7 @@ struct ReplyTiming {
     input_estimate: Option<u64>,
     output_estimate: Option<u64>,
     #[serde(default)]
-    max_tokens: Option<u32>,
+    max_tokens: Option<coordinator::Limit>,
     endpoint: Option<String>,
     model: Option<String>,
     #[serde(default)]
@@ -173,7 +208,63 @@ pub enum StreamEvent {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+struct ToolUsage {
+    requests: u32,
+    calls: u32,
+    result_bytes: u64,
+    reserved_tokens: u64,
+    elapsed_ms: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ToolInvocation {
+    name: String,
+    status: String,
+    shared: bool,
+    partial: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectProfileNotes {
+    revision: u64,
+    values: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct TaskReceipt {
+    run: String,
+    status: String,
+    version: u64,
+    started: Option<u64>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ToolProgress {
+    #[serde(default)]
+    archived: Vec<String>,
+    receipts: Vec<TaskReceipt>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectPanel {
+    task: Option<coordinator::Proposal>,
+    usage: ToolUsage,
+    stop: String,
+    calls: Vec<ToolInvocation>,
+    profile: Option<ProjectProfileNotes>,
+    progress: Option<ToolProgress>,
+    folder_needed: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Answer {
+    panel: Option<ProjectPanel>,
     timing: Option<ReplyTiming>,
     receipt: Option<ModelReceipt>,
     conversation_id: String,
@@ -193,6 +284,9 @@ pub(crate) enum CommandKind<'a> {
     DeleteWorkspace(&'a workspaces::WorkspaceRef),
     SaveWorkspace(&'a workspaces::WorkspaceSave),
     ListWorkspaces(&'a workspaces::WorkspaceQuery),
+    WorkSessions(&'a work::Request),
+    Coordinate(&'a coordinator::Request),
+    Feishu(&'a feishu::Request),
     SaveProject(&'a projects::ProjectSave),
     DeleteProject(&'a projects::ProjectRef),
     ListProjects(&'a workspaces::WorkspaceQuery),
@@ -219,6 +313,7 @@ pub(crate) enum CommandKind<'a> {
     DeleteConversation(&'a filing::ConversationRef),
     InspectSample,
     TestConnection(&'a ChatModelConfig),
+    RestoreConnection(&'a ChatModelConfig),
     ListModels(&'a CatalogQuery),
     SendMessage(&'a Message),
     DisconnectModel,
@@ -241,6 +336,9 @@ pub(crate) enum Response {
     WorkspaceRef(workspaces::WorkspaceRef),
     WorkspaceRecord(workspaces::WorkspaceRecord),
     WorkspacePage(workspaces::WorkspacePage),
+    WorkSessions(work::Page),
+    Coordinate(coordinator::State),
+    Feishu(feishu::State),
     ProjectRecord(projects::ProjectRecord),
     ProjectRef(projects::ProjectRef),
     ProjectPage(projects::ProjectPage),
@@ -311,32 +409,73 @@ fn decode(frame: &[u8], expected: u32, kind: CommandKind<'_>) -> Result<Response
                 return Err(INVALID);
             }
             return Err(match (kind, failure.error.as_str()) {
+                (CommandKind::WorkSessions(_), "selection_invalid") => "selection_invalid",
+                (CommandKind::WorkSessions(_), "session_expired") => "session_expired",
+                (CommandKind::WorkSessions(_), "model_unavailable") => "model_unavailable",
                 (
                     CommandKind::TestConnection(_)
+                    | CommandKind::RestoreConnection(_)
                     | CommandKind::ListModels(_)
                     | CommandKind::SendMessage(_),
                     "model_unavailable",
                 ) => "model_unavailable",
                 (CommandKind::ListModels(_), "catalog_denied") => "catalog_denied",
                 (CommandKind::ListModels(_), "catalog_limited") => "catalog_limited",
-                (CommandKind::SendMessage(_), "selection_invalid") => "selection_invalid",
-                (CommandKind::ListModels(_) | CommandKind::SendMessage(_), "session_expired") => {
-                    "session_expired"
+                (CommandKind::SendMessage(_) | CommandKind::Coordinate(_), "selection_invalid") => {
+                    "selection_invalid"
                 }
+                (
+                    CommandKind::ListModels(_)
+                    | CommandKind::SendMessage(_)
+                    | CommandKind::Coordinate(_),
+                    "session_expired",
+                ) => "session_expired",
                 (_, "frame_too_large") => "frame_too_large",
                 (_, "invalid_request") => "invalid_request",
                 (_, "busy") => "busy",
                 (_, "plan_conflict") => "plan_conflict",
                 (_, "run_conflict") => "run_conflict",
                 (_, "unavailable") => UNAVAILABLE,
+                (
+                    CommandKind::WorkSessions(
+                        work::Request::Prepare { .. } | work::Request::CopyContext { .. },
+                    ),
+                    code,
+                ) => REFERENCE_ERRORS
+                    .iter()
+                    .copied()
+                    .find(|&allowed| allowed == code)
+                    .unwrap_or(INVALID),
+                (CommandKind::SendMessage(message), code) => CHAT_ERRORS
+                    .iter()
+                    .chain(
+                        REFERENCE_ERRORS
+                            .iter()
+                            .filter(|_| message.review.as_ref().is_some_and(|r| r.work.is_some())),
+                    )
+                    .chain(PROJECT_ERRORS.iter().filter(|_| {
+                        message
+                            .review
+                            .as_ref()
+                            .is_some_and(|r| r.project_tools.is_some())
+                    }))
+                    .copied()
+                    .find(|&allowed| allowed == code)
+                    .unwrap_or(INVALID),
                 _ => INVALID,
             });
         }
     };
     let valid = match (&reply.result, kind) {
+        (Response::WorkSessions(page), CommandKind::WorkSessions(q)) => page.matches(q),
+        (Response::Coordinate(state), CommandKind::Coordinate(q)) => state.matches(q),
+        (Response::Feishu(state), CommandKind::Feishu(q)) => state.matches(q),
         (Response::Profile(_), CommandKind::ReadProfile) => true,
         (Response::Profile(p), CommandKind::WriteProfile(expected)) => p == expected,
-        (Response::Connected(c), CommandKind::TestConnection(_)) => {
+        (
+            Response::Connected(c),
+            CommandKind::TestConnection(_) | CommandKind::RestoreConnection(_),
+        ) => {
             c.session.len() == 32
                 && c.session
                     .bytes()
@@ -357,7 +496,38 @@ fn decode(frame: &[u8], expected: u32, kind: CommandKind<'_>) -> Result<Response
                     .all(|e| (1..=128).contains(&e.model.len()) && e.efforts.len() <= 8)
         }
         (Response::Answer(a), CommandKind::SendMessage(m)) => {
-            a.conversation_id == m.conversation_id
+            a.panel.as_ref().map_or(true, |panel| {
+                m.review
+                    .as_ref()
+                    .and_then(|r| r.project_tools.as_ref())
+                    .is_some()
+                    && (1..=4).contains(&panel.usage.requests)
+                    && panel.calls.len() <= 6
+                    && panel.usage.calls as usize == panel.calls.len()
+                    && matches!(panel.stop.as_str(), "local" | "answer" | "ask_user")
+                    && panel.task.as_ref().map_or(true, |t| {
+                        t.valid()
+                            && panel.stop == "local"
+                            && m.review.as_ref().and_then(|r| r.task_conversation.as_ref())
+                                == Some(&m.conversation_id)
+                            && panel.calls.last().is_some_and(|c| {
+                                c.name == "propose_task" && !c.shared && c.status == "ok"
+                            })
+                            && m.review
+                                .as_ref()
+                                .and_then(|r| r.project.as_ref())
+                                .is_some_and(|p| {
+                                    p.project_id == t.project.project_id
+                                        && p.revision == t.project.revision
+                                })
+                    })
+                    && panel.progress.as_ref().map_or(true, |p| {
+                        p.receipts.len() <= 10
+                            && p.archived.len() <= 10
+                            && p.receipts.iter().all(|r| tasks::key(&r.run))
+                            && p.archived.iter().all(|id| tasks::key(id))
+                    })
+            }) && a.conversation_id == m.conversation_id
                 && a.turn == m.turn
                 && match (&a.receipt, &m.selection) {
                     (None, None) => true,
@@ -534,15 +704,70 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reference_errors_are_scoped_to_work() {
+        let request = serde_json::from_value(serde_json::json!({
+            "op":"copy_context","version":1,"language":"en",
+            "project":{"project_id":"a".repeat(32),"station_id":"b".repeat(32),"revision":1},
+            "pin":{"work_session_id":"c".repeat(32),"run_id":"d".repeat(32),"revision":1}
+        }))
+        .unwrap();
+        for &code in REFERENCE_ERRORS {
+            let frame = serde_json::json!({"protocol":1,"id":1,"error":code}).to_string() + "\n";
+            assert_eq!(
+                decode(frame.as_bytes(), 1, CommandKind::WorkSessions(&request)).err(),
+                Some(code)
+            );
+            assert_eq!(
+                decode(frame.as_bytes(), 1, CommandKind::Health).err(),
+                Some(INVALID)
+            );
+        }
+    }
+
+    #[test]
     fn only_accept_matching_bounded_responses() {
         let decode = |frame: &[u8], id| super::decode(frame, id, CommandKind::Health);
-        let response = b"{\"protocol\":1,\"id\":2,\"result\":{\"status\":\"ok\",\"version\":\"1.1.0\",\"database_backend\":\"sqlite\"}}\n";
+        let response = b"{\"protocol\":1,\"id\":2,\"result\":{\"status\":\"ok\",\"version\":\"1.0.1\",\"database_backend\":\"sqlite\"}}\n";
         assert!(decode(response, 2).is_ok());
         assert!(super::decode(response, 2, CommandKind::InspectSample).is_err());
         assert!(decode(response, 3).is_err());
         assert!(decode(&response[..response.len() - 1], 2).is_err());
         assert!(decode(b"{}\n", 1).is_err());
         assert!(decode(&[b'\n'; MAX_FRAME as usize + 1], 1).is_err());
+    }
+
+    #[test]
+    fn chat_errors_are_scoped_and_never_forward_raw_provider_text() {
+        let mut message: Message = serde_json::from_value(serde_json::json!({
+            "session":"a".repeat(32),"conversation_id":"b".repeat(32),"text":"Check","turn":1,
+            "review":{"project_tools":"zh","model":"test","endpoint":"http://localhost:8080","epoch":1,
+                "project":{"station_id":"c".repeat(32),"project_id":"d".repeat(32),"revision":1}}
+        })).unwrap();
+        let frame =
+            |code: &str| serde_json::json!({"protocol":1, "id":1, "error":code}).to_string() + "\n";
+        for code in CHAT_ERRORS.iter().chain(PROJECT_ERRORS) {
+            let bytes = frame(code);
+            assert_eq!(
+                decode(bytes.as_bytes(), 1, CommandKind::SendMessage(&message)).err(),
+                Some(*code)
+            );
+            assert_eq!(
+                decode(bytes.as_bytes(), 1, CommandKind::Health).err(),
+                Some(INVALID)
+            );
+        }
+        message.review = None;
+        for code in ["project_lookup", "model_auth private details"] {
+            assert_eq!(
+                decode(
+                    frame(code).as_bytes(),
+                    1,
+                    CommandKind::SendMessage(&message)
+                )
+                .err(),
+                Some(INVALID)
+            );
+        }
     }
 
     #[test]
@@ -565,6 +790,7 @@ mod tests {
     #[test]
     fn catalog_and_receipt_must_match_the_pending_request() {
         let query = CatalogQuery {
+            renew: None,
             session: "a".repeat(32),
         };
         let catalog = serde_json::json!({"protocol":1,"id":1,"result":{
@@ -592,8 +818,28 @@ mod tests {
     }
 
     #[test]
+    fn project_panel_requires_a_scoped_tool_turn() {
+        let mut message:Message=serde_json::from_value(serde_json::json!({
+            "session":"a".repeat(32),"conversation_id":"b".repeat(32),"text":"Check","turn":1,
+            "review":{"project_tools":"en","model":"test","endpoint":"http://localhost:8080","epoch":1,
+                "project":{"station_id":"c".repeat(32),"project_id":"d".repeat(32),"revision":1}}
+        })).unwrap();
+        let frame=serde_json::json!({"protocol":1,"id":9,"result":{
+            "conversation_id":message.conversation_id,"turn":1,"text":"Checked","panel":{
+              "stop":"local","folder_needed":false,
+              "usage":{"requests":1,"calls":1,"reserved_tokens":2000,"elapsed_ms":50,"result_bytes":100},
+              "calls":[{"name":"get_project_progress","status":"empty","shared":false,"partial":false}],
+              "progress":{"receipts":[]}
+            }}}).to_string()+"\n";
+        assert!(decode(frame.as_bytes(), 9, CommandKind::SendMessage(&message)).is_ok());
+        message.review = None;
+        assert!(decode(frame.as_bytes(), 9, CommandKind::SendMessage(&message)).is_err());
+    }
+
+    #[test]
     fn chat_replies_must_match_connection_command_and_turn() {
         let msg = Message {
+            chat_revision: None,
             selection: None,
             memory: None,
             review: None,
@@ -640,7 +886,9 @@ mod tests {
         );
         assert!(decode(ws_reply.as_bytes(), 4, CommandKind::DeleteWorkspace(&ws)).is_ok());
         assert!(decode(
-            ws_reply.replace(&"a".repeat(32), &"c".repeat(32)).as_bytes(),
+            ws_reply
+                .replace(&"a".repeat(32), &"c".repeat(32))
+                .as_bytes(),
             4,
             CommandKind::DeleteWorkspace(&ws)
         )
@@ -653,7 +901,12 @@ mod tests {
             "{{\"protocol\":1,\"id\":5,\"result\":{{\"conversation_id\":\"{}\"}}}}\n",
             "b".repeat(32)
         );
-        assert!(decode(conv_reply.as_bytes(), 5, CommandKind::DeleteConversation(&conv)).is_ok());
+        assert!(decode(
+            conv_reply.as_bytes(),
+            5,
+            CommandKind::DeleteConversation(&conv)
+        )
+        .is_ok());
         assert!(decode(
             conv_reply
                 .replace(&"b".repeat(32), &"d".repeat(32))
@@ -663,11 +916,11 @@ mod tests {
         )
         .is_err());
 
-        let chunk = serde_json::to_value(StreamEvent::Chunk {
-            delta: "hi".into(),
-        })
-        .unwrap();
-        assert_eq!(chunk, serde_json::json!({ "event": "chunk", "delta": "hi" }));
+        let chunk = serde_json::to_value(StreamEvent::Chunk { delta: "hi".into() }).unwrap();
+        assert_eq!(
+            chunk,
+            serde_json::json!({ "event": "chunk", "delta": "hi" })
+        );
         let thinking = serde_json::to_value(StreamEvent::Thinking {
             delta: "plan".into(),
         })
@@ -697,12 +950,25 @@ mod tests {
                 worker.request(CommandKind::Health).await,
                 Ok(Response::Health(_))
             ));
+            assert!(matches!(
+                worker
+                    .request(CommandKind::Coordinate(&coordinator::Request::Read))
+                    .await,
+                Ok(Response::Coordinate(_))
+            ));
+            assert!(matches!(
+                worker
+                    .request(CommandKind::Feishu(&feishu::Request::Read {}))
+                    .await,
+                Ok(Response::Feishu(_))
+            ));
             let Ok(Response::Sample(report)) = worker.request(CommandKind::InspectSample).await
             else {
                 panic!("Expected a sample report");
             };
             assert!(report.files[2].duplicate);
             let message = Message {
+                chat_revision: None,
                 selection: None,
                 memory: None,
                 review: None,

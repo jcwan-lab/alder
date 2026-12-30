@@ -1,37 +1,63 @@
-import { Moon, Sun } from "lucide-react";
-import { useLayoutEffect, useState } from "react";
+import { Monitor, Moon, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+import { setWindowAppearance } from "../core/ipc/appearance";
 import { useDesk } from "./Workspace";
 
 const key = "alder.appearance";
+type Appearance = "day" | "night" | "system";
+const system = window.matchMedia("(prefers-color-scheme: dark)");
+let preference: Appearance = "system";
 
-function initialAppearance() {
+function applyAppearance() {
+  const night = preference === "system" ? system.matches : preference === "night";
+  const root = document.documentElement;
+  root.dataset.appearance = night ? "night" : "day";
+  const rail = getComputedStyle(root).getPropertyValue("--rail").trim();
+  void setWindowAppearance(night ? "dark" : "light", rail).catch(() => {
+    console.warn("Could not sync the native window appearance.");
+  });
+}
+
+export function restoreAppearance() {
   try {
-    return localStorage.getItem(key) === "night" ? "night" : "day";
+    const saved = localStorage.getItem(key);
+    if (saved === "day" || saved === "night") preference = saved;
   } catch {
-    return "day";
+    // Use the system appearance if storage is unavailable.
   }
+  applyAppearance();
 }
 
 export function AppearanceToggle() {
   const { say } = useDesk();
-  const [appearance, setAppearance] = useState(initialAppearance);
-  useLayoutEffect(() => {
-    document.documentElement.dataset.appearance = appearance;
-  }, [appearance]);
-  const night = appearance === "night";
-  const label = night ? say("Use light mode", "切换到浅色模式") : say("Use dark mode", "切换到深色模式");
-  function changeAppearance() {
-    const next = night ? "day" : "night";
-    setAppearance(next);
+  const [choice, setChoice] = useState(preference);
+  useEffect(() => {
+    if (choice !== "system") return;
+    if (system.matches !== (document.documentElement.dataset.appearance === "night")) applyAppearance();
+    system.addEventListener("change", applyAppearance);
+    return () => system.removeEventListener("change", applyAppearance);
+  }, [choice]);
+  function change(next: Appearance) {
+    preference = next;
+    setChoice(next);
+    applyAppearance();
     try {
       localStorage.setItem(key, next);
     } catch {
-      // The current window can still change its appearance without browser storage.
+      // Keep the current choice in memory.
     }
   }
+  const options = [
+    ["day", Sun, say("Light mode", "浅色模式")],
+    ["night", Moon, say("Dark mode", "深色模式")],
+    ["system", Monitor, say("Follow system", "跟随系统")],
+  ] as const;
   return (
-    <button className="icon appearance" onClick={changeAppearance} aria-label={label} title={label}>
-      {night ? <Sun size={17} /> : <Moon size={16} />}
-    </button>
+    <div className="appearance" role="group" aria-label={say("Appearance", "外观")}>
+      {options.map(([value, Icon, title]) => (
+        <button key={value} title={title} aria-label={title} aria-pressed={choice === value}
+          onClick={() => change(value)}><Icon size={15} /></button>
+      ))}
+    </div>
   );
 }

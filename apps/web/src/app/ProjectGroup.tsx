@@ -1,12 +1,12 @@
-import { ChevronRight, Folder, Pencil, Settings, SquarePen, Trash2 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronRight, Folder, Pencil, Plus, Settings, SquarePen, Trash2 } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { fieldLimits } from "../core/preview/projectTemplates";
 import type { Project } from "../core/preview/research";
 import { ProjectDialog } from "../features/workspaces/ProjectDialog";
 import { ActionMenu, type Point } from "./ChatLink";
-import { detail } from "./navigation/paths";
+import { detail, paths, projectDestination, type ViewMode } from "./navigation/paths";
 import { useDesk } from "./Workspace";
 
 type Action = "settings" | "rename" | "delete";
@@ -14,32 +14,37 @@ type Action = "settings" | "rename" | "delete";
 export function ProjectGroup({
   project,
   name,
-  count,
-  activeChat,
+  view,
+  active,
+  waiting,
   children,
 }: {
   project: Project;
   name: string;
-  count: number;
-  activeChat: boolean;
+  view: ViewMode;
+  active: boolean;
+  waiting?: number;
   children: ReactNode;
 }) {
-  const { say, editorDrafts } = useDesk();
+  const { say, editorDrafts, chats } = useDesk();
   const { pathname } = useLocation();
   const go = useNavigate();
   const toggle = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(activeChat);
-  useEffect(() => {
-    if (activeChat) setOpen(true);
-  }, [activeChat]);
   const [action, setAction] = useState<Point | Action>();
-  const home = detail("project", project.id);
+  const tree = view === "default";
+  const [expanded, expand] = useState(tree && active);
+  const listId = "project-chats-" + project.id;
+  useLayoutEffect(() => {
+    if (tree && active) expand(true);
+  }, [tree, active, pathname]);
+  const home = projectDestination(view, project.id, chats);
   const writing =
     pathname === detail("projectEditor", project.id) || editorDrafts.current.has(project.id);
-  const compose = say("New chat", "新建会话") + " · " + name;
+  const title = name;
+  const compose = say("New chat", "新建会话") + " · " + title;
   function newChat() {
     setAction(undefined);
-    setOpen(true);
+    expand(true);
     void go(detail("projectChat", project.id));
   }
   function close() {
@@ -58,12 +63,16 @@ export function ProjectGroup({
         <button
           type="button"
           className="navitem"
-          title={name}
+          title={title}
           ref={toggle}
-          aria-expanded={open}
           aria-haspopup="menu"
-          aria-current={pathname === home || pathname.startsWith(home + "/") ? "page" : undefined}
-          onClick={() => setOpen((value) => !value)}
+          aria-current={!tree && active ? "page" : undefined}
+          aria-expanded={tree ? expanded : undefined}
+          aria-controls={tree ? listId : undefined}
+          onClick={() => {
+            if (tree) expand(open => !open);
+            else if (pathname !== home) void go(home);
+          }}
           onKeyDown={(event) => {
             if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
             event.preventDefault();
@@ -71,22 +80,26 @@ export function ProjectGroup({
             setAction({ x: rect.left + 12, y: rect.bottom });
           }}
         >
-          <Folder size={15} aria-hidden />
+          {tree && <ChevronRight className="project-chevron" size={13} aria-hidden />}
+          <Folder size={18} aria-hidden="true" />
           <span>{name}</span>
-          <small>{count}</small>
-          <ChevronRight size={14} aria-hidden />
+          {!!waiting && <b title={say("Needs review", "待核对")}>{waiting}</b>}
         </button>
-        <button
+        {view === "default" && <button
           className="icon project-compose"
           type="button"
           aria-label={compose}
           title={compose}
           onClick={newChat}
         >
-          <SquarePen size={15} />
-        </button>
+          <Plus size={16} />
+        </button>}
       </div>
-      {open && children}
+      {tree && (
+        <div className="project-chats" id={listId} hidden={!expanded} role="group" aria-label={title}>
+          {children}
+        </div>
+      )}
       {typeof action === "object" &&
         createPortal(
           <ActionMenu
@@ -141,7 +154,7 @@ function ProjectAction({
   deleting: boolean;
   close: () => void;
 }) {
-  const { say, registerProject, applyProject, removeProject } = useDesk();
+  const { say, chats, registerProject, applyProject, removeProject } = useDesk();
   const { pathname } = useLocation();
   const go = useNavigate();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -165,8 +178,9 @@ function ProjectAction({
         const home = detail("project", project.id);
         await removeProject(project);
         close();
-        if (pathname === home || pathname.startsWith(home + "/")) {
-          void go(detail("station", project.stationId), { replace: true });
+        if (pathname === home || pathname.startsWith(home + "/") ||
+          chats.some(c => c.projectId === project.id && pathname === detail("conversation", c.id))) {
+          void go(paths.workspaces, { replace: true });
         }
         return;
       } else if (name !== project.name) {
@@ -200,8 +214,8 @@ function ProjectAction({
         {deleting ? (
           <p>
             {say(
-              `Delete “${project.name}” and its project settings, preferences and draft? Chats and reports will be kept without the project. Your workspace and files will stay intact. This cannot be undone.`,
-              `确认删除「${project.name}」及其项目设置、偏好和项目草稿？会话和报告会保留并解除关联。工作站和本地文件不受影响。此操作无法撤销。`,
+              `Delete “${project.name}” and its project settings, preferences and draft? Chats and reports will be kept without the project. Your local files will stay intact. This cannot be undone.`,
+              `确认删除「${project.name}」及其项目设置、偏好和项目草稿？会话和报告会保留并解除关联。本地文件不受影响。此操作无法撤销。`,
             )}
           </p>
         ) : (

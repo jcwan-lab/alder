@@ -9,7 +9,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from alder.contracts.model_options import ModelCatalog, ReplyTiming, Selection
+from alder.contracts.model_options import Effort, ModelCatalog, ReplyTiming, Selection
 from apps.sidecar.__main__ import dispatch
 from apps.sidecar.protocol import Failure, Reply
 from apps.sidecar.schemas.conversations import Answer, Connected
@@ -80,6 +80,46 @@ def discover(chats: Conversations, session: str) -> ModelCatalog:
     reply = invoke(chats, "list_models", session=session)
     assert isinstance(reply, Reply) and isinstance(reply.result, ModelCatalog)
     return reply.result
+
+
+@pytest.mark.parametrize(
+    ("name", "levels", "invalid"),
+    [
+        ("gemini-4-carbon", ("low", "medium", "high"), "xhigh"),
+        ("gemini-4-neon", ("low", "medium", "high", "xhigh"), "minimal"),
+        ("gemini-4-hydrogen", ("low", "medium", "high", "xhigh"), "off"),
+        ("gemini-helium", ("minimal", "low", "medium", "high", "xhigh"), "max"),
+    ],
+)
+def test_gemini_4_discovery_and_selection(
+    server: Server, name: str, levels: tuple[Effort, ...], invalid: Effort
+) -> None:
+    chats = Conversations()
+    session = connect(chats, server)
+    server.entries = [
+        "models/" + name,
+        name,
+        "gemini-4-live",
+        "gemini-4-live-translate",
+        "gemini-4-carbon-image",
+        "gemini-4-argon",
+        "gemini-4-unknown",
+    ]
+    catalog = discover(chats, session)
+    (entry,) = catalog.models
+    assert entry.model == name and entry.efforts == levels and not entry.fast
+    args = {"session": session, "conversation_id": uuid4().hex, "text": "q", "turn": 1}
+    choice = Selection(revision=catalog.revision, model=name, effort=invalid)
+    assert invoke(chats, "send_message", **args, selection=choice.model_dump()) == Failure(
+        id=1, error="selection_invalid"
+    )
+    assert len(server.requests) == 2
+    choice = Selection(revision=catalog.revision, model=name, effort=levels[-1])
+    reply = invoke(chats, "send_message", **args, selection=choice.model_dump())
+    assert isinstance(reply, Reply) and isinstance(reply.result, Answer)
+    sent = json.loads(server.requests[-1].content)
+    assert sent["model"] == name and sent["reasoning_effort"] == levels[-1]
+    assert "service_tier" not in sent
 
 
 def test_gemini_switch_isolated_history_and_receipts(server: Server) -> None:
@@ -272,7 +312,11 @@ def test_provider_protocols(
                     assert req.url.params["after_id"] == "claude-sonnet-4-6"
                 data = {
                     "data": [
-                        {"id": model, "effort": {"supported_levels": ["low", "high", "max"]}},
+                        {
+                            "id": model,
+                            "effort": {"supported_levels": ["low", "high", "max"]},
+                            "max_tokens": 64000,
+                        },
                         {"id": "gpt-image-1"},
                         {"id": "embed-only"},
                     ]
@@ -334,7 +378,9 @@ def test_provider_protocols(
     sent = json.loads(server.requests[-1].content)
     assert sent["model"] == model
     if claude:
-        assert "system" not in sent and sent["messages"] == [{"role": "user", "content": "Question"}]
+        assert "system" not in sent and sent["messages"] == [
+            {"role": "user", "content": "Question"}
+        ]
         assert sent["output_config"] == {"effort": "medium"} and sent["speed"] == "fast"
         assert "service_tier" not in sent and "reasoning_effort" not in sent
     elif provider == "DeepSeek":
@@ -344,6 +390,43 @@ def test_provider_protocols(
         assert sent["max_completion_tokens"] and "max_tokens" not in sent
         assert sent["service_tier"] == "priority" and sent["reasoning_effort"] == "xhigh"
         assert not sent["store"]
+
+    response = invoke(
+        chats,
+        "send_message",
+        session=session,
+        conversation_id=uuid4().hex,
+        text="Uncapped",
+        turn=1,
+        selection=choice,
+        max_tokens="unlimited",
+    )
+    assert isinstance(response, Reply) and isinstance(response.result, Answer)
+    sent = json.loads(server.requests[-1].content)
+    assert "max_completion_tokens" not in sent
+    if claude:
+        assert sent["max_tokens"] == 64000
+    else:
+        assert "max_tokens" not in sent
+
+
+def test_gemini_unlimited_omits_field_even_with_thinking(server: Server) -> None:
+    chats = Conversations()
+    session = connect(chats, server)
+    catalog = discover(chats, session)
+    reply = invoke(
+        chats,
+        "send_message",
+        session=session,
+        conversation_id=uuid4().hex,
+        text="Question",
+        turn=1,
+        max_tokens="unlimited",
+        selection={"revision": catalog.revision, "model": LITE, "effort": "high"},
+    )
+    assert isinstance(reply, Reply) and isinstance(reply.result, Answer)
+    sent = json.loads(server.requests[-1].content)
+    assert "max_tokens" not in sent and "max_completion_tokens" not in sent
 
 
 @pytest.mark.parametrize(

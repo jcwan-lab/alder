@@ -6,7 +6,9 @@
 
 ALDER 是本地优先的个人桌面智能助手，采用 Tauri 2 承载 React，Python Sidecar 通过私有管道处理任务。处理用户文件时仅在用户显式授权的 `SandboxRoot` 目录内工作。任何 Agent 运行时工具都不允许直接执行磁盘写操作、访问 `SandboxRoot` 之外的路径，或静默上传本地文件内容到除用户明确授权的模型端点外的外部服务。核心原则见[首份架构决策](harness/decisions/0001-local-first-and-read-write-isolation.md)。
 
-当前基线为已发布的 **`v1.1.0`（个人工作站与项目协作）**，下一步主线为 [1.2.0 项目成果与受控变更](harness/plan/release_1.2.0/README.md)。以[自由会话和个人工作站](harness/architecture/workspace.md)为主入口（按 [ADR-0020](harness/decisions/0020-workspace-first.md) / [ADR-0021](harness/decisions/0021-workspace-origins.md)，已有目录与空白共创共用 `Station → Project → Conversation` 模型，界面统一以「项目」组织会话）。日常交互对话**不注入 ALDER 助手人设 System Prompt**，保持原生模型能力；支持本机与四家云端模型（Gemini / OpenAI / DeepSeek / Claude）的端到端流式回答、实时思考时间线（思考原文不落盘、不回灌历史）、会话内动态思考档位、用户可配输出 Token 上限、分层记忆确认，以及会话/项目/工作站级联删除（不触碰用户磁盘文件）。界面默认英文，可切换简体中文，新增文案需同时提供两种语言。原 [1.0.0](harness/plan/release_1.0.0/README.md) 的只读工具、沙箱执行器与存量文件审批（[M4](harness/plan/release_1.0.0/m4-filing.md)）继续保留为安全基线与回归；展开 [Agent Runtime、Agent Loop 与工具](harness/architecture/agent-runtime.md) 查看分层。按 [ADR-0002](harness/decisions/0002-personal-desktop-assistant.md) 复用一个任务服务，按 [ADR-0003](harness/decisions/0003-langchain-langgraph.md) 使用 LangChain 与 LangGraph，按 [ADR-0004](harness/decisions/0004-desktop-sidecar.md) 维持桌面私有管道架构。记忆、Skill、MCP、桌面通知和图恢复都不能代替用户对当前文件计划的批准。
+[开发计划](harness/plan/README.md)按 1.0.1 会话与飞书工作流、1.0.2 常驻可靠性与评测、1.0.3 外部 Agent 交接推进。默认模式支持独立会话和项目内多个会话，常驻模式管理消息与工作流。旧工作站仅用于历史关联与原目录授权。按 [ADR-0028](harness/decisions/0028-mode-defaults.md) 独立配置[两个默认模型](harness/plan/model-defaults.md)。调度与会话接续见[工作流 Session](harness/architecture/workflow-session.md)。
+
+日常交互对话**不注入 ALDER 助手人设 System Prompt**，保持原生模型能力；支持本机与四家云端模型（Gemini / OpenAI / DeepSeek / Claude）的端到端流式回答、实时思考时间线（思考原文不落盘、不回灌历史）、会话内动态思考档位、用户可配输出 Token 上限、分层记忆确认，以及清空主会话、删除其他会话及删除项目（不触碰用户磁盘文件）。界面默认英文，可切换简体中文，新增文案需同时提供两种语言。[存量实现与验证](harness/workflows/baseline/README.md) 的只读工具、沙箱执行器与存量文件审批（[M4](harness/workflows/baseline/m4-filing.md)）继续保留为安全基线与回归；展开 [Agent Runtime、Agent Loop 与工具](harness/architecture/agent-runtime.md) 查看分层。按 [ADR-0002](harness/decisions/0002-personal-desktop-assistant.md) 复用一个任务服务，按 [ADR-0003](harness/decisions/0003-langchain-langgraph.md) 使用 LangChain 与 LangGraph，按 [ADR-0004](harness/decisions/0004-desktop-sidecar.md) 维持桌面私有管道架构。记忆、Skill、MCP、桌面通知和图恢复都不能代替用户对当前文件计划的批准。
 
 ## 写 Markdown 时，先考虑读者
 
@@ -23,7 +25,7 @@ ALDER 是本地优先的个人桌面智能助手，采用 Tauri 2 承载 React�
 - **[Python 核心](src/alder/)**：改图执行、决策、模型适配、工具或文件事务时从这里读。导入用 `alder.*`。跨进程入口和业务编排在 [Sidecar](apps/sidecar/)。依赖方向见[目录决策](harness/decisions/0008-python-source-layout.md)。
 - **[产品评测](evals/)**：改合成票据、沙箱场景或评分器时从这里读。开发助手自身的行为评测另见 [harness/evals](harness/evals/README.md)。
 
-- **[版本计划](harness/plan/README.md)**：查版本范围与验收条件。每版的 `roadmap.md` 和 `learning.md` 按同一里程碑编号对应开发步骤与学习练习。跨会话开发时，也在这里查看或记录已完成项、关键决定和验证证据。**每完成一个用户可见的功能里程碑或阶段验收后，必须同步更新根目录 [README.md](README.md) 与 [README_zh.md](README_zh.md) 中的「Development Progress / 开发进度与当前能力」章节**，确保开源读者看到的进度与实际能力保持一致。
+- **[版本计划](harness/plan/README.md)**：查版本范围与验收条件。每版的 `roadmap.md` 按里程碑列明开发步骤和验收方法。跨会话开发时，也在这里查看或记录已完成项、关键决定和验证证据。**每完成一个用户可见的功能里程碑或阶段验收后，必须同步更新根目录 [README.md](README.md) 与 [README_zh.md](README_zh.md) 中的「Development Progress / 开发进度与当前能力」章节**，确保开源读者看到的进度与实际能力保持一致。
 - **[业务领域](harness/domains/README.md)**：查 ALDER 专用术语（如 `SandboxRoot`、`FileCard`、`ChangePlan / ChangeOp`、`Checkpoint / HITL`、`Transaction / UndoLog`、`SandboxEval`）的准确含义及对应设计文档。
 - **[代码地图](harness/architecture/README.md)**：查规划与已落地的模块边界、分层依赖方向，以及 Agent Runtime、MCP Client、Sandbox Executor 与 Eval Harness 之间的调用关系。
 - **[接口与交换格式](harness/contracts/README.md)**：改字段或数据格式前，查会话、引导决策点、桌面 IPC 命令、Agent 工具 Schema、`ChangePlan`、Checkpoint 状态与 Eval 报告契约的定义位置及读写双方路径。

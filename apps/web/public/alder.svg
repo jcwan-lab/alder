@@ -1,9 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
   <defs>
-    <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#e3b5f4"/><stop offset=".5" stop-color="#b5a0ef"/><stop offset="1" stop-color="#7babe8"/>
+    <linearGradient id="orbit" gradientUnits="userSpaceOnUse" x1="35" y1="42" x2="84" y2="95">
+      <stop stop-color="#8dfaff"/>
+      <stop offset=".3333" stop-color="#688afe"/>
+      <stop offset=".6667" stop-color="#a266ff"/>
+      <stop offset="1" stop-color="#f6b9ff"/>
+    </linearGradient>
+    <linearGradient id="flare" gradientUnits="userSpaceOnUse" x1="73" y1="53" x2="100" y2="99">
+      <stop stop-color="#86efff"/>
+      <stop offset=".42" stop-color="#b0e3ff"/>
+      <stop offset="1" stop-color="#5795ff"/>
+    </linearGradient>
+    <linearGradient id="star" gradientUnits="userSpaceOnUse" x1="79" y1="22" x2="98" y2="64">
+      <stop stop-color="#54ccff"/>
+      <stop offset=".5" stop-color="#667cff"/>
+      <stop offset="1" stop-color="#a266ff"/>
     </linearGradient>
   </defs>
-  <path d="M255 431V196M255 333L119 206M255 254L389 119M255 395L380 285" fill="none" stroke="url(#leaf)" stroke-width="29" stroke-linecap="round"/>
-  <path d="M220 316Q57 312 62 148Q222 150 220 316M276 233Q265 65 446 64Q430 230 276 233M291 375Q291 239 443 241Q434 380 291 375" fill="url(#leaf)"/>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #tile { display: none; }
+    }
+  </style>
+  <path id="tile" fill="#fff" stroke="#e5e7f0" stroke-width=".9"
+        d="M64 4H81C96 4 104 5 111 10.3C121 17.7 124 26 124 47V81C124 96 123 104 117.7 111C110.3 121 102 124 81 124H47C32 124 24 123 17 117.7C7 110.3 4 102 4 81V47C4 32 5 24 10.3 17C17.7 7 26 4 47 4Z"/>
+  <path fill="url(#orbit)" d="M87 72C78 86 64 103 45 103C23 103 17 82 27 61C36 42 53 29 71 29Q79 29 73 35L60 44C49 50 42 59 38 70C34 82 38 90 48 89C59 88 70 77 78 61Z"/>
+  <path fill="url(#flare)" d="M75 53C70 68 72 85 87 98Q95 105 103 98Q109 92 101 86Q89 77 85 65Q81 54 75 53Z"/>
+  <path fill="#fff" stroke="url(#star)" stroke-width="3.4" transform="translate(8.23 2.94) scale(.93)" d="M89 16C92 16 91 31 100 36C104 39 114 39 114 42C114 45 103 44 98 49C92 54 92 67 89 67C86 67 86 53 80 49C75 45 64 45 64 42C64 39 75 39 80 35C86 30 86 16 89 16Z"/>
 </svg>

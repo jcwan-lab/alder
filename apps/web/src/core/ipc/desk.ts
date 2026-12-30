@@ -30,6 +30,9 @@ export type DeskResult = {
   skipped: number;
 };
 export type Review = {
+  work?: import("./work").WorkReference;
+  task_conversation?: string;
+  project_tools?: "en" | "zh";
   auto_grant?: string;
   private_turn?: boolean;
   model: string;

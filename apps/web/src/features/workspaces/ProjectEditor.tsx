@@ -16,17 +16,16 @@ import {
   type FileRole,
   type ProjectProfile,
 } from "../../core/preview/projectTemplates";
-import type { Project, Station } from "../../core/preview/research";
+import type { Project } from "../../core/preview/research";
 import { DocumentRefinement } from "./DocumentRefinement";
 import { EditableSection } from "./EditableSection";
 
-type EditorProps = { project: Project; station?: never } | { station: Station; project?: never };
+type EditorProps = { project: Project };
 
 export default function ProjectEditor(props: EditorProps) {
-  const station = props.station;
-  const target: Project | Station = station ?? props.project;
-  const durable = !!station?.id.match(/^[a-f0-9]{32}$/) || !!props.project?.revision;
-  const { say, label, editorDrafts, applyProject, registerStation, registerProject } = useDesk();
+  const target = props.project;
+  const durable = !!target.revision;
+  const { say, label, editorDrafts, applyProject, registerProject } = useDesk();
   const [draft, setDraft] = useState<ProjectProfile>(() => editorDrafts.current.get(target.id) ?? target);
   const [role, choose] = useState<FileRole>("background");
   const [preview, showPreview] = useState(false);
@@ -83,10 +82,7 @@ export default function ProjectEditor(props: EditorProps) {
     setSaving(true);
     setSaveError(false);
     try {
-      if (station) {
-        if (durable) await registerStation(station.id, normalized, true);
-        else applyProject({ kind: "editStation", stationId: station.id, profile: normalized });
-      } else if (props.project?.revision) {
+      if (props.project.revision) {
         await registerProject(props.project.stationId, normalized, props.project);
       } else {
         applyProject({ kind: "edit", projectId: target.id, profile: normalized });
@@ -144,11 +140,9 @@ export default function ProjectEditor(props: EditorProps) {
         </div>
         <span role="status">
           {saveError
-            ? say("Could not save workspace settings", "保存工作站设置失败，请重试")
+            ? say("Could not save project settings", "保存项目设置失败，请重试")
             : !normalized
-              ? station
-                ? say("Check the workspace name", "请填写工作站名称")
-                : say("Check the project name", "请填写项目名称")
+              ? say("Check the project name", "请填写项目名称")
               : saving
                 ? say("Saving…", "保存中…")
                 : dirty
@@ -175,18 +169,14 @@ export default function ProjectEditor(props: EditorProps) {
         )}
         <button className="primary" disabled={!normalized || !dirty || saving} onClick={() => void save()}>
           <Check size={14} />
-          {station
-            ? durable
-              ? say("Save workspace", "保存到工作站")
-              : say("Apply to workspace", "应用到工作站")
-            : say("Apply to project", "应用到项目")}
+          {say("Apply to project", "应用到项目")}
         </button>
       </div>
       <div className="editor-layout">
         <div className="editor-files">
           <strong>
             <FolderOpen size={15} />
-            {station ? say("Workspace documents", "工作站文档") : say("Documents", "项目文档")}
+            {say("Documents", "项目文档")}
           </strong>
           {files.map((item) => (
             <button
@@ -331,12 +321,7 @@ export default function ProjectEditor(props: EditorProps) {
       {dirty && (
         <div className="editor-footer">
           <small>
-            {station
-              ? say(
-                  "Changes apply to future projects in this workspace. Files on disk stay unchanged.",
-                  "保存后将应用于本工作站后续新建的项目，不会改写磁盘文件。",
-                )
-              : say(
+            {say(
                   "Choose saved notes under References before sending.",
                   "发送前可在「本次参考」勾选已保存的项目资料。",
                 )}

@@ -1,3 +1,4 @@
+import { copySelection } from "../../core/clipboard";
 import { AudioLines, Check, ChevronRight, Copy, LoaderCircle, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AnswerText } from "./AnswerText";
@@ -5,26 +6,6 @@ import { useDesk } from "../../app/Workspace";
 import { duration } from "../../core/chatTime";
 import type { ThinkingStep, Turn } from "../../core/preview/workspace";
 import { ModelDetails } from "./ModelPicker";
-
-// Some desktop WebViews do not expose the asynchronous clipboard API.
-function copySelection(text: string): boolean {
-  const previous = document.activeElement;
-  const field = document.createElement("textarea");
-  field.value = text;
-  field.readOnly = true;
-  field.style.position = "fixed";
-  field.style.opacity = "0";
-  document.body.append(field);
-  try {
-    field.select();
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  } finally {
-    field.remove();
-    if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
-  }
-}
 
 function CopyReply({ text }: { text: string }) {
   const { say } = useDesk();
@@ -115,12 +96,12 @@ function ThinkingTimeline({
 
   const summaryTitle = stillThinking
     ? activeStep?.kind === "workspace_search"
-      ? say("Searching workspace", "正在检索工作站资料") + " · " + elapsed
+      ? say("Searching folder", "正在检索项目目录") + " · " + elapsed
       : say("Thinking", "正在思考") + " · " + elapsed
     : say("Thinking process · ", "思考过程 · ") + elapsed;
 
   function stepLabel(kind: ThinkingStep["kind"]) {
-    if (kind === "workspace_search") return say("Workspace lookup", "检索工作站资料");
+    if (kind === "workspace_search") return say("Folder lookup", "检索项目目录");
     if (kind === "thinking") return say("Reasoning", "思考推理");
     return say("Drafting reply", "生成回复");
   }

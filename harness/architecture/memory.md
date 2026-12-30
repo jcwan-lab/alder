@@ -81,4 +81,4 @@ M2.3 由记忆服务提供当前允许使用的候选，[上下文工程](contex
 | 工作台 | [报告确认](../../apps/web/src/features/research/RememberPreference.tsx)、[前端匹配](../../apps/web/src/core/preview/preferences.ts)、[偏好管理](../../apps/web/src/features/settings/preferences/PreferencesSettings.tsx) | 当前报告在前端匹配。目标由后端返回可用项与理由，前端负责展示和本次调整 |
 | 执行 | [研究图](research-runtime.md)、[执行分层](agent-runtime.md) | Agent Loop 消费快照，Runtime 管理中断与恢复，Tools 仅获单步输入。均无权自行写入长期记忆 |
 
-保留[项目隔离回归](../plan/release_1.1.0/roadmap.md)，再迁移分类器。无需为每一层设一个服务或一张表。
+保留[旧版工作站验收](../workflows/baseline/acceptance.md)，再迁移分类器。无需为每一层设一个服务或一张表。

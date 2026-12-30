@@ -1,16 +1,18 @@
-import { useCallback, createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { binding,deskAction,type Review,type Citation } from "../core/ipc/desk";
 import { sendMessage } from "../core/ipc/chat";
 import { conversationTitle, titleExcerpt, titleRequest } from "../core/preview/conversationNaming";
 import { useWorkspaceAccess } from "./useWorkspaceAccess";
 import { previous, type DraftSource, type draftPolicy } from "../core/preview/turnContext";
 import { scenarios, type Focus } from "../core/preview/fileOrganization";
-import { RunStatus } from "../core/enums";
-import { desktopState } from "../core/ipc/desktop";
+import { RunStatus, TaskStatus } from "../core/enums";
+import { sourceOf, workflowChat } from "../core/preview/workflowChat";
+import type { WorkDetail } from "../core/ipc/work";
+import { desktopState, storageFailed } from "../core/ipc/desktop";
 import { checkHealth } from "../core/ipc/client";
 import { confirmMemory, deleteProject, listProjects, saveProject, type MemoryPreview } from "../core/ipc/projects";
-import type { Project, Station } from "../core/preview/research";
-import { deleteWorkspace, listWorkspaces, saveWorkspace } from "../core/ipc/workspaces";
+import type { Project } from "../core/preview/research";
+import { listWorkspaces } from "../core/ipc/workspaces";
 import * as prefIpc from "../core/ipc/preferences";
 import {
   applyLocalPreferenceUpdate,
@@ -25,9 +27,11 @@ import { comparison, exampleFacts } from "../core/preview/comparisons";
 import type { ProjectProfile } from "../core/preview/projectTemplates";
 import {
   changeProject,
+  restoreProjectChats,
+  validateMainBindings,
+  projectQueryTarget,
   withoutChat,
   withoutProject,
-  withoutStation,
   type ProjectChange,
 } from "../core/preview/projects";
 import { sameStudy } from "../core/preview/taskView";
@@ -35,7 +39,7 @@ import type { Snapshot, Result } from "../core/ipc/taskTypes";
 import { sample,tableDraft } from "../core/preview/research";
 import { chatTitle, withTitle, hasSavedMessages } from "../core/preview/recentChats";
 import { initialLocale, messages, saveLocale, type Locale } from "../core/locale";
-import { initialMaxTokens, saveMaxTokens } from "../core/tokenLimit";
+import { initialMaxTokens, saveMaxTokens, type Limit } from "../core/tokenLimit";
 import type { HealthResponse } from "../core/types";
 import { useRecommendations } from "./useRecommendations";
 import { useMemoryHints } from "./useMemoryHints";
@@ -45,7 +49,6 @@ import {
   addStudy,
   appendTurn,
   conversationScope,
-  type Study,
   example,
   nextPrefixedId,
   previewTurn,
@@ -63,7 +66,7 @@ type Connection =
 function useStateModel() {
   const [locale, setLocale] = useState(initialLocale);
   const [maxTokens, setMaxTokensState] = useState(initialMaxTokens);
-  const setMaxTokens = (value: number) => setMaxTokensState(saveMaxTokens(value));
+  const setMaxTokens = (value: Limit) => setMaxTokensState(saveMaxTokens(value));
   const [saved, setSaved] = useState(true);
   const [connection, setConnection] = useState<Connection>({ phase: desktop ? "checking" : "preview" });
   const [attempt, setAttempt] = useState(0);
@@ -79,12 +82,13 @@ function useStateModel() {
       chats: old.chats.map((c) => (c.id === id ? withTitle(c, title) : c)),
     }));
   }
-  const [stationError, setStationError] = useState(false);
+  const [projectLoadError, setProjectLoadError] = useState(false);
   const [preferences, setPreferences] = useState<prefIpc.Preference[]>([]);
   const [memoryEnabled, setMemoryEnabled] = useState(true);
   const [preferenceError, setPreferenceError] = useState(false);
   const [preferencesReady, setPreferencesReady] = useState(false);
-  const local = useLocalModel();
+  const [restored, setRestored] = useState(!desktop);
+  const local = useLocalModel(restored && !projectLoadError, projects);
   const workspaceAccess = useWorkspaceAccess(local.active);
   const memoryHints = useMemoryHints(memoryEnabled && preferencesReady && !preferenceError, local.active?.session);
   async function reloadPreferences() {
@@ -144,31 +148,23 @@ function useStateModel() {
     const result = await prefIpc.setMemoryEnabled(enabled);
     setMemoryEnabled(result.enabled);
   }
-  async function registerStation(id: string, profile: ProjectProfile, editing: boolean, blank=false) {
-    const station = await saveWorkspace(id, profile, editing,blank);
-    update((old) => ({
-      ...old,
-      stations: editing
-        ? old.stations.map((s) => (s.id === id ? station : s))
-        : [station, ...old.stations.filter((s) => s.id !== station.id)],
-    }));
-    return station.id;
-  }
-  async function restoreStations() {
+  async function restoreProjects() {
     try {
-      const saved = await listWorkspaces();
       const registered = await listProjects();
+      // Only pre-M1 projects still use shared folder registrations.
+      const legacy = new Set(registered.filter(p => p.stationId !== p.id).map(p => p.stationId));
+      const saved = legacy.size ? (await listWorkspaces()).filter(s => legacy.has(s.id)) : [];
+      validateMainBindings(registered, chats);
       update((old) => {
         const stations = [...old.stations.filter(s=>/^WS\d+$/.test(s.id)),...saved];
-        const projects = [...old.projects.filter(p=>!p.revision),...registered.filter(p=>stations.some(s=>s.id===p.stationId))];
-        return { ...old, stations, projects };
+        const projects = [...old.projects.filter(p=>!p.revision),...registered];
+        return restoreProjectChats({ ...old, stations, projects });
       });
-      setStationError(false);
+      setProjectLoadError(false);
     } catch {
-      setStationError(true);
+      setProjectLoadError(true);
     }
   }
-  const [restored, setRestored] = useState(!desktop);
   const [contextEpoch,setContextEpoch]=useState<number>();
   const seenEpoch=useRef<number | undefined>(undefined);
   async function refreshContext(){
@@ -180,7 +176,7 @@ function useStateModel() {
       seenEpoch.current=status.epoch;
       if(updated){
         memoryHints.cancel();
-        await Promise.all([restoreStations(),reloadPreferences()]);
+        await Promise.all([restoreProjects(),reloadPreferences()]);
       }
       if(seenEpoch.current!==status.epoch)return;
       setMemoryEnabled(status.enabled);
@@ -200,21 +196,31 @@ function useStateModel() {
       const next = { ...old, projects: old.projects.some((p) => p.id === project.id)
         ? old.projects.map((p) => p.id === project.id && (p.revision ?? 0) < (project.revision ?? 0) ? project : p)
         : [project, ...old.projects] };
-      return reportId ? changeProject(next, { kind: "link", projectId: project.id, reportId }) : next;
+      return restoreProjectChats(reportId ? changeProject(next, { kind: "link", projectId: project.id, reportId }) : next);
     });
   }
-  async function registerProject(stationId: string, profile: ProjectProfile, current?: Project,
-    reportId?: string, requestId?: string) {
-    const saved = await saveProject(stationId, profile, current, requestId);
+  async function registerProject(stationId: string | undefined, profile: ProjectProfile, current?: Project,
+    reportId?: string, requestId?: string, folderSelection?: string) {
+    const saved = await saveProject(stationId, profile, current, requestId, folderSelection);
     installProject(saved, reportId);
     return saved.id;
   }
+  function activeStudy(chatId: string) {
+    return reports.some(r => r.chatId === chatId && r.backend &&
+      (r.backend.status === TaskStatus.PENDING || r.backend.status === TaskStatus.RUNNING ||
+        r.backend.status === TaskStatus.PAUSED));
+  }
   async function removeProject(project: Project) {
     if (editorDrafts.current.has(project.id) || chats.some((chat) =>
-      chat.projectId === project.id && chat.turns.some((turn) => turn.phase === "sending")
+      chat.projectId === project.id && (activeStudy(chat.id) || chat.turns.some((turn) => turn.phase === "sending"))
     )) throw new Error("project_busy");
     if (project.revision) await deleteProject(project);
     memoryHints.cancel();
+    for (const chat of chats.filter(c => c.projectId === project.id)) {
+      const key = choiceKey(chat.id, project.id);
+      projectDrafts.current.delete(key);
+      desktopState.draft(key, "");
+    }
     const scope = choiceKey(undefined, project.id);
     projectDrafts.current.delete(scope);
     desktopState.draft(scope, "");
@@ -230,48 +236,18 @@ function useStateModel() {
           r.status === RunStatus.COMMITTING ||
           r.status === RunStatus.INSPECTING),
     );
-    if (busyRun || chat.turns.some((turn) => turn.phase === "sending")) {
+    if (busyRun || activeStudy(chat.id) || chat.turns.some((turn) => turn.phase === "sending")) {
       throw new Error("chat_busy");
     }
     if (desktop && /^[0-9a-f]{32}$/.test(chat.id)) {
       await filing.deleteConversation(chat.id);
     }
     memoryHints.cancel();
+    local.forget(chat.id);
     const scope = choiceKey(chat.id, chat.projectId);
     projectDrafts.current.delete(scope);
     desktopState.draft(scope, "");
     update((old) => withoutChat(old, chat.id));
-  }
-  async function removeStation(station: Station) {
-    const childIds = new Set(projects.filter((p) => p.stationId === station.id).map((p) => p.id));
-    const editing =
-      editorDrafts.current.has(station.id) ||
-      Array.from(childIds).some((pid) => editorDrafts.current.has(pid));
-    const sending = chats.some(
-      (chat) =>
-        chat.projectId &&
-        childIds.has(chat.projectId) &&
-        chat.turns.some((turn) => turn.phase === "sending"),
-    );
-    if (editing || sending) throw new Error("station_busy");
-    if (desktop && /^[0-9a-f]{32}$/.test(station.id)) {
-      await deleteWorkspace(station.id);
-    }
-    memoryHints.cancel();
-    for (const pid of childIds) {
-      const scope = choiceKey(undefined, pid);
-      projectDrafts.current.delete(scope);
-      desktopState.draft(scope, "");
-    }
-    setPreferences((old) =>
-      old.filter(
-        (p) =>
-          !(p.scope_type === "workspace" && p.scope_id === station.id) &&
-          !(p.scope_type === "project" && childIds.has(p.scope_id)),
-      ),
-    );
-    update((old) => withoutStation(old, station.id));
-    if (desktop) void refreshContext();
   }
   async function applyMemory(review: MemoryPreview) {
     const changed = await confirmMemory(review);
@@ -294,9 +270,16 @@ function useStateModel() {
     return owners.current.get(chatId)!;
   }
   const [saveChat, setSaveChat] = useState(()=>desktop&&desktopState.read().save);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(desktop && (state!==desktopState.initial()||saveChat!==desktopState.read().save))desktopState.update(state,saveChat);
   },[state,saveChat]);
+  function createWorkflowChat(project: Project, record: WorkDetail) {
+    if (!saveChat || storageFailed() || !projects.includes(project)) return;
+    const chat = workflowChat(project, record, tasks.key());
+    if (!chat || !chat.workflow) return;
+    update(old => ({ ...old, chats: [chat, ...old.chats] }));
+    return chat.id;
+  }
   function fileUpdate(file: FileSnapshot) {
     update((old) => {
       const current = old.runs.find((r) => r.id === file.run_id);
@@ -433,7 +416,7 @@ function useStateModel() {
   }
   useEffect(() => {
     if (connection.phase === "ready") {
-      void Promise.all([restore(), restoreStations()]).then(()=>setRestored(true));
+      void Promise.all([restore(), restoreProjects()]).then(()=>setRestored(true));
       void reloadPreferences();
     }
   }, [connection.phase]);
@@ -505,24 +488,6 @@ function useStateModel() {
       return changed ? { ...old, reports } : old;
     });
   }, []);
-  function prepare(options: Study) {
-    conversationScope(state, options.chatId, options.projectId);
-    return tasks.startPayload(options, owner(options.chatId));
-  }
-  async function study(options: Study, payload: ReturnType<typeof prepare>) {
-    if (!desktop) {
-      let createdId = "";
-      update((old) => {
-        const next = addStudy(old, options);
-        createdId = next.reports[0]?.id ?? "";
-        return next;
-      });
-      return createdId;
-    }
-    const backend = await tasks.start(payload);
-    update((old) => addStudy(old, { ...options, backend }));
-    return backend.run_id;
-  }
   const [modelDraft, setModelDraft] = useState({
     provider: "Ollama",
     endpoint: "http://localhost:11434",
@@ -574,13 +539,27 @@ function useStateModel() {
     }
   }
 
+  function localProgressTurn(text: string, projectId: string, chatId?: string) {
+    const id = projectQueryTarget(state, projectId, chatId, tasks.key());
+    if (!id || local.blocked(id)) return;
+    const turn: Turn = {
+      user: [text, text], answer: ["Local project query", "本机项目查询"],
+      startedAt: Date.now(), privateTurn: true, retained: saveChat, localProgress: true,
+    };
+    update(old => projectQueryTarget(old, projectId, chatId, id) === id ? appendTurn(old, id, turn, projectId) : old);
+    return id;
+  }
   function send(text: string, chatId: string | undefined, requestedProject: string | undefined,
     policy: ReturnType<typeof draftPolicy>, draftScope?: string, review?: Review, citations?: Citation[]) {
     const projectId = conversationScope(state, chatId, requestedProject);
     if (!text.trim() || local.blocked(chatId)) return;
+    if (review?.work && (!local.active || !saveChat || !chatId || !policy.privateTurn || !policy.skipMemory ||
+        !projectId || review.project?.project_id!==projectId ||
+        !chats.some(c=>c.id===chatId && c.projectId===projectId))) return;
     const id = chatId ?? (desktop ? tasks.key() : nextPrefixedId("C", chats.map((c) => c.id), 1));
     const scope = draftScope ?? choiceKey(chatId, projectId);
-    if (local.active && local.choices.blocked(scope, local.active.model)) return;
+    if (local.choices.blocked(scope, local.active?.model ?? "")) return;
+    const defaults = local.choices.inherited(scope);
     const selection = local.active && local.choices.current(scope, local.active.model);
     const messageId = local.active && saveChat && !projectId ? tasks.key() : undefined;
     const user: Copy = [text, text];
@@ -593,7 +572,13 @@ function useStateModel() {
       review ??= {private_turn:!!tableDraft(text)||policy.privateTurn,model,endpoint:local.active.endpoint,project:binding(project),epoch:project?contextEpoch:undefined,recent:previous(chats.find(c=>c.id===chatId),local.active.endpoint,model,saveChat,contextEpoch)};
       if (review.project && !review.private_turn && !review.sources?.length && !Object.keys(review.notes ?? {}).length) {
         const grant = workspaceAccess.token(review.project.station_id);
-        if (grant) review = { ...review, auto_grant: grant };
+        if (review.epoch !== undefined) {
+          review = {
+            ...review, project_tools: locale === "en" ? "en" : "zh",
+            task_conversation: saveChat ? id : undefined,
+          };
+        }
+        if (grant && review.project_tools) review = { ...review, auto_grant: grant };
       }
     }
     const startedAt = Date.now();
@@ -602,6 +587,9 @@ function useStateModel() {
       ? { user, startedAt, messageId, answer: ["", ""], phase: "sending", model: selection?.model ?? local.active.model }
       : { ...previewTurn(user, project), timing: { completed_at_ms: Date.now(), elapsed_ms: Math.round(performance.now() - started) } };
     // SQLite owns regular model turns. Project and demo turns have no SQLite message.
+    if (review?.work) {
+      turn.workSource = sourceOf(review.work.pin);
+    }
     if (policy.privateTurn) turn.privateTurn = true;
     turn.retained = saveChat && !messageId;
     if(citations?.length) turn.citations=citations.map(({path,first,last,version})=>({path,first,last,version}));
@@ -650,25 +638,27 @@ function useStateModel() {
       const sent = local.ask(
         conversationId,
         text,
-        (answer, failed, number, receipt, timing) => {
+        (answer, failed, number, receipt, timing, panel) => {
           if (raf) {
             window.cancelAnimationFrame(raf);
             raf = 0;
           }
           const finishedNow = Date.now();
           const finalSteps = steps.map((s) => (s.finishedAt ? s : { ...s, finishedAt: finishedNow }));
-          if (!failed) {
+          if (!failed && (!panel || (panel.stop === "answer" && !panel.calls.length))) {
             void suggest?.afterReply(number);
             if (canName) void nameConversation(id, session, text, !!messageId);
           }
           const finalAnswer: Copy =
-            failed && streamed.trim() && answer[0].startsWith("Stopped.")
+            failed && !review?.work && streamed.trim() && answer[0].startsWith("Stopped.")
               ? [streamed + "\n\n*(Stopped)*", streamed + "\n\n*(已停止生成)*"]
               : answer;
           const completed: Turn = {
             ...turn,
             answer: finalAnswer,
-            thinking: thinkingText.trim() ? thinkingText : undefined,
+            panel,
+            manualTools: !failed && !!review?.project_tools && !panel,
+            thinking: !failed && thinkingText.trim() ? thinkingText : undefined,
             steps: finalSteps.length ? finalSteps : undefined,
             receipt,
             phase: failed ? "failed" : "answered",
@@ -690,7 +680,9 @@ function useStateModel() {
             ),
           }));
         },
-        { request_id: messageId, memory: suggest?.binding, selection, review, max_tokens: maxTokens },
+        { request_id: messageId, memory: suggest?.binding, selection, review,
+          max_tokens: defaults?.max_tokens ?? maxTokens,
+          chat_revision: defaults ? local.modes.state?.chat_revision : undefined },
         (event) => {
           if (event.event === "chunk") {
             streamed += event.delta;
@@ -698,7 +690,11 @@ function useStateModel() {
             thinkingText += event.delta;
             if (!steps.some((s) => s.kind === "thinking")) markStep("thinking");
           } else if (event.event === "step") {
-            markStep(event.step);
+            if (event.step === "reset") {
+              streamed = "";
+              thinkingText = "";
+              steps = [];
+            } else markStep(event.step);
           }
           if (!raf) raf = window.requestAnimationFrame(flushStream);
         },
@@ -772,16 +768,14 @@ function useStateModel() {
     stations,
     applyProject,
     recommendations,
-    registerStation,
     registerProject,
     removeProject,
     removeChat,
-    removeStation,
     applyMemory,
     memoryHints,
     restored,
-    stationError,
-    restoreStations,contextEpoch,refreshContext,workspaceAccess,
+    projectLoadError,
+    restoreProjects,contextEpoch,refreshContext,workspaceAccess,
     preferences,
     memoryEnabled,
     preferenceError,
@@ -795,10 +789,8 @@ function useStateModel() {
     movedDraft,
     editorDrafts,
     reports,
-    study,
     syncStudy,
     cacheResult,
-    prepare,
     fileUpdate,
     beginFile,
     saveChat,
@@ -815,6 +807,8 @@ function useStateModel() {
     setMaxTokens,
     local,
     send,
+    createWorkflowChat,
+    localProgressTurn,
     start,
     decide,
     statuses,

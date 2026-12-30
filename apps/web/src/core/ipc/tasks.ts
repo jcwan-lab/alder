@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { RunKind, TaskStatus } from "../enums";
 import type { SampleReport } from "./sample";
-import { numericInput, validateResult, type Snapshot, type Result } from "./taskTypes";
-import type { Study } from "../preview/workspace";
+import { validateResult, type Snapshot, type Result } from "./taskTypes";
+import type { Input } from "../preview/research";
 
 export const key = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -15,34 +15,6 @@ export const retained = (before = 0) =>
 export type Action = "pause_run" | "resume_run" | "cancel_run";
 export const control = (r: Snapshot, action: Action) =>
   invoke<Snapshot>(action, { payload: { ...ref(r), version: r.version } });
-export function startPayload(study: Study, conversation_id: string) {
-  return {
-    kind: RunKind.RESEARCH,
-    request_id: key(),
-    conversation_id,
-    message_id: key(),
-    source: study.input.source,
-    goal: study.goal,
-    ...numericInput(study.input),
-    keep: study.keep ?? false,
-    pause_before_analysis: study.pause ?? false,
-  };
-}
-export async function start(payload: ReturnType<typeof startPayload>) {
-  try {
-    return await invoke<Snapshot>("start_run", { payload });
-  } catch (error) {
-    if (error === "run_conflict" || error === "busy" || error === "invalid_request") throw error;
-    const saved = await current({ run_id: payload.request_id, conversation_id: payload.conversation_id });
-    if (
-      saved.message_id !== payload.message_id ||
-      saved.goal !== payload.goal ||
-      saved.source !== payload.source
-    )
-      throw error;
-    return saved;
-  }
-}
 type Replay = { snapshot: Snapshot; events: (Ref & { seq: number })[] };
 export async function follow(run: Snapshot) {
   const { events, snapshot } = await invoke<Replay>("subscribe_run", {
@@ -77,7 +49,7 @@ async function page(run: Snapshot, offset: number) {
     throw new Error("artifact_mismatch");
   return part;
 }
-export async function artifact(run: Snapshot, input: Study["input"], signal: AbortSignal) {
+export async function artifact(run: Snapshot, input: Input, signal: AbortSignal) {
   const result: Result = { metrics: [], differences: [] };
   let offset = 0;
   while (offset < run.size) {

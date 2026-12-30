@@ -45,8 +45,10 @@ def test_workspace_confirm_restart_without_reloading_files(tmp_path: Path) -> No
         request = save(preview.workspace_id)
         result = svc.save_workspace(request)
         assert svc.save_workspace(request) == result
+        # The chooser can reuse a folder for a project. Legacy workspaces remain unique.
+        second = svc.inspect_workspace(root)
         with pytest.raises(Conflict):
-            svc.inspect_workspace(root)
+            svc.save_workspace(save(second.workspace_id))
         with pytest.raises(Conflict):
             svc.save_workspace(save("0" * 32))
     assert b"Audience: students" not in db.read_bytes()

@@ -34,8 +34,7 @@ export function RememberDetails(props: Props) {
 }
 
 function Review({ project, message, report, close, useOnce }: Props & { close: (saved: boolean) => void }) {
-  const { say, stations, applyMemory, local, editorDrafts } = useDesk();
-  const station = stations.find((s) => s.id === project.stationId);
+  const { say, applyMemory, local, editorDrafts } = useDesk();
   const suggestions = message ? extractSuggestions(message) : [];
   const initial = suggestions[0];
   const [field, setField] = useState<MemoryField>(initial?.field ?? "background");
@@ -52,10 +51,9 @@ function Review({ project, message, report, close, useOnce }: Props & { close: (
     objective: say("Project goal", "项目目标"),
     background: say("Project background", "项目背景"),
     guide: say("How to help in this project", "这个项目里怎么帮我"),
-    station_guide: say("How to help in future projects", "工作站中新项目的协作偏好"),
+    station_guide: say("Legacy preferences", "历史偏好"),
   };
-  const forStation = field === "station_guide";
-  const target = forStation ? station : project;
+  const target = project;
   const busyDraft = !!target && editorDrafts.current.has(target.id);
 
   function clearPreview() {
@@ -145,7 +143,7 @@ function Review({ project, message, report, close, useOnce }: Props & { close: (
             disabled={pending || !!local.busy}
             ariaLabel={say("Where should this apply?", "记在哪里？")}
             value={field}
-            options={Object.entries(labels).map(([k, v]) => ({ value: k, label: v }))}
+            options={Object.entries(labels).filter(([key]) => key !== "station_guide").map(([k, v]) => ({ value: k, label: v }))}
             onChange={(val) => setField(val as MemoryField)}
           />
         </label>
@@ -163,8 +161,7 @@ function Review({ project, message, report, close, useOnce }: Props & { close: (
           <small>{say("Current", "原内容")}</small><p>{preview.previous || say("Empty", "未填写")}</p>
           <small>{say("Replace with", "替换为")}</small><p>{preview.value}</p>
         </>}
-        <small>{forStation ? say("Only new projects inherit this. Existing projects stay unchanged.", "只影响此工作站以后新建的项目，已有项目不变。")
-          : say("Updates this project only. Choose what to share under References.", "只更新当前项目。在「本次参考」中勾选要发送的内容。")}</small>
+        <small>{say("Updates this project only. Choose what to share under References.", "只更新当前项目。在「本次参考」中勾选要发送的内容。")}</small>
         <small>{say("Kept locally until edited. No files are changed.", "本机保留，可在编辑器修改或清空，不改写原文件。")}</small>
       </div>
       {busyDraft && <p role="alert">{say("Finish your editor draft first.", "请先处理编辑器里的未保存草稿。")}</p>}

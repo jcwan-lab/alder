@@ -437,6 +437,49 @@ pub async fn forget_model_profile(
     store.replace(&state, profiles, provider, None, false).await
 }
 
+// Reopen only the exact saved profile. The sidecar checks the saved background
+// selection before creating a client. Catalog discovery replaces the paid test.
+#[tauri::command]
+pub async fn restore_connection(
+    state: tauri::State<'_, Sidecar>,
+    store: tauri::State<'_, ProfileStore>,
+    payload: ConnectRequest,
+) -> Result<Connected, &'static str> {
+    use crate::sidecar::{CommandKind, Response};
+    let _guard = store.gate.lock().await;
+    payload.validate()?;
+    if !payload.use_saved {
+        return Err(INVALID);
+    }
+    let public = read_profiles(&state)
+        .await?
+        .find(payload.provider)
+        .filter(|p| {
+            p.destination.model == payload.model && p.destination.endpoint == payload.endpoint
+        })
+        .ok_or("profile_changed")?;
+    let api_key = if public.has_key {
+        store.credential(public).await?.api_key
+    } else if payload.provider.cloud_endpoint().is_some() {
+        return Err("profile_changed");
+    } else {
+        None
+    };
+    let config = ChatModelConfig {
+        provider: Some(payload.provider),
+        model: payload.model,
+        endpoint: payload.endpoint,
+        api_key,
+    };
+    match state
+        .request(CommandKind::RestoreConnection(&config))
+        .await?
+    {
+        Response::Connected(result) => Ok(result),
+        _ => Err(INVALID),
+    }
+}
+
 #[tauri::command]
 pub async fn test_connection(
     state: tauri::State<'_, Sidecar>,
@@ -489,6 +532,7 @@ pub async fn test_connection(
         {
             let _ = state
                 .disconnect_provider(&crate::sidecar::CatalogQuery {
+                    renew: None,
                     session: connection.session.clone(),
                 })
                 .await;

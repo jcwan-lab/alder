@@ -2,11 +2,13 @@
 
 **先决定本轮应该看到哪些内容，再选择怎样发送。** 缓存命中可以节约计算。ALDER 不能靠命中数推断模型已经看过哪份材料，也不能预先删掉猜测会命中的前缀。
 
-当前 [LocalChat](../../src/alder/models/local_chat.py) 支持[本机回环地址和四家固定 HTTPS 端点](../../src/alder/contracts/settings.py)及端到端 SSE 流式输出（非流式端点自动降级）。Gemini、OpenAI 和 DeepSeek 共用 Chat Completions，Claude 使用 Messages。每次连接云端需明确同意。密钥只用于授权请求头，不跟随重定向，且流式输出经过滑动窗口密钥防泄露检测。[会话服务](../../apps/sidecar/services/conversations.py)和[上下文组装](../../src/alder/context/window.py)在交互式对话中**不注入 ALDER 人设 System Prompt**（多轮历史以原生 user/assistant 消息对发送，参考资料用中立 `<references>` 附于当轮用户消息），最多带六轮完整历史，支持用户可配输出 Token 上限（256–16,384，默认 8,192）与思考/正文分流（思考过程仅前端实时展示，不落盘、不回灌历史）。目前没有云端会话、供应商缓存统计或滚动摘要。[目录、流式与单轮选项](../contracts/model-gateway.md)已实现。跨六轮动态扩窗、云端状态与显式缓存仍按 [ADR-0016](../decisions/0016-model-gateway.md) 留作后续演进。
+当前 [LocalChat](../../src/alder/models/local_chat.py) 支持[本机回环地址和四家固定 HTTPS 端点](../../src/alder/contracts/settings.py)及端到端 SSE 流式输出（非流式端点自动降级）。Gemini、OpenAI 和 DeepSeek 共用 Chat Completions，Claude 使用 Messages。每次连接云端需明确同意。密钥只用于授权请求头，不跟随重定向，且流式输出经过滑动窗口密钥防泄露检测。[会话服务](../../apps/sidecar/services/conversations.py)和[上下文组装](../../src/alder/context/window.py)在交互式对话中**不注入 ALDER 人设 System Prompt**（多轮历史以原生 user/assistant 消息对发送，参考资料用中立 `<references>` 附于当轮用户消息），最多带六轮完整历史，支持用户可配输出 Token 上限（256–16,384，默认 8,192）与思考/正文分流（思考过程仅前端实时展示，不落盘、不回灌历史）。目前没有云端会话、供应商缓存统计或滚动摘要。[目录、流式与单轮选项](../contracts/model-gateway.md)已实现。[1.0.1](../plan/release_1.0.1/roadmap.md) 先验证双模型预算隔离和指定版本引用。动态扩窗与滚动摘要另行评估。云端状态与显式缓存仍按 [ADR-0016](../decisions/0016-model-gateway.md) 留作后续演进。
+
+**M1.1.2 已接入项目会话，已用 Gemini 实测。** [项目会话适配](../../apps/sidecar/services/project_chat.py)按厂商、模型与选项显式启用原生协议。工具回合按完整响应配对调用，普通聊天不接收意外工具请求。未知兼容端点保留手选入口，失败不自动重发。 Gemini 返回的工具调用签名按调用 ID 暂存在本轮内存，回传工具结果前附回原调用并计入请求预算。签名不进入业务参数、桌面回执或后续会话。
 
 **v1.1.0 现状**　聊天按当轮选择、思考强度与 `max_tokens` 流式发送，获准的自动记忆提取使用同一型号。命名、共创、选段润色、查找建议和整理背景使用当前连接的默认模型，各自独立发起（`one_shot`）。主回复展示估算、截断原因与耗时，模型返回服务档时单独展示。后文的分用途独立配置、云端续接和缓存统计仍是后续目标。
 
-## M2.1 先把连接和每轮选择分开
+## 1.1.0 M2.1 先把连接和每轮选择分开
 
 例如同一连接上的两场讨论可以分别用快模型和推理模型。设置页保存连接与新会话默认值，[输入框](desktop-navigation.md)决定下一轮怎么答。模型切换、列表刷新和查看参考都不触发生成。
 
@@ -15,7 +17,7 @@
 3. **绑定。** [连接管理](../../apps/sidecar/services/model_sessions.py)按服务商注册连接，每个 `session` 有独立的[会话服务](../../apps/sidecar/services/conversations.py)、模型目录和历史。按[请求契约](../contracts/model-gateway.md)把本轮配置交给适配器，不修改共享客户端的默认模型。换模型后重新检查授权、重建清单并复算容量，停用旧链和不兼容的派生引用。
 4. **发送。** 只由适配器翻译参数并核对回执。记忆提取、比对、润色、摘要、研究和 Judge 使用各自确认的配置与预算。切换聊天模型不能改变它们的接收方或打开付费档。独立配置失效时暂停对应调用，不自动借用聊天授权。
 
-沿用现有桌面桥和服务。模型目录、能力解析与协议映射先在 `models/` 内实现，按协议复用适配器，厂商差异用受审查的配置表达。M2.1 使用本地历史重建，M2.2 接动态窗口，M2.5 先做本机计量与失效。云端状态和缓存另行评估。
+沿用现有桌面桥和服务。模型目录、能力解析与协议映射先在 `models/` 内实现，按协议复用适配器，厂商差异用受审查的配置表达。原压缩设计 M2.1–M2.2 向[预算器](context-engineering.md)注入实际型号的容量快照与计量器，M2.3–M2.5 复核窗口与压缩后的载荷。云端状态和缓存另行评估。
 
 ## 用户追问「那第二家呢？」
 
@@ -58,13 +60,27 @@ Sidecar 应用服务核对项目、会话、用途、端点和当前授权
 | `src/alder/models/` | `gateway.py`、`capabilities.py` 统一调用和能力声明，`session.py`、`caching.py` 处理引用与用量，`providers/` 按协议适配，具体能力查[厂商表](model-providers.md) |
 | `src/alder/contracts/` 与 `storage/` | 共享严格类型。可信存储按保留策略维护授权版本、可恢复引用及清单。应用服务注入，不从模型层直接访问数据库 |
 
-按需拆分文件。Context Manager 是上下文策略及其协调逻辑，不单起进程。摘要需要模型时由服务经网关单独调用。遵守[分层测试](../../tests/test_architecture_boundaries.py)，context 不导入 models，models 不导入 storage。Runtime 只做调度与恢复，Agent Loop 不保管供应商会话或凭据。
+按需拆分文件。Context Manager 是上下文策略及其协调逻辑，不单起进程。摘要需要模型时由服务经网关单独调用。遵守[分层测试](../../tests/test_architecture_boundaries.py)，context 不导入 models，models 不导入 storage。Runtime 负责压缩触发、预算守卫、调度与恢复，Agent Loop 不保管供应商会话或凭据。
+
+## 压缩候选方案 · 哪条协议能接收压缩结果
+
+[统一压缩服务](../contracts/context-compaction.md)向网关注入已授权的清单和预算。首期验证显式按需调用，不同时开启厂商自主阈值策略。应用内自动触发由 Runtime 统一处理。无需开通云端会话留存或显式缓存。
+
+| 协议与官方依据 | 适配器的目标行为 |
+| --- | --- |
+| [OpenAI Responses](https://developers.openai.com/api/docs/guides/compaction) | 新增 Responses 请求和回放路径。只对仍装得下的合格窗口调用 `POST /v1/responses/compact`。完整保留返回的有序 `output`，作为下一次 Responses 输入的前缀，只追加未覆盖内容。禁止只取加密项或重新追加已保留的消息 |
+| [Claude Messages](https://platform.claude.com/docs/en/build-with-claude/compaction) | 按受支持的型号、平台与协议版本核验按需压缩参数和必需请求头。用返回的压缩块替换被覆盖前缀，再接未覆盖的近期原文。核对块位置和完整性。仅支持阈值压缩的配置不按按需能力处理 |
+| 现有 Chat Completions、Gemini、DeepSeek、本机兼容端点 | 缺少已验证原生协议时，使用同一接收端的结构化摘要或本地窗口。缓存、自动截断及兼容模型列表不能代替能力证明 |
+
+当前 [LocalChat](../../src/alder/models/local_chat.py) 的 Chat Completions 不能直接接收 Responses 的压缩窗口。必须在发送前确定本轮协议，完成普通回复、流式、工具配对、错误及计量兼容测试后才开放对应模式。禁止在失败后静默切换协议或回发完整历史。
+
+原生对象只存于受限会话内存。若必须回传思考原文、继承已禁用的工具或无法审计资料范围，停用该适配路径。不透明项只核验协议、来源依赖、边界及计量，不能声称已验证内部事实。需要逐条核对的依据独立保留。版本和授权失效时整体弃用。
 
 ## 何时压缩，何时另起会话
 
-[动态窗口与完整分组](context-engineering.md)给出本地计算过程。M2.2 注入模型限制和计量器，M2.4 验证本地摘要替换，M2.5 由适配器校准计量并验证云端续接和原生压缩。
+[动态窗口与完整分组](context-engineering.md)给出本地计算过程。以下有关云端会话链和显式缓存的规则用于后续兼容。
 
-1. 依据接口能力为回答、推理和安全余量预留空间，再容纳指令、工具定义、当前问题、有效证据、已继承内容和近期完整问答。按实际模型的计量方式估算。缓存命中不增加窗口容量。
+1. 依据接口能力1. 依据接口能力为回答、推理和安全余量预留空间，再容纳指令、工具定义、当前问题、有效证据、已继承内容和近期完整问答。按实际模型的计量方式估算。缓存命中不增加窗口容量。
 2. 预计超预算时，先移除低优先级参考，再压缩较早完整轮次。摘要绑定来源版本、覆盖轮次及未决事项，标出限制和可回查引用。保留否定、日期、单位和相互矛盾的证据。摘要不自动成为已确认事实。
 3. 本地摘要替换旧轮次时切断仍含这些原文的远端链。若采用供应商原生压缩，按其协议继续或替换输入，不在同一范围叠加本地摘要。压缩项可能不透明，必须能追踪依赖范围。参考 [OpenAI Compaction](https://developers.openai.com/api/docs/guides/compaction)。
 4. 压缩失败、关键证据放不下、旧链过期或更换模型时，使用获准且仍存在的本地材料重新计算。若用户没有保存历史，展示缺口并请其选取必要材料。模型生成摘要是单独的处理用途，需要授权并单列成本。
@@ -77,4 +93,4 @@ Sidecar 应用服务核对项目、会话、用途、端点和当前授权
 - **记忆提取、摘要、润色和 Judge**　独立请求，使用各自允许的最少输入，不继承主聊天链。若供应商会自动缓存输入，需纳入端点数据处理说明。无法满足保留限制时不发送。
 - **云端故障**　不悄悄重传完整资料或改投其他服务。仅在原有授权和预算内重建。状态不明时先核对结果，避免重复计费或重复执行工具。
 
-[网关契约与去重检查](../contracts/model-gateway.md) · [1.1.0 交付顺序](../plan/release_1.1.0/roadmap.md) · [验证步骤](../workflows/verification.md)
+[网关契约与去重检查](../contracts/model-gateway.md) · [旧版工作站验收](../workflows/baseline/acceptance.md) · [验证步骤](../workflows/verification.md)

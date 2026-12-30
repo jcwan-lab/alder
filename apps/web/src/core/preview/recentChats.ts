@@ -1,14 +1,39 @@
 import type { Chat } from "./workspace.ts";
-import type { Project, Report } from "./research.ts";
+import type { Project, Report, Station } from "./research.ts";
 
-// Both views use appendTurn's latest-activity order. A project can be empty,
-// and its older chats must stay reachable beyond the recent list's cutoff.
+type StationGroup = { id: string; name?: string; ordinal?: number; projects: Project[] };
+
+// Follow workspace order and preserve the original project order within each group.
+export function stationGroups(stations: readonly Station[], projects: readonly Project[]) {
+  const groups = new Map<string, StationGroup>();
+  for (const { id, name } of stations) groups.set(id, { id, name, projects: [] });
+  for (const project of projects) {
+    const group = groups.get(project.stationId);
+    if (group) group.projects.push(project);
+    else groups.set(project.stationId, { id: project.stationId, projects: [project] });
+  }
+  const visible = [...groups.values()].filter((group) => group.projects.length > 0);
+  const previous = new Map<string | undefined, StationGroup>();
+  for (const group of visible) {
+    const last = previous.get(group.name);
+    if (last) {
+      last.ordinal ??= 1;
+      group.ordinal = last.ordinal + 1;
+    }
+    previous.set(group.name, group);
+  }
+  return visible;
+}
+
+// Keep activity order within each project.
 export function chatLists(projects: readonly Project[], chats: readonly Chat[]) {
   const byProject = new Map(projects.map((project) => [project.id, [] as Chat[]]));
+  const independent: Chat[] = [];
   for (const chat of chats) {
-    if (chat.projectId) byProject.get(chat.projectId)?.push(chat);
+    if (!chat.projectId) independent.push(chat);
+    else byProject.get(chat.projectId)?.push(chat);
   }
-  return { byProject, recent: chats.slice(0, 5) };
+  return { byProject, independent };
 }
 
 // Preserve empty tasks at the end, and order active tasks by their newest conversation.

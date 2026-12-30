@@ -9,12 +9,9 @@
   overflow-wrap: anywhere;
 }
 .welcome img {
-  width: clamp(64px, 13dvh, 112px);
-  filter: saturate(0.85);
-  opacity: 0.92;
-  mask-image: linear-gradient(#000 30%, #0006 90%);
+  width: 48px;
   height: auto;
-  margin: 0 auto clamp(14px, 3dvh, 28px);
+  margin: 0 auto 12px;
 }
 .welcome h1 {
   font-size: clamp(18px, 2vw, 21px);
@@ -25,6 +22,10 @@
 }
 .welcome h1:lang(zh-CN) {
   letter-spacing: 0;
+}
+.welcome .chat-scope {
+  margin-top: 16px;
+  max-width: min(290px, 100%);
 }
 .welcome p {
   color: var(--muted);
@@ -77,90 +78,6 @@
     transform: rotate(360deg);
   }
 }
-.file-actions {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 26px;
-}
-.file-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 13px;
-  border-radius: 20px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--secondary);
-  background: var(--glass);
-  border: 1px solid var(--glass-line);
-  box-shadow: 0 3px 10px var(--shadow);
-}
-.file-actions svg:first-child {
-  color: var(--ink);
-}
-.file-actions button:hover,
-.file-actions button[aria-expanded="true"] {
-  background: var(--paper);
-  border-color: var(--edge);
-  color: var(--ink);
-}
-.file-actions [aria-expanded="true"] svg:last-child {
-  transform: rotate(180deg);
-}
-.starters {
-  gap: 12px;
-  justify-content: center;
-  margin: 14px -3px 0;
-}
-.starters button {
-  --tint: var(--ink);
-  gap: 10px;
-  flex: 1 1 0;
-  text-align: left;
-  position: relative;
-  color: var(--secondary);
-  border-radius: 16px;
-  padding: 12px;
-  border: 1px solid var(--glass-line);
-  background: var(--glass);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  transition:
-    transform 0.18s,
-    background-color 0.18s,
-    box-shadow 0.18s;
-}
-.starter-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--tint, var(--ink)) 11%, transparent);
-  color: var(--tint, var(--ink));
-}
-.starter-arrow {
-  margin-left: auto;
-  color: var(--quiet);
-  transition: transform 0.18s;
-}
-.starters button:hover {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 0 8px 22px var(--shadow);
-  transform: translateY(-3px);
-}
-.starters button:hover .starter-arrow {
-  color: var(--tint);
-  transform: translate(1px, -1px);
-}
-.starters button:active {
-  transform: translateY(0);
-}
 .footnote {
   justify-content: center;
   color: var(--caption);
@@ -172,29 +89,7 @@
   overflow-wrap: anywhere;
   text-align: center;
 }
-@media (max-width: 860px) {
-  .starters {
-    gap: 8px;
-  }
-  .starters button {
-    padding: 10px;
-    font-size: 12px;
-    gap: 7px;
-  }
-  .starter-arrow {
-    display: none;
-  }
-}
 @media (max-width: 600px) {
-  .starters button {
-    flex-direction: column;
-    justify-content: center;
-    gap: 6px;
-  }
-  .starter-icon {
-    width: 28px;
-    height: 28px;
-  }
   .picker .subtle {
     max-width: 126px;
   }
@@ -206,45 +101,16 @@
   }
 }
 @media (max-height: 550px) {
-  .file-actions,
   .footnote {
     margin-top: 14px;
   }
-  .file-actions button {
-    padding-block: 6px;
-  }
-  .starters button {
-    padding-block: 7px;
-  }
 }
 
-.capabilities .line svg,
 .scope svg {
   color: var(--ink);
 }
-.capabilities p {
-  font-size: 13px;
-  color: var(--muted);
-}
-.capabilities .records {
-  margin: 24px 0;
-}
-.capabilities .record {
-  padding: 18px;
-  gap: 14px;
-}
-.capabilities .record strong {
-  font-size: 14px;
-  font-weight: 500;
-}
-.capabilities .record p,
 .scope p {
   margin-top: 5px;
-}
-.capabilities .starter-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
 }
 .scope {
   display: flex;
@@ -252,14 +118,10 @@
   gap: 9px;
   padding-inline: 4px;
 }
-.scope h2,
-.sample legend {
+.scope h2 {
   font-size: 13px;
   color: var(--secondary);
   font-weight: 500;
-}
-.sample .tabs {
-  margin: 6px 0 16px;
 }
 .findings {
   margin-bottom: 4px;

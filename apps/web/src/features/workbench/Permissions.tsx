@@ -38,14 +38,15 @@ export function Permissions({ project, station, paused, model, recent, table, fo
           : paused
             ? say("Manual", "本轮指定")
             : say("Search off", "检索未开启");
+  const description = [...new Set([title, label, state])].join(" · ");
   return (
     <>
       <button
         type="button"
         className="access-trigger subtle"
         aria-haspopup="dialog"
-        title={title}
-        aria-label={title + " · " + label + " · " + state}
+        title={description}
+        aria-label={description}
         ref={trigger}
         onClick={show}
       >

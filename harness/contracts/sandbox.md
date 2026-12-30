@@ -4,7 +4,7 @@
 
 用户在任务 R7 中允许读取目录 A。即使 R8 属于同一会话并选择同一目录，R8 也不能使用 R7 的授权引用。R7 重启后可恢复待审计划，执行前仍然核对目录和计划版本。
 
-现行文件协议见 [M4 文件任务](../plan/release_1.0.0/m4-filing.md)。本契约补充[研究计划](skill-workflow.md)中的授权引用，具体实现见[Sandbox 分层](../architecture/sandbox.md)。
+现行文件协议见 [M4 文件任务](../workflows/baseline/m4-filing.md)。本契约补充[研究计划](skill-workflow.md)中的授权引用，具体实现见[Sandbox 分层](../architecture/sandbox.md)。
 
 ## 谁产生数据，谁可以使用
 

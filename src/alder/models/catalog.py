@@ -16,12 +16,21 @@ from alder.contracts.settings import (
 
 _LEVELS: tuple[Effort, ...] = ("minimal", "low", "medium", "high")
 
+# Exact text model IDs on Google's OpenAI-compatible endpoint. Helium has no "4-" prefix.
+GEMINI_4_EFFORTS: dict[str, tuple[Effort, ...]] = {
+    "gemini-4-carbon": ("low", "medium", "high"),
+    "gemini-4-neon": ("low", "medium", "high", "xhigh"),
+    "gemini-4-hydrogen": ("low", "medium", "high", "xhigh"),
+    "gemini-helium": (*_LEVELS, "xhigh"),
+}
+
 
 class RemoteEffort(BaseModel):
     supported_levels: list[str] = Field(max_length=32)
 
 
 class RemoteModel(BaseModel):
+    max_tokens: int | None = Field(None, strict=True, gt=0)
     effort: RemoteEffort | None = None
     output_modalities: list[str] | None = None
     input_modalities: list[str] | None = None
@@ -96,6 +105,8 @@ def capability(server: ChatModelConfig, entry: RemoteModel) -> ModelEntry | None
             return ModelEntry(model=model, efforts=("low", "medium", "high"))
         return ModelEntry(model=model)
     if isinstance(server, GeminiModel):
+        if model in GEMINI_4_EFFORTS:
+            return ModelEntry(model=model, efforts=GEMINI_4_EFFORTS[model])
         if not re.fullmatch(
             r"gemini-(?:[0-9]+(?:\.[0-9]+)?-)?(?:flash(?:-lite)?|pro)"
             r"(?:-(?:preview|latest|exp|[0-9]{2,4}))*",

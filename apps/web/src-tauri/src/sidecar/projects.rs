@@ -22,8 +22,9 @@ struct ProjectProfile {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectSave {
+    folder_selection: Option<String>,
     request_id: String,
-    station_id: String,
+    station_id: Option<String>,
     project_id: Option<String>,
     revision: Option<u64>,
     profile: ProjectProfile,
@@ -40,6 +41,8 @@ pub struct ProjectRef {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectRecord {
+    folder_label: Option<String>,
+    main_conversation_id: String,
     station_id: String,
     project_id: String,
     revision: u64,
@@ -48,7 +51,11 @@ pub struct ProjectRecord {
 
 impl ProjectRecord {
     fn valid(&self) -> bool {
-        key(&self.station_id)
+        self.folder_label
+            .as_ref()
+            .is_none_or(|label| !label.trim().is_empty() && label.chars().count() <= 255)
+            && key(&self.main_conversation_id)
+            && key(&self.station_id)
             && key(&self.project_id)
             && self.revision > 0
             && !self.profile.name.trim().is_empty()
@@ -198,7 +205,9 @@ pub(super) fn validate(response: &Response, cmd: CommandKind<'_>) -> bool {
         }
         (Response::ProjectRecord(p), CommandKind::SaveProject(q)) => {
             p.valid()
-                && p.station_id == q.station_id
+                && &p.station_id == q.station_id.as_ref().unwrap_or(&p.project_id)
+                && (q.project_id.is_some()
+                    || p.folder_label.is_some() == q.folder_selection.is_some())
                 && p.profile == q.profile
                 && q.project_id.as_ref().is_none_or(|id| id == &p.project_id)
                 && q.revision.unwrap_or(0).checked_add(1) == Some(p.revision)
@@ -265,6 +274,29 @@ pub(super) fn validate(response: &Response, cmd: CommandKind<'_>) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn standalone_project_requires_an_authoritative_main_conversation() {
+        let create: ProjectSave = serde_json::from_value(json!({
+            "request_id": "1".repeat(32), "profile": {"name": "A", "template": "custom"}
+        }))
+        .unwrap();
+        let mut record = json!({
+            "project_id": "a".repeat(32), "station_id": "a".repeat(32),
+            "main_conversation_id": "b".repeat(32), "revision": 1,
+            "profile": {"name": "A", "template": "custom"}
+        });
+        let accepts = |value| {
+            let response: Response = serde_json::from_value(value).unwrap();
+            validate(&response, CommandKind::SaveProject(&create))
+        };
+        assert!(accepts(record.clone()));
+        record["station_id"] = json!("c".repeat(32));
+        assert!(!accepts(record.clone()));
+        record["station_id"] = json!("a".repeat(32));
+        record["main_conversation_id"] = json!("invalid");
+        assert!(!accepts(record));
+    }
 
     #[test]
     fn suggestions_match_request_and_cannot_grant_station_edits() {

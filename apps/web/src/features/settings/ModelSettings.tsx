@@ -1,3 +1,4 @@
+import { ModeSettings } from "./ModeSettings";
 import { levels } from "../../core/effort";
 import type { Effort } from "../../core/ipc/chat";
 import { useEffect, useRef, useState } from "react";
@@ -200,8 +201,8 @@ export function ModelSettings() {
       <p>
         {desktop
           ? say(
-              "The connection test sends a fixed greeting. Chat sends your message, eligible recent turns and selected references. If you enable workspace search, the model may also receive project notes, filenames and excerpts. With local saving on, the default model can make an extra request after the first reply to title the chat from your first question. Memory suggestions require separate permission to use the model.",
-              "连接测试会发送一条固定问候。聊天会发送新消息、可复用的近期问答与勾选的参考资料。开启工作站只读检索后，还可能发送项目背景、相对文件名和相关片段。开启本机保存后，首轮回复完成时会额外调用一次默认模型，根据首问生成会话标题。记忆建议需单独授权才会调用模型。",
+              "The connection test sends a fixed greeting. Chat sends your message, eligible recent turns and selected references. If you enable folder search, the model may also receive project notes, filenames and excerpts. With local saving on, the default model can make an extra request after the first reply to title the chat from your first question. Memory suggestions require separate permission to use the model.",
+              "连接测试会发送一条固定问候。聊天会发送新消息、可复用的近期问答与勾选的参考资料。开启项目目录只读检索后，还可能发送项目背景、相对文件名和相关片段。开启本机保存后，首轮回复完成时会额外调用一次默认模型，根据首问生成会话标题。记忆建议需单独授权才会调用模型。",
             )
           : say(
               "Open the desktop app to connect a model. Browser preview stays in demo mode.",
@@ -245,7 +246,7 @@ export function ModelSettings() {
             </strong>
             <span>{active.endpoint}</span>
           </div>
-          {defaultEntry && defaultEntry.efforts.length > 0 && (
+          {!local.modes.state?.conversation && defaultEntry && defaultEntry.efforts.length > 0 && (
             <label className="profile-choice default-effort">
               {active.usesProfile
                 ? say("Default thinking for new chats", "新会话默认思考程度")
@@ -288,8 +289,8 @@ export function ModelSettings() {
             >
               {say("Disconnect", "断开连接")}
             </button>
-            <Link className="subtle" to={paths.home}>
-              {say("New chat", "新建会话")} <ArrowRight size={15} />
+            <Link className="subtle" to={paths.workspaces}>
+              {say("Projects", "项目")} <ArrowRight size={15} />
             </Link>
           </div>
         </>
@@ -518,7 +519,8 @@ export function ModelSettings() {
         </div>
       )}
       {problem && <p role="alert">{label(problem)}</p>}
-      <div className="token-limit-box">
+      {desktop && <ModeSettings />}
+      {(!desktop || (!connections.length && !local.modes.state?.conversation)) && <div className="token-limit-box">
         <div className="token-limit-head">
           <div>
             <strong>{say("Max output tokens per reply", "单轮最大输出 Token 上限")}</strong>
@@ -536,7 +538,9 @@ export function ModelSettings() {
             min={MIN_OUTPUT_TOKENS}
             max={MAX_OUTPUT_TOKENS}
             step={256}
-            value={tokenInput}
+            disabled={maxTokens === "unlimited"}
+            placeholder={say("Unlimited", "无限制")}
+            value={maxTokens === "unlimited" ? "" : tokenInput}
             onChange={(e) => {
               setTokenInput(e.target.value);
               const parsed = Number(e.target.value);
@@ -552,6 +556,14 @@ export function ModelSettings() {
           />
         </div>
         <div className="token-presets" role="group" aria-label={say("Preset limits", "常用上限")}>
+          <button
+            type="button"
+            className="subtle"
+            aria-pressed={maxTokens === "unlimited"}
+            onClick={() => setMaxTokens("unlimited")}
+          >
+            {say("Unlimited", "无限制")}
+          </button>
           {TOKEN_PRESETS.map((preset) => (
             <button
               key={preset}
@@ -567,7 +579,7 @@ export function ModelSettings() {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

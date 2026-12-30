@@ -21,7 +21,7 @@ export function HistoryView() {
   const status = params.get("status");
   const [query, setQuery] = useState<string>(location.state?.query ?? "");
   const list = useRef<HTMLDivElement>(null);
-  const rows = studies ? reports : tasks ? runs.filter((r) => !status || r.status === status) : chats;
+  const rows = studies ? reports : tasks ? runs.filter((r) => !status || r.status === status) : chats.filter(c => c.turns.length > 0);
   const filtered = rows.filter((c) => label(c.title).toLowerCase().includes(query.trim().toLowerCase()));
   useLayoutEffect(() => {
     const { focus, top } = location.state ?? {};
@@ -37,7 +37,7 @@ export function HistoryView() {
   }
   return (
     <div className="scroll" ref={list}>
-      <section className="content">
+      <section className="content search-page">
         <h1>{say("Search records", "搜索记录")}</h1>
         <div className="tabs">
           <button aria-pressed={view === paths.history} onClick={() => select(paths.history)}>
@@ -50,7 +50,7 @@ export function HistoryView() {
           )}
           {(studies || reports.length > 0) && (
             <button aria-pressed={studies} onClick={() => select(paths.reports)}>
-              {say("Reports", "已有报告")}
+              {say("Past reports", "历史报告")}
             </button>
           )}
           {tasks && (
@@ -135,7 +135,7 @@ export function HistoryView() {
           })}
           {!filtered.length && (
             <div className="empty">
-              {say("No matches", "没有匹配记录")} · <Link to={paths.home}>{say("New chat", "新建会话")}</Link>
+              {say("No matches", "没有匹配记录")} · <Link to={paths.workspaces}>{say("Projects", "项目")}</Link>
             </div>
           )}
         </div>

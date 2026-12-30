@@ -3,27 +3,28 @@ import { createPortal } from "react-dom";
 import { useDesk } from "../../app/Workspace";
 import { desktop } from "../../core/ipc/sample";
 import { key } from "../../core/ipc/tasks";
+import { FolderSetup } from "./FolderSetup";
+import type { FolderPreview } from "../../core/ipc/workspaces";
 import { fieldLimits } from "../../core/preview/projectTemplates";
-import { nextProjectId, projectDraft, workspaceOrigin } from "../../core/preview/projects";
-import type { Station } from "../../core/preview/research";
+import { nextProjectId } from "../../core/preview/projects";
 
 type Props = {
-  station: Station;
   reportId?: string;
   reportTitle?: string;
   close: () => void;
   created: (id: string) => void;
 };
 
-export function NewProjectDialog({ station, reportId, reportTitle, close, created }: Props) {
-  const { say, projects, registerProject, applyProject } = useDesk();
+export function NewProjectDialog({ reportId, reportTitle, close, created }: Props) {
+  const { say, projects, chats, registerProject, applyProject } = useDesk();
   const dialog = useRef<HTMLDialogElement>(null);
   const retry = useRef<{ name: string; request: string } | null>(null);
+  const [folder, setFolder] = useState<FolderPreview>();
+  const [picking, setPicking] = useState(false);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const name = input.trim();
-  const folder = workspaceOrigin(station) === "existing_folder";
   const title = say("New project", "新建项目");
   useEffect(() => {
     const panel = dialog.current!;
@@ -33,18 +34,18 @@ export function NewProjectDialog({ station, reportId, reportTitle, close, create
   }, []);
 
   async function create() {
-    if (!name || pending) return;
+    if (!name || pending || picking) return;
     setPending(true);
     setFailed(false);
-    const profile = { ...projectDraft(station), name };
+    const profile = { name };
     try {
       let id: string;
       if (desktop) {
         if (retry.current?.name !== name) retry.current = { name, request: key() };
-        id = await registerProject(station.id, profile, undefined, reportId, retry.current.request);
+        id = await registerProject(undefined, profile, undefined, reportId, retry.current.request, folder?.workspace_id);
       } else {
-        id = nextProjectId(projects);
-        applyProject({ kind: "create", stationId: station.id, profile, reportId });
+        id = nextProjectId(projects, chats);
+        applyProject({ kind: "standalone", profile, reportId });
       }
       if (dialog.current?.open) created(id);
     } catch {
@@ -70,7 +71,7 @@ export function NewProjectDialog({ station, reportId, reportTitle, close, create
         }}
       >
         <h2>{title}</h2>
-        <small>{station.name}</small>
+        <small>{say("You can start multiple chats in this project.", "一个项目可以有多个会话。")}</small>
         <label className="profile-field">
           {say("Project name", "项目名称")}
           <input
@@ -79,24 +80,26 @@ export function NewProjectDialog({ station, reportId, reportTitle, close, create
             maxLength={fieldLimits.name}
             readOnly={pending}
             value={input}
-            placeholder={folder ? say("e.g. Review notes", "例如，整理复盘思路") : say("e.g. Content ideas", "例如，内容灵感")}
+            placeholder={say("e.g. Speech evaluation", "例如，语音评测")}
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
             }}
           />
         </label>
+        {desktop && <FolderSetup folder={folder} disabled={pending} picking={picking} busy={setPicking}
+          change={value => { retry.current = null; setFolder(value); }} />}
         {reportTitle && <small>{say("Link report · ", "关联报告 · ")}{reportTitle}</small>}
         {failed && (
           <small role="alert">
-            {say("Could not create. Check the name and retry.", "创建失败，请检查名称后重试。")}
+            {say("Could not create. Check the name or reselect the folder.", "创建失败，请检查名称或重新选择目录。")}
           </small>
         )}
         <div className="row">
           <button type="button" className="subtle" disabled={pending} onClick={close}>
             {say("Cancel", "取消")}
           </button>
-          <button type="submit" className="primary" disabled={!name || pending}>
+          <button type="submit" className="primary" disabled={!name || pending || picking}>
             {pending
               ? say("Creating…", "正在创建…")
               : say("Create project", "创建项目")}

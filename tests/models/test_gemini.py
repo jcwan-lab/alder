@@ -6,11 +6,15 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from langchain_core.messages import HumanMessage
+from pydantic import SecretStr
 
 from alder.contracts.memory import MemoryBinding, MemoryQuery
+from alder.contracts.model_options import Effort, OutputLimit, Selection
 from alder.contracts.projects import ProjectProfile, ProjectSave
 from alder.contracts.settings import GeminiModel
 from alder.contracts.workspaces import WorkspaceProfile, WorkspaceSave
+from alder.models.local_chat import LocalChat, ModelUnavailable
 from apps.sidecar.__main__ import dispatch
 from apps.sidecar.protocol import Failure, Reply
 from apps.sidecar.schemas.conversations import Answer, Connected, SendMessage
@@ -18,6 +22,101 @@ from apps.sidecar.services.conversations import Conversations
 from apps.sidecar.services.tasks import TaskService
 
 BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
+@pytest.mark.parametrize("limit", [None, "unlimited"])
+def test_gemini_4_stream_preserves_selection_on_thought_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+    limit: OutputLimit | None,
+) -> None:
+    config = GeminiModel(
+        provider="Gemini",
+        endpoint=BASE,
+        model="gemini-3.1-flash-lite",
+        api_key=SecretStr(uuid4().hex),
+    )
+    choice = Selection(revision=uuid4().hex, model="gemini-helium", effort="minimal")
+    requests: list[httpx.Request] = []
+
+    def respond(transport: httpx.HTTPTransport, req: httpx.Request) -> httpx.Response:
+        requests.append(req)
+        if len(requests) == 1:
+            return httpx.Response(400)
+        event = {"choices": [{"delta": {"content": "OK"}, "finish_reason": "stop"}]}
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "text/event-stream"},
+            stream=httpx.ByteStream(f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n".encode()),
+        )
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", respond)
+    model = LocalChat(server=config)
+    chunks: list[str] = []
+    try:
+        model.stream_complete(
+            [HumanMessage(content="Hello")], choice, output_limit=limit, on_delta=chunks.append
+        )
+    finally:
+        model.close()
+    assert "".join(chunks) == "OK"
+    first, retry = (json.loads(req.content) for req in requests)
+    assert first.pop("extra_body") == {"google": {"thinking_config": {"include_thoughts": True}}}
+    assert retry == first and retry["model"] == choice.model
+    if limit == "unlimited":
+        assert "max_tokens" not in retry and "max_completion_tokens" not in retry
+    else:
+        assert retry["max_tokens"] == 4096
+    assert retry["reasoning_effort"] == "minimal" and "google" not in retry
+
+
+@pytest.mark.parametrize(
+    ("name", "effort"), [("gemini-3.1-flash-lite", "medium"), ("gemini-helium", "minimal")]
+)
+@pytest.mark.parametrize("status", [200, 400])
+def test_gemini_single_call_skips_optional_thought_extension(
+    monkeypatch: pytest.MonkeyPatch, name: str, effort: Effort, status: int
+) -> None:
+    config = GeminiModel(
+        provider="Gemini",
+        endpoint=BASE,
+        model="gemini-3.1-flash-lite",
+        api_key=SecretStr(uuid4().hex),
+    )
+    choice = Selection(revision=uuid4().hex, model=name, effort=effort)
+    requests: list[httpx.Request] = []
+
+    def respond(transport: httpx.HTTPTransport, req: httpx.Request) -> httpx.Response:
+        requests.append(req)
+        event = {"choices": [{"delta": {"content": "OK"}, "finish_reason": "stop"}]}
+        return httpx.Response(
+            status,
+            headers={"Content-Type": "text/event-stream"},
+            stream=httpx.ByteStream(f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n".encode()),
+        )
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", respond)
+    model = LocalChat(server=config)
+    messages = [HumanMessage(content="Draft")]
+    chunks: list[str] = []
+    try:
+        if status == 400:
+            with pytest.raises(ModelUnavailable):
+                model.stream_complete(
+                    messages, choice, on_delta=chunks.append, allow_thought_retry=False
+                )
+            assert not chunks
+        else:
+            text, receipt = model.stream_complete(
+                messages, choice, on_delta=chunks.append, allow_thought_retry=False
+            )
+            assert text == "".join(chunks) == "OK"
+            assert receipt and receipt.model == name and receipt.effort == effort
+    finally:
+        model.close()
+    assert len(requests) == 1
+    body = json.loads(requests[0].content)
+    assert body["model"] == name and body["reasoning_effort"] == effort
+    assert "google" not in body and "extra_body" not in body
 
 
 def probe(chats: Conversations, **changes: object) -> Reply | Failure:

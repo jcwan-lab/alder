@@ -97,9 +97,10 @@ pub(super) fn validate(response: &Response, cmd: CommandKind<'_>) -> bool {
                             && (item.state == "read" || item.excerpt.is_empty())
                     })
         }
-        (Response::WorkspaceRef(r), CommandKind::DiscardWorkspace(q) | CommandKind::DeleteWorkspace(q)) => {
-            key(&r.workspace_id) && r.workspace_id == q.workspace_id
-        }
+        (
+            Response::WorkspaceRef(r),
+            CommandKind::DiscardWorkspace(q) | CommandKind::DeleteWorkspace(q),
+        ) => key(&r.workspace_id) && r.workspace_id == q.workspace_id,
         (Response::WorkspaceRecord(r), CommandKind::SaveWorkspace(q)) => {
             key(&r.workspace_id)
                 && (if q.blank && !q.editing {
@@ -198,11 +199,10 @@ mod tests {
         let project = serde_json::to_value(project).unwrap();
         // The host restores the registered root without a path from the WebView.
         let binding = serde_json::json!({"project_id":project["project_id"],"station_id":change.workspace_id,"revision":1});
-        let open: crate::sidecar::desk::DeskRequest =
-            serde_json::from_value(serde_json::json!({
-                "request":"e".repeat(32),"op":"browse","project":binding
-            }))
-            .unwrap();
+        let open: crate::sidecar::desk::DeskRequest = serde_json::from_value(serde_json::json!({
+            "request":"e".repeat(32),"op":"browse","project":binding
+        }))
+        .unwrap();
         let Response::DeskResult(list) = worker
             .request(CommandKind::DeskAction(&open))
             .await
@@ -277,6 +277,27 @@ mod tests {
             serde_json::to_value(saved).unwrap()["projects"][0]["profile"]["objective"],
             "Compare models"
         );
+        let standalone = serde_json::from_value(serde_json::json!({
+            "request_id": "2".repeat(32), "profile": {"name":"Demo", "template":"custom"}
+        }))
+        .unwrap();
+        let mut main = None;
+        for _ in 0..2 {
+            let Response::ProjectRecord(record) = worker
+                .request(CommandKind::SaveProject(&standalone))
+                .await
+                .unwrap()
+            else {
+                panic!()
+            };
+            let row = serde_json::to_value(record).unwrap();
+            assert_eq!(row["station_id"], row["project_id"]);
+            assert_ne!(row["main_conversation_id"], project["main_conversation_id"]);
+            if let Some(previous) = main {
+                assert_eq!(row["main_conversation_id"], previous);
+            }
+            main = Some(row["main_conversation_id"].clone());
+        }
         worker.close().await;
         assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
         fs::remove_dir_all(dir).unwrap();

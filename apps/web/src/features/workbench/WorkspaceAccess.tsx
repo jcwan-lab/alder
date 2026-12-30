@@ -89,15 +89,15 @@ export function WorkspaceAccess({ station, paused, sharedStatus, onDecision }: P
           <dialog
             ref={dialog}
             className="card study-dialog workspace-consent"
-            aria-label={say("Workspace access", "工作站访问权限")}
+            aria-label={say("Folder access", "目录访问权限")}
             onCancel={close}
           >
             <h2>
               {stop
-                ? say("Revoke workspace access?", "撤销工作站授权？")
+                ? say("Revoke folder access?", "撤销目录授权？")
                 : say("Let ", "允许 ") +
                   active?.provider +
-                  say(" use this workspace?", " 参考工作站资料？")}
+                  say(" use this folder?", " 参考目录资料？")}
             </h2>
             <strong>
               {station.name} · {station.folder}
@@ -106,12 +106,12 @@ export function WorkspaceAccess({ station, paused, sharedStatus, onDecision }: P
             <p>
               {stop
                 ? say(
-                    "All projects and providers in this workspace will lose automatic search. Saved chats and original files stay unchanged.",
-                    "此工作站下的所有项目和服务商都将停止自动检索。已保存的会话和原文件保留。",
+                    "All projects and providers linked to this folder will lose automatic search. Saved chats and original files stay unchanged.",
+                    "关联此目录的所有项目和服务商都将停止自动检索。已保存的会话和原文件保留。",
                   )
                 : say(
-                    "All projects here can search documents and code read-only. Relevant background, relative filenames and excerpts may be sent to this provider. Up to three extra model calls per turn may incur charges.",
-                    "此工作站的所有项目均可只读检索文档和代码。相关背景、相对文件名及片段可发送给该服务商。每轮最多额外调用模型三次，可能产生费用。",
+                    "Projects linked to this folder can search documents and code read-only. Relevant background, relative filenames and excerpts may be sent to this provider. Up to three extra model calls per turn may incur charges.",
+                    "关联此目录的所有项目均可只读检索文档和代码。相关背景、相对文件名及片段可发送给该服务商。每轮最多额外调用模型三次，可能产生费用。",
                   )}
             </p>
             {!stop && (

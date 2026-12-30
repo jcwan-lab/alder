@@ -14,11 +14,11 @@ class ModelSessions:
         self._sessions: dict[str, Conversations] = {}
         self._providers: dict[str, str] = {}
 
-    def connect(self, config: ChatModelConfig) -> Connected:
+    def connect(self, config: ChatModelConfig, *, restore: bool = False) -> Connected:
         # Only the serialized control lane mutates connections. A failed test
         # must leave all previously authorized clients intact.
         candidate = Conversations()
-        result = candidate.connect(config)
+        result = candidate.connect(config, restore=restore)
         with self._lock:
             old = self._providers.get(config.provider)
             previous = self._sessions.pop(old, None) if old else None
@@ -34,6 +34,11 @@ class ModelSessions:
         if not client:
             raise SessionExpired
         return client
+
+    def forget(self, conversation_id: str) -> None:
+        with self._lock:
+            for client in self._sessions.values():
+                client.forget(conversation_id)
 
     def disconnect(self, session: str | None = None) -> Disconnected:
         with self._lock:

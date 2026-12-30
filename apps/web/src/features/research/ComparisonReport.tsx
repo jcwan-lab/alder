@@ -10,7 +10,6 @@ import { reportProject } from "../../core/preview/projects";
 import { matchWorkspacePreference } from "../../core/preview/preferences";
 import { RememberDetails } from "../memory/RememberDetails";
 import { RememberPreference } from "./RememberPreference";
-import { StudyButton } from "./StudyButton";
 
 export function ComparisonReport({ report }: { report: Report }) {
   const { say, label, projects, preferences, memoryEnabled } = useDesk();
@@ -210,7 +209,7 @@ export function ComparisonReport({ report }: { report: Report }) {
             {activeRule && (
               <small className="badge">
                 {match?.matchedScope === "station"
-                  ? say("Workspace default · v", "已应用工作站偏好 · v")
+                  ? say("Legacy default · v", "已应用历史偏好 · v")
                   : say("Project default · v", "已应用项目偏好 · v")}
                 {activeRule.version}
               </small>
@@ -236,11 +235,6 @@ export function ComparisonReport({ report }: { report: Report }) {
               ? say("Local report", "本机报告")
               : say("This window only", "仅当前窗口")}
           </small>
-          <StudyButton
-            key={project?.id}
-            projectId={project?.id}
-            pasteFor={report.source === "sample" ? report.goal : undefined}
-          />
         </div>
       </section>
     </div>

@@ -382,7 +382,7 @@ def test_v2_history_backup_and_repeat_open(tmp_path: Path) -> None:
     for _ in range(2):
         store = TaskStore(path)
         try:
-            assert store.db.execute("PRAGMA user_version").fetchone()[0] == 3
+            assert store.db.execute("PRAGMA user_version").fetchone()[0] == 7
             assert store.db.execute("SELECT answer FROM messages").fetchone()[0] == "reply"
             assert store.db.execute("SELECT count(*) FROM reply_timings").fetchone()[0] == 0
         finally:

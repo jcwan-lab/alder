@@ -1,4 +1,4 @@
-"""Project identities belong to a registered station. No filesystem handles cross IPC."""
+"""Project identities and their stable main conversations. No filesystem handles cross IPC."""
 
 from typing import Annotated, Literal, Self
 
@@ -6,10 +6,11 @@ from pydantic import Field, StrictBool, model_validator
 
 from .base import Contract, Positive
 from .tasks import Key
-from .workspaces import Note, WorkspaceProfile, WorkspaceRecord
+from .workspaces import Note, Template, WorkspaceProfile, WorkspaceRecord
 
 
 class ProjectProfile(WorkspaceProfile):
+    template: Template = Template.CUSTOM
     summary: Note | None = Field(None, max_length=500)
     excluded: tuple[Literal["intro", "guide", "background"], ...] = ()
 
@@ -21,7 +22,8 @@ class ProjectProfile(WorkspaceProfile):
 
 
 class ProjectSave(Contract):
-    station_id: Key
+    folder_selection: Key | None = None
+    station_id: Key | None = None
     profile: ProjectProfile
     request_id: Key
     project_id: Key | None = None
@@ -29,6 +31,8 @@ class ProjectSave(Contract):
 
     @model_validator(mode="after")
     def editing(self) -> Self:
+        if self.folder_selection and (self.station_id or self.project_id):
+            raise ValueError("Only new standalone projects can select a folder")
         if (self.revision is None) != (self.project_id is None):
             raise ValueError("Edit requires identity and revision")
         return self
@@ -41,6 +45,8 @@ class ProjectRef(Contract):
 
 
 class ProjectRecord(ProjectRef):
+    main_conversation_id: Key
+    folder_label: str | None = Field(None, min_length=1, max_length=255)
     profile: ProjectProfile
 
 

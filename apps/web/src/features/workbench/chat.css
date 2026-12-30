@@ -12,11 +12,19 @@
 .in-chat .thread .content {
   padding-block: 26px 12px;
 }
+.in-chat .thread .content:has(> .project-welcome) {
+  display: grid;
+  align-items: center;
+  min-height: 100%;
+  padding-block: 12px;
+}
+.thread .project-welcome {
+  margin: 0;
+}
 .thread .compose-bottom {
   position: relative;
   padding-block: 12px 18px;
 }
-.thread .recommendation,
 .thread .turn .study-card {
   margin-left: 0;
 }
@@ -38,6 +46,7 @@
   align-items: center;
 }
 .user-turn .bubble {
+  overflow-wrap: anywhere;
   background: var(--hover);
   padding: 7px 12px;
   border-radius: 14px;
@@ -399,7 +408,7 @@
   gap: 4px;
   margin-top: 8px;
 }
-.composer .actions :is(.study-button, .subtle) {
+.composer .actions > .subtle {
   border: 0;
   box-shadow: none;
   display: inline-flex;
@@ -413,8 +422,8 @@
   background: transparent;
   border-radius: 9px;
 }
-.composer .actions :is(.study-button, .subtle):hover,
-.composer .actions :is(.model-options, .model-trigger, .access-trigger):has(+ dialog[open]) {
+.composer .actions > .subtle:hover,
+.composer .actions :is(.model-trigger, .access-trigger):has(+ dialog[open]) {
   color: var(--ink);
   background: var(--hover);
 }
@@ -424,19 +433,16 @@
   min-width: 0;
   font-weight: 500;
 }
-.composer .actions .model-options {
+.composer .actions > :is(.reference-toggle, .send),
+.composer .model-trigger > :not(span) {
   flex: none;
-  width: 30px;
-  padding: 0;
-  justify-content: center;
-  color: var(--muted);
 }
-.model-options svg:last-child:not(:first-child) {
-  color: var(--ink);
-}
-.composer .model span {
+.composer .model-trigger > span {
   min-width: 0;
-  max-width: min(32cqw, 260px);
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .composer .model b {
   font-size: 11.5px;
@@ -463,119 +469,63 @@
 .composer .actions .send:enabled:hover {
   background: var(--action-hover);
 }
-.composer .study-button {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.thread .actions .study-button span,
-.thread .actions .add-context span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-@container (max-width:560px) {
-  .composer .actions :is(.study-button, .add-context, .access-trigger) span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .composer .reference-toggle span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .composer .actions :is(.study-button, .subtle) {
+@container (max-width: 520px) {
+  .composer .actions > .subtle {
     padding-inline: 5px;
     gap: 4px;
   }
-}
-@container (max-width:460px) {
-  .composer .actions .effort-pill {
+  .composer .actions .access-trigger :is(span, svg:last-child) {
     display: none;
   }
-}
-@container (max-width:370px) {
-  .composer .model-options span,
-  .composer .model-trigger b {
-    display: none;
+  .composer .actions > :is(.reference-toggle, .access-trigger) {
+    min-width: 30px;
+    justify-content: center;
   }
+}
+@container (max-width: 370px) {
   .composer .actions {
     gap: 1px;
   }
 }
-
-.skill-picker {
-  flex: none;
-}
-.composer .actions .skill-trigger > svg,
-.composer .actions .skill-trigger[aria-expanded=true] {
-  color: var(--ink);
-}
-.skill-menu {
-  position: absolute;
-  z-index: 5;
-  left: 6px;
-  bottom: calc(100% + 10px);
-  width: min(325px, calc(100% - 12px));
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  background: var(--paper);
-  box-shadow: 0 7px 28px var(--shadow);
-}
-.skill-menu button {
-  display: flex;
+.source-dialog .attach-work {
+  display: inline-flex;
   align-items: center;
-  text-align: left;
-  gap: 12px;
-  width: 100%;
-  padding: 11px;
-  border-radius: 10px;
-  color: var(--ink);
-}
-.skill-menu button:hover,
-.skill-menu button:focus-visible,
-.skill-menu button[aria-current=true] {
-  background: var(--hover);
-  outline: none;
-}
-.skill-menu svg {
-  color: var(--ink);
-}
-.skill-menu small {
-  display: block;
-  color: var(--muted);
-  margin-top: 2px;
-}
-.skill-menu kbd {
-  font-size: 11px;
-  margin-left: auto;
-  color: var(--secondary);
-}
-.skill-chip {
-  display: inline-flex;
-  background: var(--selected);
-  color: var(--ink);
-  font-size: 12px;
-  border-radius: 12px;
-  margin: 0 3px 6px;
-}
-.skill-chip button {
-  display: inline-flex;
   gap: 6px;
+  margin-top: 6px;
+}
+
+.chat-layout { display: flex; flex: 1; min-height: 0; }
+.chat-layout .thread { height: auto; background: light-dark(#fafafb, #1c1d22); }
+.chat-context {
+  flex: none;
+  width: clamp(240px, 21vw, 300px);
+  background: var(--rail);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+.chat-context header, .chat-context section { border-bottom: 1px solid var(--line); padding: 16px 17px; }
+.chat-context header, .chat-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.chat-context header { padding-block: 10px; }
+.chat-context h3 { font-size: 13px; margin-bottom: 11px; }
+.chat-context dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 20px; }
+.chat-context dt { color: var(--muted); }
+.chat-context dd { margin: 0; min-width: 0; color: var(--secondary); }
+.chat-context a:hover { color: var(--violet); }
+.context-link, .context-all {
+  display: flex;
+  width: 100%;
+  gap: 7px;
   align-items: center;
-  padding: 4px 8px;
-  border-radius: inherit;
+  color: var(--secondary);
+  text-align: left;
+  padding-block: 6px;
 }
-.skill-chip button:hover {
-  background: var(--hover);
-}
-@container (max-width: 480px) {
-  .skill-trigger span { display: none; }
+.context-link span { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+button.context-link:hover, .context-all { color: var(--violet); }
+.context-all { font-size: 12px; margin-top: 6px; }
+.context-shade { position: absolute; inset: 0; background: var(--backdrop); z-index: 5; }
+@media (max-width: 1049px) {
+  .chat-context { position: absolute; inset: 0 0 0 auto; width: min(315px, 92%); z-index: 6; box-shadow: var(--shadow-pop); }
 }

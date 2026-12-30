@@ -1,5 +1,6 @@
 mod commands;
 mod desktop_store;
+mod feishu_personal;
 mod profiles;
 mod sidecar;
 use commands::*;
@@ -39,6 +40,10 @@ fn main() {
         .setup(|app| {
             app.manage(ProfileStore::new(&app.config().identifier));
             app.manage(desktop_store::Store(app.path().app_data_dir()?));
+            app.manage(feishu_personal::Personal::new(app.handle())?);
+            app.manage(feishu_personal::polling::Polling::new(
+                app.path().app_data_dir()?,
+            ));
             app.manage(Sidecar::new(app.path().app_data_dir()?));
             Ok(())
         })
@@ -49,8 +54,14 @@ fn main() {
             inspect_sample,
             choose_folder_label,
             test_connection,
+            profiles::restore_connection,
             list_models,
             send_message,
+            coordinate,
+            feishu_personal::personal_feishu,
+            feishu_personal::sources::personal_sources,
+            feishu_personal::polling::feishu_polling,
+            work_sessions,
             disconnect_model,
             start_run,
             get_run,

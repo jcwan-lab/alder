@@ -10,7 +10,13 @@ import {
 } from "../src/core/preview/projectCoach.ts";
 import { changeProject, projectDraft, withoutChat, withoutStation } from "../src/core/preview/projects.ts";
 import { normalizeProfile, projectFiles } from "../src/core/preview/projectTemplates.ts";
-import { chatLists, chatTitle, hasSavedMessages, withTitle } from "../src/core/preview/recentChats.ts";
+import {
+  chatLists,
+  chatTitle,
+  hasSavedMessages,
+  stationGroups,
+  withTitle,
+} from "../src/core/preview/recentChats.ts";
 import { initialWorkspace, appendTurn, previewTurn, addStudy } from "../src/core/preview/workspace.ts";
 import { detail } from "../src/app/navigation/paths.ts";
 import { sample } from "../src/core/preview/research.ts";
@@ -31,6 +37,37 @@ const create = {
 const first = changeProject(studio, create);
 const two = changeProject(first, create);
 const turn = previewTurn(["hello", "你好"]);
+
+test("sidebar groups by workspace ID, keeping workspace and project order and skipping empty groups", () => {
+  const stations = [
+    { id: "WS2", name: "Studio" },
+    { id: "WS3", name: "Empty" },
+    { id: "WS1", name: "Studio" },
+  ];
+  const other = { ...two.projects[0], id: "W3", stationId: "WS2" };
+  const projects = [two.projects[0], other, two.projects[1]];
+  assert.deepEqual(stationGroups(stations, projects), [
+    { id: "WS2", name: "Studio", ordinal: 1, projects: [other] },
+    { id: "WS1", name: "Studio", ordinal: 2, projects: two.projects },
+  ]);
+  assert.deepEqual(stationGroups(stations, []), []);
+});
+
+test("duplicate workspace labels only number visible groups and leave saved names intact", () => {
+  const stations = ["WS2", "WS1"].map((id) => ({ id, name: "Studio" }));
+  const other = { ...first.projects[0], id: "W2", stationId: "WS2" };
+  const projects = [...first.projects, other];
+  assert.equal(stationGroups(stations, first.projects)[0].ordinal, undefined);
+  assert.deepEqual(stationGroups(stations, projects).map((g) => g.ordinal), [1, 2]);
+  assert.deepEqual(stations.map((s) => s.name), ["Studio", "Studio"]);
+  assert.deepEqual(stationGroups([], projects).map((g) => g.ordinal), [1, 2]);
+});
+
+test("sidebar keeps projects reachable during workspace restore and follows renames", () => {
+  assert.deepEqual(stationGroups([], first.projects), [{ id: "WS1", projects: first.projects }]);
+  const renamed = [{ ...studio.stations[0], name: "研发团队" }];
+  assert.equal(stationGroups(renamed, first.projects)[0].name, "研发团队");
+});
 
 test("coaching uses only the visible draft and never mutates the workspace", () => {
   const privateData = {
@@ -146,7 +183,7 @@ test("a station owns multiple projects and never accepts chats, reports or orpha
   assert.equal(update.projects[1].name, "内容");
 });
 
-test("project lists include older chats and recent activity is flat across projects and independent chats", () => {
+test("project chats and independent chats are disjoint and preserve activity order", () => {
   let state = two;
   for (const [i, projectId] of ["W1", "W2", undefined, "W2", "W2", undefined].entries()) {
     state = appendTurn(state, "C" + i, turn, projectId);
@@ -155,11 +192,11 @@ test("project lists include older chats and recent activity is flat across proje
   const ids = (rows) => rows.map((c) => c.id);
   assert.deepEqual(ids(before.byProject.get("W1")), ["C0"]);
   assert.deepEqual(ids(before.byProject.get("W2")), ["C4", "C3", "C1"]);
-  assert.deepEqual(ids(before.recent), ["C5", "C4", "C3", "C2", "C1"]);
+  assert.deepEqual(ids(before.independent), ["C5", "C2"]);
   const next = appendTurn(state, "C0", turn);
   const after = chatLists(next.projects, next.chats);
-  assert.deepEqual(ids(after.recent), ["C0", "C5", "C4", "C3", "C2"]);
-  assert.equal(after.byProject.get("W1")[0], after.recent[0]);
+  assert.deepEqual(ids(after.independent), ["C5", "C2"]);
+  assert.equal(after.byProject.get("W1")[0], next.chats[0]);
   assert.equal(state.chats[0].id, "C5");
 });
 
@@ -168,11 +205,11 @@ test("a custom chat name is literal across languages, projects and subsequent tu
   const renamed = withTitle(prior.chats[0], chatTitle("  选题 · Ideas  "));
   const next = appendTurn({ ...prior, chats: [renamed] }, "C1", turn);
   const views = chatLists(next.projects, next.chats);
-  assert.deepEqual(views.recent[0].title, ["选题 · Ideas", "选题 · Ideas"]);
-  assert.equal(views.recent[0], views.byProject.get("W1")[0]);
+  assert.deepEqual(views.byProject.get("W1")[0].title, ["选题 · Ideas", "选题 · Ideas"]);
+  assert.equal(next.chats[0], views.byProject.get("W1")[0]);
   assert.deepEqual(prior.chats[0].title, ["hello", "你好"]);
   assert.equal(renamed.turns, prior.chats[0].turns);
-  assert.equal(views.recent[0].renamed, true);
+  assert.equal(views.byProject.get("W1")[0].renamed, true);
 });
 
 test("chat names are bounded, and temporary chat names do not trigger storage", () => {

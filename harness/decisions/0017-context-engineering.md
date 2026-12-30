@@ -1,6 +1,8 @@
 # ADR-0017 · 每次推理独立构建有预算的上下文
 
-**设计已采纳，待 1.1.0 M2.1–M2.5 实施。** 补充 [ADR-0016](0016-model-gateway.md) 的网关决策，沿用[五层记忆](0014-layered-memory.md)与[执行分层](0007-agent-execution-layers.md)。
+**设计已采纳。** 1.1.0 已交付有界历史和基础预算，容量适配、扩窗与滚动摘要按候选方案保留。 补充 [ADR-0016](0016-model-gateway.md) 的网关决策，沿用[五层记忆](0014-layered-memory.md)与[执行分层](0007-agent-execution-layers.md)。
+
+[ADR-0024](0024-context-compaction.md) 细化触发权、策略选择与失败回退。
 
 ## 为什么需要本地策略
 
@@ -16,4 +18,4 @@
 
 固定六轮与字符上限保留为现状和对照。依赖供应商自行截断很难保护关键证据，仅按平均轮长也可能切断工具结果。逐组选择和最终复算增加计量工作，换来可检查的边界。首期通过有界候选、可重复的预算样例和脱敏统计验证，无需独立上下文服务进程。
 
-[八项能力与动态窗口](../architecture/context-engineering.md) · [预算与覆盖契约](../contracts/model-gateway.md) · [分阶段交付](../plan/release_1.1.0/roadmap.md)
+[八项能力与动态窗口](../architecture/context-engineering.md) · [预算与覆盖契约](../contracts/model-gateway.md) · [分阶段交付](../plan/release_1.0.1/roadmap.md)

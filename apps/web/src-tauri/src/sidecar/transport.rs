@@ -191,11 +191,7 @@ impl Worker {
         self.queue_inner(kind, true)
     }
 
-    fn queue_inner(
-        &mut self,
-        kind: CommandKind<'_>,
-        stream: bool,
-    ) -> Result<Ticket, &'static str> {
+    fn queue_inner(&mut self, kind: CommandKind<'_>, stream: bool) -> Result<Ticket, &'static str> {
         let id = self.next_id;
         self.next_id = id.checked_add(1).ok_or(INVALID)?;
         let mut request = serde_json::to_value(kind).map_err(|_| INVALID)?;

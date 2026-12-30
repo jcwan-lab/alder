@@ -5,16 +5,16 @@ import { station, type WorkspaceRecord } from "./workspaces";
 import { key } from "./tasks";
 
 type Binding = { project_id: string; station_id: string; revision: number };
-type Record = Binding & { profile: ProjectProfile };
+type Record = Binding & { main_conversation_id: string; folder_label?: string | null; profile: ProjectProfile };
 type Page = { projects: Record[]; next_after: number | null };
 const validId = /^[a-f0-9]{32}$/;
 
 function project(record: Record): Project {
   const profile = normalizeProfile(record.profile);
-  if (!profile || !validId.test(record.project_id) || !validId.test(record.station_id) ||
+  if (!profile || !validId.test(record.main_conversation_id) || !validId.test(record.project_id) || !validId.test(record.station_id) ||
       !Number.isSafeInteger(record.revision) || record.revision < 1)
     throw new Error("invalid_project");
-  return { ...profile, id: record.project_id, stationId: record.station_id, revision: record.revision };
+  return { ...profile, id: record.project_id, mainConversationId: record.main_conversation_id, folder: record.folder_label ?? undefined, stationId: record.station_id, revision: record.revision };
 }
 
 export async function listProjects(): Promise<Project[]> {
@@ -40,15 +40,15 @@ export async function deleteProject(project: Project) {
       deleted.revision !== project.revision) throw new Error("invalid_binding");
 }
 
-export async function saveProject(stationId: string, profile: ProjectProfile, current?: Project, requestId = key()) {
+export async function saveProject(stationId: string | undefined, profile: ProjectProfile, current?: Project, requestId = key(), folderSelection?: string) {
   if (current && (!current.revision || current.stationId !== stationId)) throw new Error("invalid_binding");
   const normalized = normalizeProfile(profile);
   if (!normalized) throw new Error("invalid_profile");
   const record = await invoke<Record>("save_project", { payload: {
-    station_id: stationId, request_id: requestId, project_id: current?.id, revision: current?.revision,
+    station_id: stationId, folder_selection: folderSelection, request_id: requestId, project_id: current?.id, revision: current?.revision,
     profile: { ...normalized, template: normalized.template ?? "custom" },
   } });
-  if (record.station_id !== stationId || (current && record.project_id !== current.id))
+  if (record.station_id !== (stationId ?? record.project_id) || (current && (record.project_id !== current.id || record.main_conversation_id !== current.mainConversationId)))
     throw new Error("invalid_binding");
   return project(record);
 }

@@ -124,3 +124,68 @@
   border-color: var(--violet-line);
   color: var(--ink);
 }
+.mode-section {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 18px;
+  overflow-wrap: anywhere;
+}
+.mode-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  margin: 0;
+}
+.mode-section h3 svg, .mode-section summary { color: var(--violet); }
+.mode-section summary { cursor: pointer; font-size: 13px; }
+.mode-fields {
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+}
+.mode-fields label { min-width: 0; }
+.mode-fields .alder-select, .mode-fields input { margin-top: 6px; width: 100%; }
+.mode-section fieldset {
+  margin: 16px 0 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--secondary);
+  font-size: 12px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.mode-section fieldset label { display: flex; gap: 8px; align-items: center; margin: 5px 0; }
+.mode-test { margin-top: 14px; background: var(--violet-soft); border-radius: 12px; padding: 12px; }
+.mode-test .row input { min-width: 0; flex: 1; }
+.mode-test .row { margin: 0; }
+.mode-section .mode-destination { color: var(--ink); }
+
+.mode-polling, .daily-limit > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.mode-polling {
+  margin: 16px 0;
+  font-size: 13px;
+}
+.mode-polling .alder-select { min-width: 130px; }
+.settings .mode-polling p { margin: 4px 0 0; }
+.settings .daily-limit label { margin: 0; }
+.settings .daily-limit label:last-child {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.mode-fields .daily-limit input[type="checkbox"] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+.settings .daily-limit input:disabled { background: var(--canvas); }
