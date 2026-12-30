@@ -2,7 +2,8 @@
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
 from threading import Event
 from typing import Any, Literal
 from uuid import uuid4
@@ -15,7 +16,14 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langsmith import tracing_context
 from pydantic import BaseModel, Field, PrivateAttr, ValidationError
 
-from alder.contracts.model_options import ModelCatalog, ModelEntry, ModelReceipt, Selection, Tier
+from alder.contracts.model_options import (
+    ModelCatalog,
+    ModelEntry,
+    ModelReceipt,
+    OutputLimit,
+    Selection,
+    Tier,
+)
 from alder.contracts.settings import (
     ChatModelConfig,
     ClaudeModel,
@@ -24,7 +32,7 @@ from alder.contracts.settings import (
     OpenAIModel,
 )
 
-from .catalog import RemoteList, capability, request_options
+from .catalog import GEMINI_4_EFFORTS, RemoteList, RemoteModel, capability, request_options
 
 _MAX_RESPONSE_BYTES = 128 * 1024
 _MAX_ANSWER_CHARS = 24576
@@ -45,6 +53,18 @@ def _strip_thoughts(text: str) -> str:
             cleaned = cleaned[:idx]
             lower = cleaned.lower()
     return cleaned
+
+
+def safe_prefix(chunk: str, secret: str | None) -> int:
+    """Return the length safe to emit, retaining a possible split credential."""
+    if not secret:
+        return len(chunk)
+    if secret in chunk:
+        raise ModelUnavailable
+    for n in range(min(len(chunk), len(secret) - 1), 0, -1):
+        if chunk.endswith(secret[:n]):
+            return len(chunk) - n
+    return len(chunk)
 
 
 class _ThoughtFilter:
@@ -129,6 +149,15 @@ class ModelUnavailable(Exception):
     """Safe boundary for transport failures and incompatible responses."""
 
 
+class ModelRequestFailed(ModelUnavailable):
+    """Transport diagnostics without URLs, headers or response bodies."""
+
+    def __init__(self, status: int | None = None, *, timed_out: bool = False) -> None:
+        super().__init__()
+        self.status = status
+        self.timed_out = timed_out
+
+
 class StreamCancelled(ModelUnavailable):
     """Caller cancelled an in-flight streaming generation."""
 
@@ -210,10 +239,17 @@ def _history_turns(messages: list[BaseMessage]) -> int:
     return max(0, (len(non_system) - 1) // 2)
 
 
+@dataclass(frozen=True)
+class ToolFrame:
+    raw: str
+    streamed: bool
+
+
 class LocalChat(BaseChatModel):
     server: ChatModelConfig
     timeout_seconds: int = Field(default=40, ge=1, le=40)
     cache: bool = False
+    _claude_limits: dict[str, int] = PrivateAttr(default_factory=dict)
     _client: httpx.Client | None = PrivateAttr(default=None)
 
     def _http_client(self) -> httpx.Client:
@@ -294,6 +330,7 @@ class LocalChat(BaseChatModel):
 
     def discover(self, session: str) -> ModelCatalog:
         entries: dict[str, ModelEntry] = {}
+        limits: dict[str, int] = {}
         claude = isinstance(self.server, ClaudeModel)
         params: dict[str, str] = {"limit": "100"} if claude else {}
         seen: set[str] = set()
@@ -306,10 +343,13 @@ class LocalChat(BaseChatModel):
                     entry = capability(self.server, remote)
                     if entry:
                         entries[entry.model] = entry
+                        if claude and remote.max_tokens:
+                            limits[entry.model] = remote.max_tokens
                     if len(entries) > 100:
                         raise ModelUnavailable
                 cursor = page.last_id if claude and page.has_more else page.next_page_token
                 if not cursor and not page.has_more:
+                    self._claude_limits = limits
                     return ModelCatalog(
                         session=session, revision=uuid4().hex, models=tuple(entries.values())
                     )
@@ -327,12 +367,27 @@ class LocalChat(BaseChatModel):
             raise ModelUnavailable from None
         raise ModelUnavailable
 
+    def _claude_max_tokens(self, model: str) -> int:
+        # Messages requires max_tokens. Use the selected model's own advertised value.
+        if model in self._claude_limits:
+            return self._claude_limits[model]
+        if not re.fullmatch(r"claude-[a-zA-Z0-9._-]+", model):
+            raise ModelUnavailable
+        try:
+            remote = RemoteModel.model_validate_json(self._request("GET", f"/models/{model}"))
+        except ValidationError:
+            raise ModelUnavailable from None
+        if remote.max_tokens is None:
+            raise ModelUnavailable
+        self._claude_limits[model] = remote.max_tokens
+        return remote.max_tokens
+
     def _build_payload(
         self,
         messages: list[BaseMessage],
         *,
         choice: Selection | None = None,
-        output_limit: int | None = None,
+        output_limit: OutputLimit | None = None,
         stream: bool = False,
     ) -> tuple[str, dict[str, object]]:
         turns: list[dict[str, str]] = []
@@ -344,18 +399,22 @@ class LocalChat(BaseChatModel):
             "model": self.server.model,
             "messages": turns,
             "stream": stream,
-            "max_tokens": 1024,
         }
         if choice:
             payload.update(request_options(self.server, choice))
-        if choice and choice.effort not in (None, "off"):
-            payload["max_tokens"] = 4096
-        if output_limit is not None:
+        if output_limit == "unlimited":
+            if isinstance(self.server, ClaudeModel):
+                payload["max_tokens"] = self._claude_max_tokens(
+                    choice.model if choice else self.server.model
+                )
+        else:
+            if output_limit is None:
+                output_limit = 4096 if choice and choice.effort not in (None, "off") else 1024
             if type(output_limit) is not int or not 1 <= output_limit <= _MAX_OUTPUT_TOKENS:
                 raise ModelUnavailable
-            payload["max_tokens"] = output_limit
+            key = "max_completion_tokens" if isinstance(self.server, OpenAIModel) else "max_tokens"
+            payload[key] = output_limit
         if isinstance(self.server, OpenAIModel):
-            payload["max_completion_tokens"] = payload.pop("max_tokens")
             payload.setdefault("service_tier", "default")
             payload["store"] = False
         if isinstance(self.server, ClaudeModel):
@@ -365,6 +424,73 @@ class LocalChat(BaseChatModel):
                 raise ModelUnavailable
             return "/messages", payload
         return "/chat/completions", payload
+
+    async def tool_response(self, payload: dict[str, object]) -> str:
+        async for frame in self.tool_frames(payload):
+            if frame.streamed:
+                raise ModelUnavailable
+            return frame.raw
+        raise ModelUnavailable
+
+    async def tool_frames(self, payload: dict[str, object]) -> AsyncIterator[ToolFrame]:
+        """One bounded request. A server ignoring stream can return one JSON body."""
+        secret = self.server.api_key.get_secret_value() if self.server.api_key else None
+        path = "/messages" if isinstance(self.server, ClaudeModel) else "/chat/completions"
+        try:
+            async with (
+                httpx.AsyncClient(
+                    trust_env=False,
+                    follow_redirects=False,
+                    timeout=httpx.Timeout(self.timeout_seconds, connect=3),
+                ) as client,
+                client.stream(
+                    "POST", self.server.endpoint + path, json=payload, headers=self._headers()
+                ) as response,
+            ):
+                if response.status_code != 200:
+                    raise ModelRequestFailed(response.status_code)
+                if response.headers.get("content-encoding", "identity") != "identity":
+                    raise ModelUnavailable
+                if payload.get("stream") and "text/event-stream" in response.headers.get(
+                    "content-type", ""
+                ):
+                    pending = bytearray()
+                    size = 0
+                    async for chunk in response.aiter_raw():
+                        size += len(chunk)
+                        if size > _MAX_RESPONSE_BYTES * 8:
+                            raise ModelUnavailable
+                        pending.extend(chunk)
+                        while (end := pending.find(b"\n")) >= 0:
+                            line = pending[:end].strip()
+                            del pending[: end + 1]
+                            if not line.startswith(b"data:"):
+                                continue
+                            raw = line[5:].strip().decode("utf-8")
+                            if raw == "[DONE]":
+                                return
+                            if raw:
+                                if secret and secret in raw:
+                                    raise ModelUnavailable
+                                yield ToolFrame(raw, True)
+                    if pending.strip():
+                        raise ModelUnavailable
+                    return
+                body = bytearray()
+                async for chunk in response.aiter_raw(chunk_size=8192):
+                    if len(body) + len(chunk) > _MAX_RESPONSE_BYTES:
+                        raise ModelUnavailable
+                    body.extend(chunk)
+                raw = body.decode("utf-8")
+        except httpx.TimeoutException:
+            raise ModelRequestFailed(timed_out=True) from None
+        except (httpx.HTTPError, OSError):
+            raise ModelRequestFailed() from None
+        except ValueError:
+            raise ModelUnavailable from None
+        if secret and secret in raw:
+            raise ModelUnavailable
+        yield ToolFrame(raw, False)
 
     def _make_receipt(
         self,
@@ -399,7 +525,7 @@ class LocalChat(BaseChatModel):
         messages: list[BaseMessage],
         choice: Selection | None = None,
         *,
-        output_limit: int | None = None,
+        output_limit: OutputLimit | None = None,
     ) -> tuple[str, ModelReceipt | None]:
         with tracing_context(enabled=False):
             reply = self.invoke(messages, choice=choice, output_limit=output_limit)
@@ -423,11 +549,13 @@ class LocalChat(BaseChatModel):
         messages: list[BaseMessage],
         choice: Selection | None = None,
         *,
-        output_limit: int | None = None,
+        output_limit: OutputLimit | None = None,
         on_delta: Callable[[str], None] | None = None,
         on_thinking: Callable[[str], None] | None = None,
         on_step: Callable[[str], None] | None = None,
         stop: Event | None = None,
+        allow_thought_retry: bool = True,
+        validate_frame: Callable[[ModelReceipt | None], None] | None = None,
     ) -> tuple[str, ModelReceipt | None]:
         if on_delta is None:
             return self.complete(messages, choice, output_limit=output_limit)
@@ -436,16 +564,22 @@ class LocalChat(BaseChatModel):
         )
         claude = isinstance(self.server, ClaudeModel)
         model_name = str(payload.get("model", ""))
-        requested_thoughts = False
+        thought_field: str | None = None
+        # Single-call work and reference turns cannot probe an optional thought
+        # extension and retry on HTTP 400. Preserve the chosen reasoning effort.
         if (
-            isinstance(self.server, GeminiModel)
+            allow_thought_retry
+            and isinstance(self.server, GeminiModel)
             and (choice is None or choice.effort != "off")
-            and re.search(r"gemini-(?:2\.5|3)", model_name, re.IGNORECASE)
         ):
-            payload["google"] = {"thinking_config": {"include_thoughts": True}}
-            requested_thoughts = True
+            config = {"thinking_config": {"include_thoughts": True}}
+            if model_name in GEMINI_4_EFFORTS:
+                thought_field = "extra_body"
+                payload[thought_field] = {"google": config}
+            elif re.search(r"gemini-(?:2\.5|3)", model_name, re.IGNORECASE):
+                thought_field = "google"
+                payload[thought_field] = config
         secret = self.server.api_key.get_secret_value() if self.server.api_key is not None else None
-        holdback = max(0, len(secret) - 1) if secret else 0
         collected: list[str] = []
         thought_collected: list[str] = []
         total_chars = 0
@@ -462,6 +596,17 @@ class LocalChat(BaseChatModel):
         emitted_thinking_step = False
         emitted_answering_step = False
 
+        checked: tuple[str | None, str | None] | None = None
+
+        def check_frame() -> None:
+            nonlocal checked
+            if validate_frame and checked != (reported_raw, tier):
+                reported = (reported_raw or "").removeprefix("models/") or None
+                if secret and reported and secret in reported:
+                    raise ModelUnavailable
+                validate_frame(self._make_receipt(messages, choice, tier=tier, reported=reported))
+                checked = reported_raw, tier
+
         def emit_thinking(chunk_text: str) -> None:
             nonlocal pending_thought, thought_chars, saw_reasoning, emitted_thinking_step
             if not chunk_text:
@@ -469,6 +614,7 @@ class LocalChat(BaseChatModel):
             saw_reasoning = True
             if _has_control_chars(chunk_text):
                 return
+            check_frame()
             if not emitted_thinking_step and on_step is not None:
                 emitted_thinking_step = True
                 on_step("thinking")
@@ -482,16 +628,9 @@ class LocalChat(BaseChatModel):
             thought_collected.append(chunk_text)
             thought_chars += len(chunk_text)
             pending_thought += chunk_text
-            if secret:
-                if secret in "".join(thought_collected):
-                    raise ModelUnavailable
-                if len(pending_thought) > holdback:
-                    safe_len = len(pending_thought) - holdback
-                    on_thinking(pending_thought[:safe_len])
-                    pending_thought = pending_thought[safe_len:]
-            else:
-                on_thinking(pending_thought)
-                pending_thought = ""
+            if safe_len := safe_prefix(pending_thought, secret):
+                on_thinking(pending_thought[:safe_len])
+                pending_thought = pending_thought[safe_len:]
 
         def emit_text(chunk_text: str) -> None:
             nonlocal pending, total_chars, truncated, emitted_answering_step
@@ -499,6 +638,7 @@ class LocalChat(BaseChatModel):
                 return
             if _has_control_chars(chunk_text):
                 raise ModelUnavailable
+            check_frame()
             if not emitted_answering_step and on_step is not None:
                 emitted_answering_step = True
                 on_step("answering")
@@ -512,16 +652,9 @@ class LocalChat(BaseChatModel):
             collected.append(chunk_text)
             total_chars += len(chunk_text)
             pending += chunk_text
-            if secret:
-                if secret in "".join(collected):
-                    raise ModelUnavailable
-                if len(pending) > holdback:
-                    safe_len = len(pending) - holdback
-                    on_delta(pending[:safe_len])
-                    pending = pending[safe_len:]
-            else:
-                on_delta(pending)
-                pending = ""
+            if safe_len := safe_prefix(pending, secret):
+                on_delta(pending[:safe_len])
+                pending = pending[safe_len:]
 
         def run_stream(req_payload: dict[str, object]) -> int:
             nonlocal reported_raw, tier, finish_reason, truncated, seen_bytes, saw_reasoning
@@ -596,6 +729,7 @@ class LocalChat(BaseChatModel):
                                         usage.get("speed"), str
                                     ):
                                         tier = usage["speed"]
+                                check_frame()
                             elif etype == "content_block_delta":
                                 delta = event.get("delta")
                                 if isinstance(delta, dict):
@@ -617,15 +751,15 @@ class LocalChat(BaseChatModel):
                                     else:
                                         finish_reason = "stop"
                                 usage = event.get("usage")
-                                if isinstance(usage, dict) and isinstance(
-                                    usage.get("speed"), str
-                                ):
+                                if isinstance(usage, dict) and isinstance(usage.get("speed"), str):
                                     tier = usage["speed"]
                         else:
                             if isinstance(event.get("model"), str):
                                 reported_raw = event["model"]
                             if isinstance(event.get("service_tier"), str):
                                 tier = event["service_tier"]
+                            if validate_frame and ("model" in event or "service_tier" in event):
+                                check_frame()
                             choices = event.get("choices")
                             if isinstance(choices, list) and choices:
                                 c0 = choices[0]
@@ -665,14 +799,18 @@ class LocalChat(BaseChatModel):
 
         try:
             status = run_stream(payload)
-            if status == 400 and requested_thoughts:
-                fallback_payload = {k: v for k, v in payload.items() if k != "google"}
+            if status == 400 and thought_field is not None:
+                fallback_payload = {k: v for k, v in payload.items() if k != thought_field}
                 status = run_stream(fallback_payload)
             if status != 200:
-                raise ModelUnavailable
+                raise ModelRequestFailed(status)
         except StreamCancelled:
             raise
-        except (httpx.HTTPError, OSError, ValueError, ValidationError):
+        except httpx.TimeoutException:
+            raise ModelRequestFailed(timed_out=True) from None
+        except (httpx.HTTPError, OSError):
+            raise ModelRequestFailed() from None
+        except (ValueError, ValidationError):
             raise ModelUnavailable from None
 
         if stop is not None and stop.is_set():
@@ -682,6 +820,7 @@ class LocalChat(BaseChatModel):
             emit_thinking(tail_thought)
         if tail_visible:
             emit_text(tail_visible)
+        check_frame()
         if pending_thought and on_thinking is not None:
             if secret and secret in "".join(thought_collected):
                 raise ModelUnavailable

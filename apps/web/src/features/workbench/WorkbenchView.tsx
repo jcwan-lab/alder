@@ -1,38 +1,49 @@
-import { ArrowRight, Folder } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { ChatContext } from "./ChatContext";
+import { Folder, MessageSquare } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useDesk } from "../../app/Workspace";
-import { detail } from "../../app/navigation/paths";
+import { newChatPath } from "../../app/navigation/paths";
+import { Select } from "../../components/Select";
 import type { Project } from "../../core/preview/research";
 import { MessageComposer } from "./MessageComposer";
 
 export function WorkbenchView({ project }: { project?: Project }) {
-  const { say } = useDesk();
-  const location = useLocation();
+  const { say, projects } = useDesk();
+  const go = useNavigate();
   return (
-    <div className={project ? "thread new-project-chat" : "thread"}>
-      {project && (
-        <Link className="project-return" to={detail("project", project.id)}>
-          <span className="project-return-kind">
-            <Folder size={12} aria-hidden="true" />
-            {say("Project", "项目")}
-          </span>
-          <span className="project-return-name">{project.name}</span>
-          <ArrowRight size={13} aria-hidden="true" />
-        </Link>
-      )}
+    <div className="chat-layout">
+    <div className="thread">
       <div className="scroll welcome">
         <section>
-          <img src="/alder.svg" width="100" height="100" alt="" />
-          <h1>
-            {project
-              ? say("What would you like to discuss?", "这次想聊点什么？")
-              : say("What would you like to work on today?", "今天，我们一起做点什么？")}
-          </h1>
+          <img src="/alder.svg" width="48" height="48" alt="" />
+          <h1>{say("What would you like to discuss?", "这次想聊点什么？")}</h1>
+          {projects.length > 0 && (
+            <Select
+              className="chat-scope"
+              size="compact"
+              ariaLabel={say("Chat project", "会话归属")}
+              value={project?.id ?? ""}
+              options={[
+                { value: "", label: say("No project", "不归入项目"), icon: <MessageSquare size={14} /> },
+                ...projects.map(p => ({
+                  value: p.id,
+                  label: projects.some(other => other.id !== p.id && other.name === p.name)
+                    ? p.name + " · " + p.id.slice(0, 8) : p.name,
+                  icon: <Folder size={14} />,
+                })),
+              ]}
+              onChange={id => {
+                if (id !== (project?.id ?? "")) void go(newChatPath(id), { replace: true });
+              }}
+            />
+          )}
         </section>
       </div>
       <div className="compose-bottom">
-        <MessageComposer key={location.key} project={project} />
+        <MessageComposer key={project?.id ?? ""} project={project} />
       </div>
+    </div>
+    <ChatContext project={project} />
     </div>
   );
 }

@@ -19,4 +19,4 @@
 
 强制先选技能便于展示功能，但用户需要提前知道解法。每轮新建任务会让普通问题混入操作历史。把所有操作都存成聊天文本，又无法可靠判断哪版计划还有效。
 
-分开后需要维护两种标识、消息与任务的关联、撤权后的内容过滤和过期选择处理。用本机记录和版本校验解决，避免复制审批状态。详见[交互原则](../architecture/guided-conversation.md)、[服务契约](../plan/release_1.0.0/skeleton.md)和[分期验收](../plan/README.md)。
+分开后需要维护两种标识、消息与任务的关联、撤权后的内容过滤和过期选择处理。用本机记录和版本校验解决，避免复制审批状态。详见[交互原则](../architecture/guided-conversation.md)、[服务契约](../workflows/baseline/skeleton.md)和[分期验收](../plan/README.md)。

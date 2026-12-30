@@ -8,11 +8,11 @@
 
 - **自动化验证基线**：Python **372 passed**、Ruff **0 告警**、Web **94 passed**、Rust 与打包 Sidecar 集成测试 **20 passed / 1 ignored**（Keychain 交互项）、`ALDER.app/Contents/MacOS/alder --check-sidecar` 返回 `{"status":"ok","version":"1.1.0","database_backend":"sqlite"}`。完整明细见[验证指南](../workflows/verification.md)。
 - **文档收口**：已同步更新 `AGENTS.md`、版本规划、流式/思考/删除契约、项目术语、风控区、排障手册与自动检查登记，并通过 [test_agent_links.py](../../tests/test_agent_links.py) 路由与链接检查。
-- **已知待续项**：OpenAI / DeepSeek / Claude / 本机 Ollama 实机账号档位、原生多窗口并发失效，以及 [1.2.0 项目成果与受控变更](../plan/release_1.2.0/README.md) 的版本化导出与补丁审批。
+- **已知待续项**：OpenAI / DeepSeek / Claude / 本机 Ollama 实机账号档位、原生多窗口并发失效，以及[项目迁移和工作流 Session](../architecture/workflow-session.md)的隔离、恢复与回执验证。
 
 ## 2026-12-24 · M4 只读分支复查
 
-[任务服务](../plan/release_1.0.0/m4-tasks.md)已解决下表中的研究只读终态、长任务阻塞与示例恢复问题。研究方法现覆盖五类目标，四类数值比较复用同一输入和计算规则。真实授权、撤权、可执行文件计划及完整会话恢复仍未验收。详见[验证记录](../workflows/verification.md)。
+[任务服务](../workflows/baseline/m4-tasks.md)已解决下表中的研究只读终态、长任务阻塞与示例恢复问题。研究方法现覆盖五类目标，四类数值比较复用同一输入和计算规则。真实授权、撤权、可执行文件计划及完整会话恢复仍未验收。详见[验证记录](../workflows/verification.md)。
 
 变更属于 RZ-2。合并前维护者需核对 Python 生产的任务快照、Rust 和 TypeScript 消费方、独立 SQLite v1 数据库与旧管道的兼容性。未改变文件审批状态、沙箱授权或撤销日志。
 
@@ -25,8 +25,8 @@
 | 高 | 抽读几行无法证明全表覆盖，点赞也无法证明播放和增长 | [交互设计](../architecture/research-experience.md)区分预读样本和全表统计。只比较同平台、同观察窗的已有指标 |
 | 高 | 改选对象和新增来源共用恢复动作可能扩大权限 | [任务边界](../architecture/research-runtime.md)区分草稿修订、范围内调整与重新授权。旧报告保留原引用，撤权优先 |
 | 高 | 按文件状态表示研究成功会产生虚假待审或提交 | [契约](../contracts/research.md)分开任务类型、状态和阶段。当前报告与文件任务分开，后续统一由任务服务受理 |
-| 高 | [现有桥](../../apps/web/src-tauri/src/sidecar.rs)串行等待、32 KiB 帧和 60 秒超时不适合长研究 | [M4](../plan/release_1.0.0/skeleton.md)先验收快速受理、分页、事件与恢复。暂缓真实联网和持久化 |
-| 中 | 同时做四个预设、独立项目子页和索引，缺乏可验证的首条路径 | [研究阶段](../plan/release_1.0.1/roadmap.md)先做同行。项目详情直接列报告，检索按需求扩展 |
+| 高 | [现有桥](../../apps/web/src-tauri/src/sidecar.rs)串行等待、32 KiB 帧和 60 秒超时不适合长研究 | [M4](../workflows/baseline/skeleton.md)先验收快速受理、分页、事件与恢复。暂缓真实联网和持久化 |
+| 中 | 同时做四个预设、独立项目子页和索引，缺乏可验证的首条路径 | [旧版研究评测](../workflows/baseline/evaluation.md)先做同行。项目详情直接列报告，检索按需求扩展 |
 | 中 | 容易把项目偏好、提醒、重开报告理解成后续采集授权 | [版本计划](../plan/README.md)分开偏好、连接、桌面常驻、复盘提醒与跨任务复用。更新仍须确认 |
 
 **复查路径**　[样例](../architecture/research-experience.md) → [表格校验与计算](../../apps/web/src/core/preview/research.ts) → [报告](../../apps/web/src/features/research/ResearchReport.tsx) → [边界测试](../../apps/web/tests/research.test.mjs)。复跑命令和人工步骤见[验证指南](../workflows/verification.md)。本轮 127 项 Python 测试与 17 项前端测试通过，macOS 应用构建与包内健康检查通过。真实来源撤权与恢复见[质量债务](debt.md)。
@@ -38,9 +38,9 @@
 | 问题 | 处理与复查入口 |
 | --- | --- |
 | 会话与任务共用历史，清空过滤后无法区分两者 | [导航表](../architecture/desktop-navigation.md)区分默认会话、全部任务和待审批。会话可以没有任务 |
-| 打开旧记录可能触发重算 | [偏好失效](../plan/release_1.1.0/roadmap.md)只标记不可审批，重算需主动发起。通知和建议都按可信引用定位 |
-| 未接通功能先出现空页面，首版协议提前考虑分块 | 评测视图随 M6 数据开放。大计划先分页查看，超限审批整份拒绝，见[命令草案](../plan/release_1.0.0/skeleton.md) |
-| 目录树将组件挂在文件下，抽读状态与枚举不符 | [组件树](../architecture/desktop-modules.md)按实际目录重排。跟踪 [M2](../plan/release_1.0.0/m2.md) 的损坏 PDF 用例到 `FileReadStatus.CORRUPTED` |
+| 打开旧记录可能触发重算 | [旧版工作站验收](../workflows/baseline/acceptance.md)只标记不可审批，重算需主动发起。通知和建议都按可信引用定位 |
+| 未接通功能先出现空页面，首版协议提前考虑分块 | 评测视图随 M6 数据开放。大计划先分页查看，超限审批整份拒绝，见[命令草案](../workflows/baseline/skeleton.md) |
+| 目录树将组件挂在文件下，抽读状态与枚举不符 | [组件树](../architecture/desktop-modules.md)按实际目录重排。跟踪 [M2](../workflows/baseline/m2.md) 的损坏 PDF 用例到 `FileReadStatus.CORRUPTED` |
 
 `./dev/test.sh` 覆盖计划路由模板与阶段编号，也验证工具读写隔离。它不能证明 M5 尚未实现的页面跳转行为。
 

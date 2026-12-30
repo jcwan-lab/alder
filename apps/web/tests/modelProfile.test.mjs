@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchesProfile } from "../src/core/localModel.ts";
+import { matchesProfile, modelEndpoint } from "../src/core/localModel.ts";
+
+test("live local model destinations match Sidecar addresses without rewriting cloud endpoints", () => {
+  for (const host of ["localhost", "127.0.0.1"]) {
+    for (const suffix of ["", "/", "/v1", "/v1/"]) {
+      assert.equal(modelEndpoint("http://" + host + ":11434" + suffix), "http://127.0.0.1:11434/v1");
+    }
+  }
+  assert.equal(modelEndpoint("https://api.openai.com/v1"), "https://api.openai.com/v1");
+});
 
 test("Saved credentials require the original provider, endpoint and model", () => {
   const saved = { provider: "Ollama", model: "example", endpoint: "http://localhost:11434" };

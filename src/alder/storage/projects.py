@@ -1,6 +1,7 @@
 """Durable project profiles and optimistic edits in the application's private database."""
 
 import sqlite3
+from pathlib import Path
 from uuid import uuid4
 
 from alder.contracts.projects import (
@@ -12,20 +13,36 @@ from alder.contracts.projects import (
     ProjectRef,
     ProjectSave,
 )
+from alder.contracts.sandbox import Root
 from alder.contracts.workspaces import WorkspaceProfile, WorkspaceQuery
 
 from .history import PlanConflict
 from .workspaces import WorkspaceStore
 
 
+def migrate_projects(db: sqlite3.Connection) -> None:
+    """Run under TaskStore's exclusive transaction, before installing app triggers."""
+    columns = {row[1] for row in db.execute("PRAGMA table_info(local_projects)")}
+    if "main_conversation_id" in columns:
+        return
+    db.execute("""CREATE TABLE projects_v6 (
+        position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE,
+        station_id TEXT REFERENCES local_workspaces(id),
+        request_id TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL CHECK(revision>0),
+        profile TEXT NOT NULL,
+        main_conversation_id TEXT NOT NULL UNIQUE CHECK(length(main_conversation_id)=32))""")
+    if columns:
+        db.execute("""INSERT INTO projects_v6
+            SELECT position,id,station_id,request_id,revision,profile,lower(hex(randomblob(16)))
+            FROM local_projects""")
+        db.execute("DROP TABLE local_projects")
+    db.execute("ALTER TABLE projects_v6 RENAME TO local_projects")
+
+
 class ProjectStore:
     def __init__(self, db: sqlite3.Connection) -> None:
         self.db = db
-        db.execute("""CREATE TABLE IF NOT EXISTS local_projects (
-            position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE,
-            station_id TEXT NOT NULL REFERENCES local_workspaces(id),
-            request_id TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL CHECK(revision>0),
-            profile TEXT NOT NULL)""")
+        migrate_projects(db)
 
         db.execute("""CREATE TABLE IF NOT EXISTS deleted_project_requests (
             request_id TEXT PRIMARY KEY)""")
@@ -92,10 +109,16 @@ class ProjectStore:
                 raise PlanConflict
             return receipt
 
-    @staticmethod
-    def _record(row: sqlite3.Row) -> ProjectRecord:
+    def _record(self, row: sqlite3.Row) -> ProjectRecord:
+        folder = self.db.execute(
+            "SELECT label FROM project_roots WHERE project=?", (row["id"],)
+        ).fetchone()
         return ProjectRecord(
-            station_id=row["station_id"],
+            folder_label=folder["label"] if folder else None,
+            # Existing scoped IPC uses station_id as a binding key. Standalone
+            # projects use their own ID and never create a directory grant.
+            station_id=row["station_id"] or row["id"],
+            main_conversation_id=row["main_conversation_id"],
             project_id=row["id"],
             revision=row["revision"],
             profile=ProjectProfile.model_validate_json(row["profile"]),
@@ -103,17 +126,30 @@ class ProjectStore:
 
     def find(self, key: str) -> ProjectRecord | None:
         row = self.db.execute(
-            "SELECT p.* FROM local_projects p JOIN local_workspaces w ON p.station_id=w.id "
-            "WHERE p.id=?",
+            "SELECT p.* FROM local_projects p WHERE p.id=?",
             (key,),
         ).fetchone()
         return self._record(row) if row else None
 
-    def save(self, request: ProjectSave) -> ProjectRecord:
+    def selection_replayed(self, request: ProjectSave) -> bool:
+        return (
+            self.db.execute(
+                "SELECT 1 FROM project_roots r JOIN local_projects p ON r.project=p.id "
+                "WHERE p.request_id=? AND r.selection=?",
+                (request.request_id, request.folder_selection),
+            ).fetchone()
+            is not None
+        )
+
+    def save(self, request: ProjectSave, root: Root | None = None) -> ProjectRecord:
         with self.db:
-            if not self.db.execute(
-                "SELECT 1 FROM local_workspaces WHERE id=?", (request.station_id,)
-            ).fetchone():
+            if (
+                request.station_id is not None
+                and request.station_id != request.project_id
+                and not self.db.execute(
+                    "SELECT 1 FROM local_workspaces WHERE id=?", (request.station_id,)
+                ).fetchone()
+            ):
                 raise PlanConflict
             if request.project_id is None:
                 if self.db.execute(
@@ -123,38 +159,62 @@ class ProjectStore:
                     raise PlanConflict
                 key = uuid4().hex
                 self.db.execute(
-                    "INSERT INTO local_projects(id,station_id,request_id,revision,profile) "
-                    "VALUES (?,?,?,1,?) ON CONFLICT(request_id) DO NOTHING",
+                    "INSERT INTO local_projects(id,station_id,request_id,revision,profile,main_conversation_id) "
+                    "VALUES (?,?,?,1,?,?) ON CONFLICT(request_id) DO NOTHING",
                     (
                         key,
                         request.station_id,
                         request.request_id,
                         request.profile.model_dump_json(),
+                        uuid4().hex,
                     ),
                 )
                 row = self.db.execute(
                     "SELECT * FROM local_projects WHERE request_id=?", (request.request_id,)
                 ).fetchone()
+                if request.folder_selection and row["id"] == key:
+                    if root is None:
+                        raise PlanConflict
+                    self.db.execute(
+                        "INSERT INTO project_roots VALUES(?,?,?,?,?)",
+                        (
+                            key,
+                            request.folder_selection,
+                            f"{root.device}:{root.inode}",
+                            root.path,
+                            Path(root.path).name,
+                        ),
+                    )
+                link = self.db.execute(
+                    "SELECT selection FROM project_roots WHERE project=?", (row["id"],)
+                ).fetchone()
+                if request.folder_selection != (link["selection"] if link else None):
+                    raise PlanConflict
                 current = self._record(row)
-                if current.station_id != request.station_id or current.profile != request.profile:
+                if row["station_id"] != request.station_id or current.profile != request.profile:
                     raise PlanConflict
                 return current
             if request.revision is None:
                 raise PlanConflict
             return self._edit(
-                request.project_id, request.station_id, request.revision, request.profile
+                request.project_id,
+                request.station_id or request.project_id,
+                request.revision,
+                request.profile,
             )
 
     def delete(self, ref: ProjectRef) -> ProjectRef:
         """Remove one exact revision and its private settings, never the workspace files."""
         with self.db:
             row = self.db.execute(
-                "DELETE FROM local_projects WHERE id=? AND station_id=? AND revision=? "
+                "DELETE FROM local_projects WHERE id=? AND coalesce(station_id,id)=? AND revision=? "
                 "RETURNING request_id",
                 (ref.project_id, ref.station_id, ref.revision),
             ).fetchone()
             if row is None:
                 raise PlanConflict
+            self.db.execute("DELETE FROM project_search_access WHERE project=?", (ref.project_id,))
+            self.db.execute("DELETE FROM project_roots WHERE project=?", (ref.project_id,))
             self.db.execute(
                 "INSERT INTO deleted_project_requests(request_id) VALUES (?)", (row["request_id"],)
             )
@@ -172,7 +232,7 @@ class ProjectStore:
     ) -> ProjectRecord:
         changed = self.db.execute(
             "UPDATE local_projects SET profile=?,revision=revision+1 "
-            "WHERE id=? AND station_id=? AND revision=?",
+            "WHERE id=? AND coalesce(station_id,id)=? AND revision=?",
             (profile.model_dump_json(), key, station_id, revision),
         )
         record = self.find(key)
@@ -183,8 +243,7 @@ class ProjectStore:
     def page(self, query: WorkspaceQuery) -> ProjectPage:
         # A full profile can contain several multibyte paragraphs and escaped characters.
         rows = self.db.execute(
-            "SELECT p.* FROM local_projects p JOIN local_workspaces w ON p.station_id=w.id "
-            "WHERE p.position>? ORDER BY p.position LIMIT 2",
+            "SELECT p.* FROM local_projects p WHERE p.position>? ORDER BY p.position LIMIT 2",
             (query.after,),
         ).fetchall()
         return ProjectPage(

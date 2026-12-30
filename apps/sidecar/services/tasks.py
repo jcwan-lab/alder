@@ -4,9 +4,11 @@ from collections.abc import Callable
 from pathlib import Path
 from threading import RLock
 from types import TracebackType
-from typing import Self
+from typing import TYPE_CHECKING, Self
 
 from alder.contracts.enums import RunKind, TaskPhase, TaskStatus
+from alder.contracts.feishu import Request as FeishuQuery
+from alder.contracts.feishu import State as FeishuState
 from alder.contracts.filing import (
     ConversationRef,
     ConversationsPage,
@@ -64,12 +66,20 @@ from alder.storage.projects import ProjectStore
 from alder.storage.task_store import Conflict, TaskStore
 from alder.storage.workspaces import WorkspaceStore
 
+from .coordinator import Coordinator
 from .desk import Desk
+from .feishu import Feishu
+from .feishu_routing import Routing
 from .filing import Filing
 from .memory import MemoryService
 from .preferences import Preferences
+from .project_activity import LinkedRun, project_runs
 from .projects import ProjectMemories
+from .work import WorkManager
 from .workspaces import Workspaces
+
+if TYPE_CHECKING:
+    from .model_sessions import ModelSessions
 
 __all__ = ["Busy", "Conflict", "PlanConflict", "TaskService"]
 
@@ -99,6 +109,7 @@ class TaskService:
         self._inspect = inspect
         self._scheduler = scheduler or Scheduler()
         self._store = TaskStore(path)
+        self._archive_path = path
         try:
             self._workspaces = Workspaces(WorkspaceStore(self._store.db))
             self._projects = ProjectStore(self._store.db)
@@ -109,6 +120,8 @@ class TaskService:
             self.desk = Desk(
                 self._store.db, self._lock, self._memories, self._preferences.store.is_enabled
             )
+            self.coordinator = Coordinator(self)
+            self.feishu = Feishu(self._memories.project, db=self._store.db)
             self.memory = MemoryService(
                 self._lock,
                 self._memories.project,
@@ -125,6 +138,8 @@ class TaskService:
                 if state is None or state.status not in ACTIVE:
                     raise Conflict
                 self._advance(state, TaskStatus.PAUSED)
+            self.work = WorkManager(self)
+            self.routing = Routing(self)
         except Exception:
             self._store.close()
             raise
@@ -153,9 +168,12 @@ class TaskService:
             if self._closed:
                 return
             self._closed = True
+            self.routing.stop()
+            self.feishu.close()
             self._memories.clear()
             if self._files:
                 self._files.close()
+        self.work.close()
         self._scheduler.shutdown()
         with self._lock:
             self._store.close()
@@ -182,6 +200,7 @@ class TaskService:
                 raise Conflict
             self.desk.revoke_station(ref.workspace_id)
             result = self._workspaces.store.delete(ref)
+            self.feishu.forget_project(ref.workspace_id)
             self._workspaces.discard(ref)
             self._preferences.invalidate_cache()
             self.memory.revoke()
@@ -193,17 +212,56 @@ class TaskService:
                 raise Conflict
             return self._workspaces.save(request)
 
+    def project_activity(self, ref: ProjectRef) -> tuple[LinkedRun, ...]:
+        with self._lock:
+            self._memories.project(ref)
+        return project_runs(self._archive_path, ref.project_id)
+
+    def verify_conversation(self, conversation_id: str, project: ProjectRef | None) -> None:
+        """A project main conversation cannot be claimed by another chat scope."""
+        with self._lock:
+            row = self._store.db.execute(
+                "SELECT id FROM local_projects WHERE main_conversation_id=?",
+                (conversation_id,),
+            ).fetchone()
+            if row is not None and (project is None or row["id"] != project.project_id):
+                raise PlanConflict
+            if project is not None:
+                self._memories.project(project)
+
+    def feishu_action(
+        self, request: FeishuQuery, pool: "ModelSessions | None" = None
+    ) -> FeishuState:
+        with self._lock:
+            if self._closed:
+                raise PlanConflict
+            if pool is not None:
+                return self.routing.handle(pool, request)
+            return self.feishu.control(request)
+
     def save_project(self, request: ProjectSave) -> ProjectRecord:
         with self._lock:
             if not self._store.persistent:
                 raise Conflict
-            return self._projects.save(request)
+            pick = request.folder_selection
+            if pick and not self._projects.selection_replayed(request):
+                result = self._projects.save(request, self._workspaces.project_root(pick))
+                self._workspaces.discard(WorkspaceRef(workspace_id=pick))
+                return result
+            result = self._projects.save(request)
+            if request.project_id is not None:
+                self.feishu.forget_project(request.project_id)
+            return result
 
     def delete_project(self, request: ProjectRef) -> ProjectRef:
         with self._lock:
             if not self._store.persistent:
                 raise Conflict
             result = self._projects.delete(request)
+            self.desk.revoke_project(request.project_id)
+            self.coordinator.forget_project(request.project_id)
+            self.feishu.forget_project(request.project_id)
+            self.work.forget()
             self._preferences.invalidate_cache()
             return result
 

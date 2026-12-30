@@ -1,8 +1,13 @@
+import { ChatContext } from "./ChatContext";
 import { retrySource, type InsertDraft } from "../../core/preview/turnContext";
+import type { WorkPin } from "../../core/ipc/work";
+import { isWorkPin, pinFrom } from "../../core/preview/workflowChat";
 import { ProjectCopy } from "./ProjectCopy";
-import { AlertCircle, ArrowDown, ArrowRight, Folder, FolderOpen, Settings2, Trash2 } from "lucide-react";
+import { Zap, AlertCircle, ArrowDown, ArrowRight, FolderOpen, Settings2, Trash2 } from "lucide-react";
 import { DeleteChatDialog } from "../workspaces/DeleteDialogs";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { retainedMessages } from "../../core/preview/desktop";
+import { LocalProgress, ProjectResult } from "./ProjectResult";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useDesk } from "../../app/Workspace";
 import { detail, paths } from "../../app/navigation/paths";
@@ -13,17 +18,18 @@ import { MessageComposer } from "./MessageComposer";
 import { organization } from "../../core/preview/fileOrganization";
 import { stageLabel } from "../../core/ipc/filingTypes";
 import { studyStatus } from "../../core/preview/taskView";
-import { goals, recommendGoal, researchPresetsEnabled } from "../../core/preview/research";
 import { StudyProgress } from "./run/TaskProgress";
-import { StudyButton } from "../research/StudyButton";
 
 export function ConversationView() {
   const { conversationId } = useParams();
-  const { projects, chats, runs, reports, say, label, statuses, stopReply } = useDesk();
+  const { projects, chats, runs, reports, say, label, statuses, stopReply, contextEpoch } = useDesk();
   const chat = chats.find((c) => c.id === conversationId);
   const project = projects.find((p) => p.id === chat?.projectId);
+  const displayedProject = useRef<{ chatId: string; projectId: string } | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (chat && project) displayedProject.current = { chatId: chat.id, projectId: project.id };
+  }, [chat, project]);
   const last = chat?.turns.at(-1);
-  const suggested = last?.research === "suggested" ? recommendGoal(last.user[0]) : undefined;
   const insert = useRef<InsertDraft | null>(null);
   const feed = useRef<HTMLDivElement>(null);
   const followReply = useRef(true);
@@ -59,39 +65,54 @@ export function ConversationView() {
     observer.observe(el.firstElementChild);
     return () => observer.disconnect();
   }, [conversationId]);
+  const { search, state:entry, key:visit } = useLocation();
+  const scope=[chat?.id,chat?.cleared,project?.id,project?.revision].join("/");
+  const [reference,setReference]=useState<{scope:string;pin:WorkPin}>();
+  useLayoutEffect(() => setReference(undefined), [scope]);
+  const pick=(pin?:WorkPin)=>setReference(pin?{scope,pin}:undefined);
+  const go = useNavigate();
+  useLayoutEffect(() => {
+    if (!entry?.openWork) return;
+    if (project?.revision && entry.projectId === project.id && chat?.projectId === project.id &&
+        entry.chatId === chat.id && isWorkPin(entry.openWork)) pick(entry.openWork);
+    // Consume the navigation intent once so Back cannot attach it to a later message.
+    void go({ search }, { replace: true, state: null });
+  }, [visit, scope]);
+  const message = Number(new URLSearchParams(search).get("message"));
+  const retained = retainedMessages(chat, reports);
+  useLayoutEffect(() => {
+    if (!Number.isSafeInteger(message) || message <= 0) return;
+    const el = feed.current?.querySelector('[data-message="' + message + '"]');
+    if (!el) return;
+    followReply.current = false;
+    el.scrollIntoView({ block: "center" });
+  }, [conversationId, message, retained.size]);
   if (chat?.projectId && !project)
     return (
       <p role="alert">
-        {say("Project unavailable. Retry from Workspaces.", "项目暂不可用，请到工作站重试。")}
+        {say("Project unavailable. Retry from Projects.", "项目暂不可用，请到项目列表重试。")}
       </p>
     );
-  if (!chat) return <Navigate replace to={paths.history} state={{ missing: true }} />;
+  if (!chat) {
+    const previous = displayedProject.current;
+    if (previous && previous.chatId === conversationId) {
+      const owner = projects.find(p => p.id === previous.projectId);
+      const destination = owner ? detail("project", owner.id) : paths.workspaces;
+      return <Navigate replace to={destination} />;
+    }
+    return <Navigate replace to={paths.history} state={{ missing: true }} />;
+  }
   const sending = chat.turns.some((t) => t.phase === "sending");
+  const removeLabel = say("Delete chat", "删除会话");
+  const remove = (
+    <button className="subtle danger-subtle" disabled={sending} aria-haspopup="dialog"
+      title={removeLabel} aria-label={removeLabel} onClick={() => setDeleting(true)}>
+      <Trash2 size={14} />{removeLabel}
+    </button>
+  );
   return (
+    <div className="chat-layout">
     <div className="thread">
-      <div className="chat-header-bar">
-        {!project && !!projects.length && <ProjectCopy key={chat.id} chat={chat} />}
-        {project && (
-          <Link className="project-return" to={detail("project", project.id)}>
-            <span className="project-return-kind">
-              <Folder size={12} aria-hidden="true" />
-              {say("Project", "项目")}
-            </span>
-            <span className="project-return-name">{project.name}</span>
-            <ArrowRight size={13} aria-hidden="true" />
-          </Link>
-        )}
-        <button
-          type="button"
-          className="subtle danger-subtle"
-          disabled={sending}
-          aria-haspopup="dialog"
-          onClick={() => setDeleting(true)}
-        >
-          <Trash2 size={14} />
-          {say("Delete chat", "删除会话")}
-        </button>
-      </div>
       {deleting && <DeleteChatDialog chat={chat} close={() => setDeleting(false)} />}
       <div
         className="scroll"
@@ -102,12 +123,26 @@ export function ConversationView() {
         }}
       >
         <section className="content">
+          {chat.workflow && !chat.turns.length && project && reference?.scope !== scope && (
+            <button className="subtle workflow-origin" onClick={() => chat.workflow && pick(pinFrom(chat.workflow))}>
+              <Zap size={14} /> {say("Attach workflow context", "引用工作流上下文")}
+            </button>
+          )}
           {chat.turns.map((turn, i) => {
+            const ordinal = retained.get(turn) ?? 0;
+            if (turn.artifactEvent || turn.localProgress) return (
+              <article key={chat.id + "-" + i} className="turn" data-message={ordinal || undefined}>
+                <div className="user-turn"><p className="bubble">{label(turn.user)}</p></div>
+                {turn.localProgress && project?.revision ? <LocalProgress project={project} /> : <p>{label(turn.answer)}</p>}
+              </article>
+            );
             const run = runs.find((r) => r.id === turn.runId);
             const report = reports.find((r) => r.id === turn.runId);
             return (
-              <article key={turn.messageId ?? turn.runId ?? i} className="turn">
+              <article key={turn.messageId ?? turn.runId ?? i} className="turn"
+                data-message={ordinal || undefined} data-source={!!ordinal && ordinal === message}>
                 <div className="user-turn">
+                  {turn.workSource && project && <button className="subtle" onClick={() => turn.workSource && pick(pinFrom(turn.workSource))}>{say("Reuse workflow context","再次引用工作流上下文")}</button>}
                   {project && !turn.runId && (
                     <RememberDetails
                       project={project}
@@ -123,13 +158,20 @@ export function ConversationView() {
                     run?.file
                       ? say("Local task", "本机任务")
                       : (turn.model ??
-                        (turn.research
+                        (turn.research === "report"
                           ? say("Offline research", "离线研究")
                           : run
                             ? label(organization) + say(" · Demo", " · 演示")
                             : say("Demo", "演示")))
                   }
                 />
+                {turn.manualTools && last===turn && (
+                  <small>{say("This model used plain chat. Use /progress to check local records.", "当前模型仅进行了普通对话。输入 /进展 可查看本机记录。")}</small>
+                )}
+                {turn.panel && project?.revision && turn.timing?.epoch === contextEpoch && (
+                  <ProjectResult key={[project.id,project.revision].join("/")} project={project}
+                    instruction={label(turn.user)} chatId={chat.id} panel={turn.panel} latest={last===turn} />
+                )}
                 {turn.phase === "sending" && (
                   <button className="subtle" onClick={() => stopReply(chat.id)}>
                     {say("Stop", "停止生成")}
@@ -150,7 +192,9 @@ export function ConversationView() {
                     <div className="truncation-notice-head">
                       <AlertCircle size={15} aria-hidden="true" />
                       <strong>
-                        {turn.timing.truncated_in_thought
+                        {turn.timing.max_tokens === "unlimited"
+                          ? say("Reply incomplete", "回复未完整生成")
+                          : turn.timing.truncated_in_thought
                           ? say(
                               `Output limit reached during thinking (${(turn.timing.max_tokens ?? 1024).toLocaleString()} tokens)`,
                               `思考阶段已耗尽输出上限（${(turn.timing.max_tokens ?? 1024).toLocaleString()} tokens）`,
@@ -162,14 +206,16 @@ export function ConversationView() {
                       </strong>
                     </div>
                     <p>
-                      {turn.timing.truncated_in_thought
+                      {turn.timing.max_tokens === "unlimited"
+                        ? say("Try a shorter reply or lower the thinking effort.", "可以要求分段回答，或调低思考档位后重试。")
+                        : turn.timing.truncated_in_thought
                         ? say(
-                            "The model used the entire output token limit on internal reasoning before writing the reply. Raise the max output tokens (up to 16,384) or lower thinking effort, then retry.",
-                            "模型在内部思考阶段就用完了当前的输出 Token 上限，正文尚未生成。建议调高最大输出 Token（最高支持 16,384）或调低思考程度后重试。",
+                            "The model used the entire output token limit on internal reasoning before writing the reply. Choose Unlimited or lower thinking effort, then retry.",
+                            "模型在内部思考阶段就用完了当前的输出 Token 上限，正文尚未生成。建议将单次输出设为「无限制」，或调低思考程度后重试。",
                           )
                         : say(
                             "Internal reasoning on thinking models also counts toward this limit. You can continue generating from where it stopped, or raise the output token limit in Model settings.",
-                            "思考模型的内部推理也会占用该上限。你可以紧接着继续生成，或在模型设置中调高单轮 Token 上限（最高 16,384）。",
+                            "思考模型的内部推理也会占用该上限。你可以紧接着继续生成，或在模型设置中调高单轮 Token 上限或选择「无限制」。",
                           )}
                     </p>
                     <div className="truncation-notice-actions">
@@ -217,7 +263,7 @@ export function ConversationView() {
                 {turn.timing?.auto_partial != null && (
                   <details className="source-line">
                     <summary>
-                      {say("Workspace excerpts", "工作站引用")} · {turn.timing.auto_sources?.length ?? 0}
+                      {say("Folder excerpts", "目录引用")} · {turn.timing.auto_sources?.length ?? 0}
                       {turn.timing.auto_partial && say(" · Limited coverage", " · 仅覆盖部分资料")}
                     </summary>
                     {turn.timing.auto_sources?.map(c => (
@@ -272,22 +318,6 @@ export function ConversationView() {
               </article>
             );
           })}
-          {researchPresetsEnabled && last?.research === "suggested" && (
-            <div className="recommendation">
-              <StudyButton
-                key={chat.id + ":" + chat.turns.length}
-                chatId={chat.id}
-                presetGoal={suggested}
-                projectId={chat.projectId}
-              >
-                {suggested && (
-                  <>
-                    {label(goals[suggested])} <ArrowRight size={15} />
-                  </>
-                )}
-              </StudyButton>
-            </div>
-          )}
         </section>
       </div>
       <div className="compose-bottom">
@@ -303,8 +333,13 @@ export function ConversationView() {
             <ArrowDown size={16} />
           </button>
         )}
-        <MessageComposer insertRef={insert} key={chat.id} chatId={chat.id} project={project} />
+        <MessageComposer workSelection={reference?.scope===scope?{pin:reference.pin,pick}:undefined} insertRef={insert} key={chat.id + ":" + (chat.cleared ?? 0)} chatId={chat.id} project={project} />
       </div>
+    </div>
+    <ChatContext project={project} chat={chat} pick={pick} actions={<>
+      {!project && !!projects.length && <ProjectCopy key={chat.id} chat={chat} />}
+      {remove}
+    </>} />
     </div>
   );
 }

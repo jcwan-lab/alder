@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
         b'{"protocol":2,"id":1,"command":"health"}',
         b'{"protocol":1,"id":"1","command":"health"}',
         b'{"protocol":1,"id":1,"command":"run"}',
+        b'{"protocol":1,"id":1,"command":"project_artifacts","payload":{"op":"list"}}',
         b'{"protocol":1,"id":1,"command":"health","path":"private"}',
     ],
 )
@@ -83,7 +84,9 @@ def test_desktop_versions_and_transport() -> None:
     assert source.count("generate_handler![") == 1
     assert (
         "generate_handler![health,desktop_store::load_desktop,desktop_store::save_desktop,inspect_sample,choose_folder_label,"
-        "test_connection,list_models,send_message,disconnect_model,start_run,get_run,list_runs,subscribe_run,get_artifact_page,pause_run,resume_run,cancel_run,"
+        "test_connection,profiles::restore_connection,list_models,send_message,coordinate,"
+        "feishu_personal::personal_feishu,feishu_personal::sources::personal_sources,feishu_personal::polling::feishu_polling,"
+        "work_sessions,disconnect_model,start_run,get_run,list_runs,subscribe_run,get_artifact_page,pause_run,resume_run,cancel_run,"
         "desk_action,inspect_workspace,discard_workspace,delete_workspace,save_workspace,list_workspaces,"
         "save_project,delete_project,list_projects,suggest_memory,preview_memory,resolve_memory,"
         "list_preferences,save_preference,update_preference,forget_preference,set_memory_enabled,"

@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Binding {
+pub(super) struct Binding {
     station_id: String,
-    project_id: String,
-    revision: u64,
+    pub(super) project_id: String,
+    pub(super) revision: u64,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,12 +19,15 @@ struct Quote {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Review {
+    pub(super) work: Option<super::work::Reference>,
+    pub(super) task_conversation: Option<String>,
+    pub(super) project_tools: Option<String>,
     auto_grant: Option<String>,
     #[serde(default)]
     private_turn: bool,
     endpoint: String,
     model: String,
-    project: Option<Binding>,
+    pub(super) project: Option<Binding>,
     epoch: Option<u64>,
     #[serde(default)]
     recent: Vec<Quote>,
@@ -100,7 +103,10 @@ impl DeskResult {
             && (match q.op.as_str() {
                 "restore_search" => {
                     self.items.is_empty()
-                        && self.grant.as_deref().is_none_or(|g| self.readable && key(g))
+                        && self
+                            .grant
+                            .as_deref()
+                            .is_none_or(|g| self.readable && key(g))
                 }
                 "allow_search" => {
                     self.readable && self.items.is_empty() && self.grant.as_deref().is_some_and(key)

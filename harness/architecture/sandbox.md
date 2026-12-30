@@ -8,7 +8,7 @@
 
 1. [Tauri 原生选择器](../../apps/web/src-tauri/src/main.rs)把用户选定的目录交给[文件任务服务](../../apps/sidecar/services/filing.py)。服务检查目录范围，用一次性引用开始任务，记录路径、设备号和 inode 供后续复核。
 2. [文件分支](../../apps/sidecar/services/filing.py)按任务 ID、规划步骤、事件版本和目录身份创建 [ReadGrant](../../src/alder/sandbox/grants.py)。工作线程从已保存的状态重建范围，核对后才取得 [FileReader](../../src/alder/sandbox/filesystem.py)。[只读工具](../../src/alder/tools/fs_read.py)通过 Reader 查看目录或文件，工具参数使用本轮文件引用。规划结束释放读取能力。普通聊天没有 Reader。
-3. 任务服务保存提案，批准前检查归属、版本和批准子集，预检后再争取唯一执行权。[执行器](../../src/alder/executor/engine.py)在图外按日志执行。重启分支见 [M4 文件恢复表](../plan/release_1.0.0/m4-filing.md)。
+3. 任务服务保存提案，批准前检查归属、版本和批准子集，预检后再争取唯一执行权。[执行器](../../src/alder/executor/engine.py)在图外按日志执行。重启分支见 [M4 文件恢复表](../workflows/baseline/m4-filing.md)。
 
 当前保护依赖可信代码遵守接口。[Sidecar 启动器](../../apps/web/src-tauri/src/sidecar/transport.rs)建立独立进程和私有管道，尚未对每个工具施加操作系统级文件和网络限制。M4 已接通本地文件读取和撤权。统一权限页面、研究出站与进程隔离仍在规划。
 
@@ -70,6 +70,6 @@ src/alder/
 
 ## 何时必须隔离进程
 
-研究 MVP 接入需要隔离的解析器前验证限制，如启用 [MCP 候选方案](../plan/candidate_methods/README.md)，再扩展到由 Sidecar 启动的 MCP 子进程。只传所需输入和允许的环境变量，限制文件、网络、子进程、时间和输出。禁止继承应用数据库、用户主目录、凭据和无关管道。退出、超时或撤权时终止受管进程并回收资源。
+研究 MVP 接入需要隔离的解析器前验证限制，如启用 [方法与工具参考](skill-workflow.md)，再扩展到由 Sidecar 启动的 MCP 子进程。只传所需输入和允许的环境变量，限制文件、网络、子进程、时间和输出。禁止继承应用数据库、用户主目录、凭据和无关管道。退出、超时或撤权时终止受管进程并回收资源。
 
 用合成子进程实测越界读取、未授权联网和环境变量泄露。平台无法执行限制时停用该适配器，保留安全的导入或内置方法。用户自行运行的回环服务只受 ALDER 的连接与数据发送策略约束，界面不得宣称它被本机进程沙箱控制。

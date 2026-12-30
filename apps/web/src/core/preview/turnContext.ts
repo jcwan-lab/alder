@@ -29,13 +29,14 @@ export function previous(
   const recent: NonNullable<Review["recent"]> = [];
   let chars = 0;
   for (const t of [...(chat?.turns ?? [])].reverse()) {
-    if (t.runId || t.phase === "failed" || t.phase === "sending") continue;
+    if (t.artifactEvent || t.localProgress || t.runId || t.phase === "failed" || t.phase === "sending") continue;
     if (chat?.projectId && (epoch === undefined || epoch !== t.timing?.epoch)) break;
     if (
       t.timing?.endpoint !== endpoint ||
       t.timing?.model !== model ||
       !t.timing.reusable ||
       t.privateTurn ||
+      t.workSource ||
       Boolean(t.messageId || t.retained) !== save
     )
       break;

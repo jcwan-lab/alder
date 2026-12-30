@@ -1,0 +1,48 @@
+.feishu-sources { margin-top: 6px; }
+.feishu-sources .source-line, .feishu-sources .source-search {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px;
+}
+.feishu-sources .source-line { border-top: 1px solid var(--line); padding: 10px 0; }
+.followed-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+}
+.followed-toggle svg { color: var(--muted); }
+.followed-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.followed-toggle:hover svg { color: var(--violet); }
+.feishu-sources .followed-chats .source-line { border: 0; padding: 7px 0; }
+.source-line > span { flex: 1 1 120px; display: flex; gap: 8px; align-items: center; }
+.source-line svg { flex-shrink: 0; }
+.source-line .source-binding {
+  display: inline-flex; gap: 8px; align-items: center; justify-content: space-between;
+  max-width: min(310px, 100%); font-size: 12.5px; text-align: left;
+}
+.source-binding span { overflow-wrap: anywhere; white-space: normal; }
+.source-binding[aria-expanded=true] { color: var(--violet); background: var(--violet-soft); }
+.source-binding[aria-expanded=true] svg { transform: rotate(180deg); }
+.source-choices {
+  box-sizing: border-box; flex: 1 0 100%; min-width: 0;
+  padding: 12px; border: 1px solid var(--line); border-radius: 12px;
+}
+.source-options { max-height: 210px; overflow-y: auto; }
+.settings .source-options label.profile-choice {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  margin: 0; padding: 6px 4px; cursor: pointer; overflow-wrap: anywhere;
+}
+.source-options label.profile-choice input { accent-color: var(--violet); }
+.source-options label small { width: auto; margin: 0; white-space: nowrap; }
+.source-choices .source-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.source-actions button:first-child { margin-right: auto; }
+.source-add { margin: 12px 0; }
+.source-types { display: inline-flex; gap: 4px; margin: 0 0 8px; }
+.source-types button[aria-pressed=true] { background: var(--violet-soft); color: var(--violet); }
+.source-search input { flex: 1 1 150px; min-width: 0; }
+.source-policy, .feishu-probe { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; }
+.source-policy label:first-child { margin-top: 0; }
+.feishu-probe summary { cursor: pointer; font-size: 13px; color: var(--secondary); }
+.feishu-sources [role=alert] { margin-top: 10px; color: var(--secondary); font-size: 13px; }

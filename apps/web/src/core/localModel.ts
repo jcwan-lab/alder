@@ -6,6 +6,15 @@ export function validLocalEndpoint(value: string) {
   return port >= 1024 && port <= 65535;
 }
 
+// Compare a live destination with the Sidecar's normalized local model address.
+// Credential lookups still require the original exact endpoint in matchesProfile.
+export function modelEndpoint(value: string) {
+  return value.replace(
+    /^http:\/\/(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})(?:\/v1)?\/?$/,
+    "http://127.0.0.1:$1/v1",
+  );
+}
+
 export function validLocalModel(value: string) {
   return /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(value) && !/[:-]cloud$/i.test(value);
 }

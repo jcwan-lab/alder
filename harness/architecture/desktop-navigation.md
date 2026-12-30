@@ -1,30 +1,36 @@
 # 工作台页面路由与状态恢复
 
-**首次打开进入自由会话。** 后续启动优先恢复仍可访问的上次页面，无法恢复则回到工作台。 侧栏「最近」只展开或收起会话列表。顶栏搜索打开 `/history`。通过[会话](../decisions/0006-conversation-first.md)进入 `/conversations/:conversationId`，点击任务卡片打开 `/runs/:runId`。未来的菜单和通知也按[同一 ID](../decisions/0005-task-navigation.md)定位。
+**首次打开进入项目列表。** 点「新建会话」可直接聊天，无需创建项目。再次打开时恢复上次可访问的独立会话、项目会话或新会话草稿。顶栏搜索打开 `/history`。进入历史对话不会改变会话所属项目。
 
-[当前路由](../../apps/web/src/app/navigation/router.tsx)只负责打开页面。M5 暂停新建文件任务，[存量任务](../plan/release_1.0.0/m4-filing.md)可从历史恢复。批准、驳回和撤销都需要用户明确操作。
+[当前路由](../../apps/web/src/app/navigation/router.tsx)只负责打开页面。当前暂停新建文件任务，[存量任务](../workflows/baseline/m4-filing.md)可从历史恢复。批准、驳回和撤销都需要用户明确操作。
 
-[目录与组件](desktop-modules.md) · [首版交互走查](../plan/release_1.0.0/ui-and-eval.md) · [命令与快照](../plan/release_1.0.0/skeleton.md)
+[目录与组件](desktop-modules.md) · [首版交互走查](../workflows/baseline/ui-and-eval.md) · [命令与快照](../workflows/baseline/skeleton.md)
+
+## 会话与工作流入口
+
+[全局视图](../plan/guides/navigation.md)在侧栏顶部切换。默认模式下展开项目可选择或新建会话。需要主动发起任务时，在项目会话中描述目标，核对计划后确认派发。常驻模式下查看关注消息，展开工作流或将结果带回同项目会话。切换视图不会暂停已授权的工作。
+
+[1.0.1](../plan/release_1.0.1/roadmap.md) 支持[双模型设置](../plan/model-defaults.md)。查看工作流只读，主动追问使用会话模型。以下地址用于核对当前行为与迁移范围。
 
 ## 开始会话
 
-[新建会话和项目首问](../../apps/web/src/features/workbench/WorkbenchView.tsx)在主区域居中显示 ALDER 图标和问候。输入框停靠底部，发送后保持原位。项目概览的推荐问题和历史列表随内容滚动，点击建议只填入底部草稿。
+项目首问沿用[会话页](../../apps/web/src/features/workbench/ConversationView.tsx)。手动新建的其他讨论使用[新建会话](../../apps/web/src/features/workbench/WorkbenchView.tsx)，首次发送才加入列表。
 
 ## 阅读和复制聊天回复
 
 [会话页](../../apps/web/src/features/workbench/ConversationView.tsx)右侧显示用户消息，左侧实时流式排版回答，并可展开实时思考时间线（思考时自动展开、开始正文后自动折叠；思考原文不落盘、不进入后续上下文）。等待时显示实时用时，支持随时停止并保留已生成内容；完成后显示耗时和本地完成时间。点击耗时展开可用的模型回执，点击复制按钮获取本轮 Markdown 原文。输出触发 Token 上限时展示清晰截断提示卡片（区分正文截断与思考耗尽上限），提供保留原问题上下文的续写入口与上限调整链接。上翻时可一键回到最新消息，顶栏支持对当前会话重命名或删除。
 
-输入框直接输入文字，斜杠按正文处理。点击模型名展开自定义应用内下拉框，支持内联切换当前模型支持的思考程度；全局与下拉控件均使用自定义无障碍 `Select`，不依赖原生 `<select>`。[本次参考](../../apps/web/src/features/workbench/TurnSources.tsx)可勾选近期问答、项目字段和授权目录片段。右侧[锁形按钮](../../apps/web/src/features/workbench/Permissions.tsx)查看发送范围。普通会话可[复制问答到项目草稿](../../apps/web/src/features/workbench/ProjectCopy.tsx)，不转移授权。[本机保存](desktop-storage.md)默认开启，普通与项目会话均可切换临时模式。仅在已开启记忆的持久项目中提供提取和比对授权。
+输入框直接输入文字，斜杠按正文处理。点击模型名，在「模型参数」中切换当前模型支持的思考程度；全局与下拉控件均使用自定义无障碍 `Select`，不依赖原生 `<select>`。[本次参考](../../apps/web/src/features/workbench/TurnSources.tsx)可勾选近期问答、项目字段和授权目录片段。右侧[锁形按钮](../../apps/web/src/features/workbench/Permissions.tsx)查看发送范围。普通会话可[复制问答到项目草稿](../../apps/web/src/features/workbench/ProjectCopy.tsx)，不转移授权。[本机保存](desktop-storage.md)默认开启，普通与项目会话均可切换临时模式。仅在已开启记忆的持久项目中提供提取和比对授权。
 
-## 在输入框换模型与调思考（v1.1.0）
+## 在输入框切换模型与调整参数
 
-普通聊天与项目会话的[输入框](../../apps/web/src/features/workbench/MessageComposer.tsx)共用[模型下拉框](../../apps/web/src/features/workbench/ModelPicker.tsx)。打开时默认展开当前会话所用服务商。每次展开都查询这一家的最新型号，切换分组只浏览，点选型号才改变本会话。未连接的已保存项指向设置页。选择连接管理入口可进入 `/settings/models`。下表说明已接入行为与后续验收目标。
+普通聊天与项目会话的[输入框](../../apps/web/src/features/workbench/MessageComposer.tsx)共用[模型下拉框](../../apps/web/src/features/workbench/ModelPicker.tsx)。打开时默认展开当前会话所用服务商。可复用有效期内的模型目录，过期后重新查询，切换分组只浏览，点选型号才改变本会话。未连接的已保存项指向设置页。选择连接管理入口可进入 `/settings/models`。下表说明已接入行为与后续验收目标。
 
 | 位置 | 操作与反馈 |
 | --- | --- |
 | 模型设置 | 保留本机入口，按[首批清单](model-providers.md)展示已接入的服务商，授权连接、目录查询和数据发送范围，管理凭据、默认模型、默认思考程度与单次回复最大输出 Token 上限（256–16,384，默认 8,192）。默认值用于新会话 |
-| 模型 / Model | 使用跟随按钮定位的自定义应用内下拉框显示当前型号、服务商及可选型号，可搜索、用方向键选择或手动刷新列表。列表过期时禁用型号选项并提示刷新。旁边的调节按钮按需显示思考、加速与输出 Token 上限设置 |
-| 思考 / Thinking | 支持在输入框内联动态切换（窄窗下自动收进选项面板）。首次默认「自动」，已配置的会话沿用有效选择。只显示该模型可选的级别、开关或预算（已覆盖 Gemini 2.5/3.x Pro 与 3.1 Flash-Lite 等）。不能关闭时不显示「关闭」。模型固定或未知时隐藏不可用控件，并在模型详情给出原因 |
+| 模型 / Model | 使用跟随按钮定位的自定义应用内下拉框显示当前型号、服务商及可选型号，可搜索、用方向键选择或手动刷新列表。列表过期时禁用型号选项并提示刷新。点击「模型参数」可调整思考、加速与输出 Token 上限，也可选择无限制 |
+| 思考 / Thinking | 在模型参数中切换。首次默认「自动」，已配置的会话沿用有效选择。只显示该模型可选的级别、开关或预算（已覆盖 Gemini 2.5/3.x Pro 与 3.1 Flash-Lite 等）。不能关闭时不显示「关闭」。模型固定或未知时隐藏不可用控件，并在模型详情给出原因 |
 | 加速 / Fast | 默认关闭。说明费用、适用范围及可能降级，用户确认后只对当前会话、模型和连接生效。取消不改变选择。切换模型、断开或授权变化后复位。节省模式另列，不能与加速同时选 |
 | 本次参考与消息详情 | 发送前显示预计接收端、模型、思考和计费选择。发送后显示本轮快照、实际服务档或「未报告」，历史消息不跟随后续选择变化 |
 
@@ -55,24 +61,17 @@
 
 回到 R7 时既不重跑巡检，也不从上次的勾选恢复授权。审批成功后地址仍是 `/runs/R7`。再次打开旧通知看到最新回执。
 
-## 工作站与会话入口（1.1.0 M2.1）
-
-按 [ADR-0020](../decisions/0020-workspace-first.md) 暂停预置方法。首页保留自由输入和模型、权限、发送控件。侧栏为新建会话、个人工作站、项目、最近、设置。有真实待审批事项时显示提醒。
-
-- 全局「新建会话」默认独立。通过输入框内的「选择工作站」可选择或创建工作站，填写名称并确认后创建项目。切换选择保留当前草稿和模型，重新核对表格发送权限。已有代码仓库或文档目录可直接注册，空白工作站可共创后确认。工作站概览以创建或打开项目为主。
-- 在项目中直接提问。工作站「背景与偏好」和项目「项目背景」保留原有编辑地址。仅主动打开时展示编辑、预览与润色。返回时保留原项目。
-- 普通和项目会话均不展示技能菜单、斜杠快选和研究推荐。已有报告可从搜索或项目打开。旧地址不生成任务。
-
 ## 页面与操作
 
-在常用入口下方先列「项目」。点击项目名只切换会话列表。子项只能是会话，空项目下不显示额外入口。悬停或键盘聚焦项目行后，点击写作图标进入该项目的空白会话。右键或 Shift + F10 的首项「新建会话」复用当前项目，不创建新项目。其余选项为项目设置、重命名和删除。项目概览仍可从工作站进入。
+点击侧栏项目名或箭头只展开或收起列表，点击「＋」另开讨论。旧主会话有消息时作为普通会话保留。窄窗口可通过左上角按钮展开侧栏。多个项目可以关联同一目录，前端按项目 ID 区分归属，同名项目用 ID 前八位区分。
 
-「最近」按最后活动倒序显示最多 5 条会话，包含独立会话。两处共用会话 ID。「最近」默认展开，点击标题或箭头只切换会话列表的可见性，不改变路由或项目分组状态。点击会话才打开会话页。侧栏、项目会话列表和搜索结果中的[会话链接](../../apps/web/src/app/ChatLink.tsx)支持右键或 Shift + F10 重命名，操作不会切换会话。按 Enter 保存，按 Esc 取消。界面文案随语言切换，自定义名称保持原文。顶栏放大镜打开「搜索记录」`/history`，窄窗和侧栏折叠时也能使用。评测实验室在 M6 接通隔离数据后显示。
+「独立会话」仅展示没有归属项目的会话。侧栏按项目分组，组内按最近活动排序。打开已有会话时展开所属分组。点击会话才打开会话页。侧栏、项目会话列表和搜索结果中的[会话链接](../../apps/web/src/app/ChatLink.tsx)支持右键或 Shift + F10 重命名，操作不会切换会话。按 Enter 保存，按 Esc 取消。界面文案随语言切换，自定义名称保持原文。顶栏放大镜打开「搜索记录」`/history`，窄窗和侧栏折叠时也能使用。
 
 | 内部地址 | 视图 | 进入后的行为 |
 | --- | --- | --- |
-| `/` | 启动分流 | 无可恢复页面时进入自由会话。浏览器预览禁用桌面调用 |
-| `/workbench` | WorkbenchView、OnboardingView | 全局新建默认为无项目会话，首次发送创建会话 |
+| `/` | 启动分流 | 无可恢复项目时进入项目列表。浏览器预览禁用桌面调用 |
+| `/workbench` | ProjectsView | 恢复上次可访问的会话或草稿，失效时返回项目列表 |
+| `/conversations/new` | WorkbenchView | 独立会话。首次发送前可以选择项目，切换归属时按项目 ID 读取对应草稿 |
 | `/capabilities` | 旧地址兼容 | 替换导航到 `/workbench`，不打开独立页面、不回填指令、不创建任务 |
 | `/conversations/:conversationId` | ConversationView | `get_conversation` 恢复消息，按 ID 刷新任务卡片。研究卡片可进入报告或访问范围 |
 | `/history` | HistoryView | 按标题搜索、按状态筛选。默认 `list_conversations`，切换任务筛选用 `list_runs`，按最近更新分页 |
@@ -81,9 +80,10 @@
 | `/runs/:runId` | RunDetailView | `get_run` 读取快照，再用 `subscribe_run` 订阅后续事件 |
 | `/runs/:runId?view=permissions` | RunDetailView → 访问范围 | 研究页使用已有输入与快照展示资料、用途、保留方式、访问限制，不授权或发起额外资料读取 |
 | `/settings`、`/settings/models` | SettingsView → 模型 | 设置根地址替换为模型页。测试并启用本机模型或[首批四家云端服务](model-providers.md)，可选将密钥存入钥匙串。重启仅回填配置。断开后可确认移除配置和密钥 |
-| `/settings/privacy` | 设置 → 隐私与授权 | 展示工作站访问边界、本机保存状态和聊天端点，旧报告可返回原任务 |
+| `/settings/connections` | 设置 → 连接 | 登录飞书个人账号、配置关注范围和接收授权 |
+| `/settings/preferences` | 设置 → 偏好 | 管理应用偏好，不改变模型授权 |
+| `/settings/privacy` | 设置 → 隐私与授权 | 展示项目目录访问边界、本机保存状态和聊天端点，旧报告可返回原任务 |
 | `/settings/runtime` | 设置 → 运行环境 | 保留 `health` 和重新检查。区分本机进程连接、模型可用性、目录授权 |
-| `/evals`、`/evals/:evalRunId` | EvalLabView、EvalReportView | M6 接入合成评测、报告与场景回放，不提供真实文件操作入口 |
 
 ## 谁保存哪一种状态
 
@@ -108,61 +108,44 @@
 | `rolled_back` | 只读展示恢复结果与历史回执，禁止重复撤销 |
 | `failed` | 按实际记录区分巡检失败、已补偿、需要人工核对，不自动重试写入 |
 
-加载、离线、计划过期与恢复待核对属于页面条件。离线保留目标和重连入口，撤权立即隐藏受影响内容。出现无法解释的 `PREPARING` 或日志与现场矛盾时，禁用写入并提示保留现场。无变更或纯查询的成功状态在 [M4 契约评审](../plan/release_1.0.0/skeleton.md) 定稿。
+加载、离线、计划过期与恢复待核对属于页面条件。离线保留目标和重连入口，撤权立即隐藏受影响内容。出现无法解释的 `PREPARING` 或日志与现场矛盾时，禁用写入并提示保留现场。无变更或纯查询的成功状态在 [M4 契约评审](../workflows/baseline/skeleton.md) 定稿。
 
-## 工作站路由、历史兼容和后续候选
+## 项目路由与旧地址兼容
 
-**目前已开放**　[项目列表](../../apps/web/src/features/workspaces/ProjectsView.tsx)和[项目概览、会话列表](../../apps/web/src/features/workspaces/ProjectHome.tsx)同时支持未关联目录与已关联目录的项目。项目概览及会话内嵌记忆确认卡。新建项目先进入首问草稿，发送后直接打开项目会话。项目概览保留背景、设置和会话列表。[报告](../../apps/web/src/features/research/ResearchReport.tsx)可从项目、会话或 `/history?view=reports` 进入。报告、数据、来源三个页签共享同一任务，执行中在详情页显示进度和控制操作。已保存的独立示例由 [M4 服务](../plan/release_1.0.0/m4-tasks.md)恢复，文件待审批独立筛选。当前没有独立的项目来源、项目报告、项目设置、网络连接或独立进度页面。
+[项目列表](../../apps/web/src/features/workspaces/ProjectsView.tsx)可创建项目，编辑信息及其他讨论从[项目概览](../../apps/web/src/features/workspaces/ProjectHome.tsx)进入。
 
 **记忆交互规划**　沿用项目会话、书签和现有设置页。开启[模型辅助](memory-service.md)前展示端点、本次或本项目范围、待发字段和关闭入口。旧记忆比对单独选用。回复下的建议标明来自本机规则或模型。相同内容静默略过，补充显示完整草稿，冲突显示新旧值和依据，可保留原值、修改或确认替换。关闭模型辅助后保留规则，暂停记忆则两条路径都停。
 
 **云端交互规划**　沿用 `/settings/models` 选择端点、模型、测试连接与保存受保护的凭据。`/settings/privacy` 展示会话保存、资料外发和显式缓存资源的授权范围、期限与停用入口。会话「本次参考」标出将继承、发送、压缩和排除的来源。`/settings/runtime` 仅展示脱敏用量和重建原因，统计缺失显示未知。切换端点或开启「只用本次资料」时解释将重建上下文，不要求用户管理缓存 ID。
 
-**上下文预览与诊断规划**　M2.3 在当前会话或研究计划内展示「本次参考」及来源、排除和重算结果。M2.5 在已有运行环境页增加开发者诊断，可查模型上限、输入预估与实测、输出预留、入选轮次、摘要范围、排除原因和缓存统计。默认视图不展示调试细节，不增加独立路由。
+**上下文预览与诊断（[1.0.1 M4 规划](../plan/release_1.0.1/roadmap.md)）**　在会话「本次参考」中显示已选版本、接收方和必要缺口。展开可查最近保留轮次、摘要覆盖区间、排除原因和输入预算，可降低本会话上限或恢复自动。切换模型时重新预览。摘要需要额外模型调用时说明接收方、范围和用量，允许跳过。已有运行环境页只显示脱敏测量与重建原因。中英文共用已有路由。
 
-**历史兼容**　新建研究入口已暂缓。未来从会话中的方法菜单或资料选择进入[逐步引导](research-experience.md)。同一个会话可先讨论，再核对计划和权限。点「开始研究」才创建任务。会话与研究面板共享任务快照。内置 [Skill](skill-workflow.md) 的选择与改选都在会话内完成。Workflow、工具和评审无需独立页面。下表列出当前工作站地址，组件名表示页面职责。[新建项目](workspace.md)复用同一命名弹窗。加入已有项目时留在报告页提供项目链接，从报告新建则在建好项目后关联，返回可见原报告。重开或深链先按项目与任务 ID 核权，非法或已移除项目回列表。
+**历史兼容**　研究向导和助理发起样例研究的入口已移除。保留旧报告的恢复、进度、访问范围与项目关联。下表列出项目地址，组件名表示页面职责。[新建项目](workspace.md)复用同一命名弹窗。加入已有项目时留在报告页提供项目链接，从报告新建则在建好项目后关联，返回可见原报告。重开或深链先按项目与任务 ID 核权，非法或已移除项目回列表。
 
 | 内部地址 | 视图 | 用户操作与返回 |
 | --- | --- | --- |
-| `/workspaces` | ProjectsView | 创建个人工作站或回看未归入项目的报告。空白创建经共创、预览和确认，已有文件夹选定后直接注册并打开详情 |
-| `/workspaces/stations/:stationId` | StationHome | 修改长期偏好，选择推荐项目或自建项目，无会话输入框 |
-| `/workspaces/stations/:stationId/new` | ProjectsView + NewProjectDialog | 填写名称，确认后进入项目新会话。取消不建项 |
-| `/workspaces/stations/:stationId/editor` | ProjectEditor | 从「背景与偏好」按需进入，支持全文或选段润色。确认应用后仅影响将来创建的项目 |
-| `/workspaces/:projectId` | ProjectHome | 概览。推荐问题点击后只填入草稿。可编辑背景、预览目录、发起会话、查看近期讨论和关联研究。切换时清除旧面板，后台任务保持独立 |
+| `/messages` | MessagesView | 查看关注消息、判断依据和每个聊天的自动创建开关 |
+| `/workspaces/:projectId/workflows` | WorkflowsView | 展开项目工作流，接续会话或复制摘要 |
+| `/workspaces/:projectId/workflows/:flowId/sessions/:sessionId` | WorkflowsView | 从消息定位并展开对应工作流 |
+| `/workspaces` | ProjectsView | 查看或创建项目。点击名称按全局视图进入会话或工作流，齿轮打开项目资料 |
+| `/workspaces/stations/:stationId`、`/workspaces/stations/:stationId/new`、`/workspaces/stations/:stationId/editor` | 兼容跳转 | 返回项目选择，不复建工作站 |
+| `/workspaces/:projectId` | ProjectsView | 定位项目，继续最近会话或开启新会话 |
+| `/workspaces/:projectId/overview` | ProjectHome | 概览、项目设置和历史讨论 |
 | `/workspaces/:projectId/editor` | ProjectEditor | 从「项目背景」按需编辑介绍、指南与背景。采纳建议只改草稿，确认应用才更新该项目的本机设置 |
 | `/workspaces/:projectId/conversations/new` | WorkbenchView | 在已有项目内新建会话，首次发送才加入列表，不创建新项目 |
 | `/workspaces/:projectId/conversations` | WorkspaceChatsView | 本项目会话列表。打开或首次发送后进入 `/conversations/:conversationId`，按原归属返回，空草稿不建会话 |
 
-### 双路径复用现有页面（v1.1.0 已交付）
+### 项目会话与进展
 
-创建仍在工作站列表弹窗内完成。目录站与空白站在站点页统一展示「新建项目」（项目头部以类别徽标区分「项目」与自定义项目名），两者都进上表的项目命名弹窗。目录站的背景编辑收进设置，已有编辑深链和草稿保留。工作站、项目与会话均支持确认删除（不触碰用户磁盘文件）。已有项目的「新建会话」只创建会话。进入和返回不重复请求命名。
+在项目会话中输入 `/进展` 或 `/progress`，会话内显示本机进展。自由会话先选择项目。工作流从常驻模式进入，详情可转为项目会话或复用上下文。旧版成果链接由通用路由回退到首页。
 
-### 1.2.0 规划路由（尚未注册）
+### 报告历史与详情页签
 
-| 内部地址 | 视图 | 用户操作与返回 |
-| --- | --- | --- |
-| `/workspaces/:projectId/sources` | ProjectSources | 目录站称「文件」，空白站称「资料」。打开列表不自动读正文，选择片段后回到原草稿，解除关联与撤权分开 |
-| `/workspaces/:projectId/artifacts` | ProjectArtifacts | 成果列表。保存从回复弹窗发起，取消恢复原滚动位置。返回列表保留筛选 |
-| `/workspaces/:projectId/artifacts/:artifactId` | ArtifactDetail | 详情内切换版本、编辑与对比，导出先看计划，点来源回原会话或任务 |
-| `/workspaces/:projectId/changes` | ProjectChanges | 汇总导出和原件修改的计划、差异及回执。点记录到 `/runs/:runId`，返回保留原项目 |
-
-每次加载核对站点、项目、成果或运行归属。错误 ID 或已移除记录回到可访问的上一级，不展示其他项目缓存。版本及未保存编辑按项目和成果隔离。深链只读，重新打开不会保存、审批或再次执行。
-
-### 其他候选路由与报告历史
-
-报告历史查询沿用现有入口。
+使用「搜索记录 → 历史报告」回看已保存的研究报告。项目列表与项目资料页不展示报告分组。
 
 | 内部地址 | 视图 | 用户操作与返回 |
 | --- | --- | --- |
-| `/workspaces/:projectId/research` | WorkspaceResearchView | 研究。按关联会话、任务状态或报告筛选，点选后进入原会话或任务详情 |
-| `/workspaces/:projectId/reports` | 研究区的报告筛选 | 沿用原规划地址，复用研究列表和任务 ID，不建第二份报告 |
-| `/workspaces/:projectId/ideas` | WorkspaceIdeasView | 查看灵感和依据。选中后带回项目讨论，写回需审批 |
-| `/workspaces/:projectId/memory` | WorkspaceMemoryView | 1.1.0 目标，尚未注册。从项目管理菜单进入，复用全局记录，区分待确认建议和已确认项 |
-| `/workspaces/:projectId/plan` | WorkspacePlanView | 计划。采纳行动、完成或暂缓，点「开始研究」先打开草稿。1.4.0 再提供提醒 |
-| `/workspaces/:projectId/settings` | WorkspaceSettingsView | 从概览进入，修改背景、核对目录、重新关联、归档或从 ALDER 移除。保留用户文件 |
 | `/history?view=reports` | HistoryView | 含一次性研究，打开已有报告。与任务状态筛选互斥 |
-| `/settings/connections` | ConnectionsView | 先管理公开搜索服务，MCP 另列候选。返回计划后仍待用户开始 |
-| `/runs/:runId?view=progress` | ResearchProgress | 看计划步骤、工具进度、补查原因和剩余预算。从待答状态回原会话问题 |
 | `/runs/:runId?view=sources` | SourceExplorer | 看出处、缺口与覆盖，Esc 收起证据抽屉并还原焦点 |
 | `/runs/:runId?view=data` | DataExplorer | 查看原始行、口径、计算和筛选。私有条件仅存内存 |
 | `/runs/:runId?view=report` | ReportViewer | 查看规则与模型复核状态，从问题定位结论和证据，回会话追问。更新需确认新任务 |
@@ -171,15 +154,12 @@
 
 M5 已在研究卡片和报告开放「访问范围」。每个活动研究由 Workspace 维护一个订阅，跨路由继续跟进。任务、会话、消息、数据来源、目标或版本不匹配时拒绝更新。只在报告页面加载结果。文件授权扩展暂缓。
 
-四个研究视图共用 `/runs/:runId`。查询参数只选择可见页签，切换使用替换导航。未指定或非法时，运行中回进度，已交付回报告，文件任务回原详情。仅为存在的内容开放页签。同步完成的报告不显示进度页，未产出时显示待生成状态。来源撤权隐藏相关内容，非法项目 ID 返回列表。历史筛选中合法任务状态优先。URL 不带提示、原文、凭据、路径或授权。
+研究进度和三个报告页签共用 `/runs/:runId`。查询参数只选择可见页签，切换使用替换导航。未指定或非法时，运行中回进度，已交付回报告，文件任务回原详情。仅为存在的内容开放页签。同步完成的报告不显示进度页，未产出时显示待生成状态。来源撤权隐藏相关内容，非法项目 ID 返回列表。历史筛选中合法任务状态优先。URL 不带提示、原文、凭据、路径或授权。
 
-## 后续入口怎样汇入同一任务
+## 开发计划与界面入口
 
-| 版本 | 新增或扩展的入口 | 允许的后续动作 |
+| 版本 | 入口 | 行为 |
 | --- | --- | --- |
-| [1.1.0](../plan/release_1.1.0/roadmap.md) | `/settings/preferences` | 已接入偏好管理和来源回查。目标扩展为[逐项确认](memory.md)，不新增独立的提取或检索页面 |
-| [1.2.0](../plan/release_1.2.0/roadmap.md) | 项目成果、资料和变更记录 | 详情页核对版本，审批和回执复用任务页 |
-| [方法与连接候选](../plan/candidate_methods/README.md) | `/settings/skills`、`/settings/connections` | 安装与管理方法、单独管理 MCP 授权，返回会话或任务 |
-| [1.3.0](../plan/release_1.3.0/roadmap.md) | 菜单栏、快捷键、通知 | 聚焦原窗口，显式目标优先。研究通知按任务 ID 回到进度或报告。只接受工作台、待审批列表、项目 ID 或任务 ID 等白名单查看请求 |
-| [1.4.0](../plan/release_1.4.0/roadmap.md) | `/settings/subscriptions`、`/suggestions/:suggestionId` | 打开建议只看候选。文件巡检须主动接受。研究复盘先看基线，确认更新后创建唯一关联任务 |
-| [1.5.0](../plan/release_1.5.0/roadmap.md) | `/context` | 按引用核对来源。待选问题回原会话定位任务卡片，有效待审任务回原地址，终态或依据变化时由用户选择是否新建草稿 |
+| [1.0.1](../plan/release_1.0.1/roadmap.md) | 会话、飞书消息与工作流 | 在 `/settings/models` 分别配置模型，授权接收并将工作流带入会话 |
+| [1.0.2](../plan/release_1.0.2/roadmap.md) | 接收状态与工作流 | 计划提示覆盖缺口，验证恢复与防重 |
+| [1.0.3](../plan/release_1.0.3/roadmap.md) | 外部 Agent 交接 | 计划预览内容、核对接收端并单独确认执行 |

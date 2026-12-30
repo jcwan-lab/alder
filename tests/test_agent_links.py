@@ -54,14 +54,15 @@ def test_release_plans_use_documented_routes_and_cover_milestones() -> None:
     used: set[str] = set()
     for release in sorted((harness / "plan").glob("release_*")):
         roadmap = (release / "roadmap.md").read_text(encoding="utf-8")
-        learning = (release / "learning.md").read_text(encoding="utf-8")
         stages = re.findall(r"^## (M\d+) ·", roadmap, re.MULTILINE)
         assert stages and stages == [f"M{i}" for i in range(1, len(stages) + 1)], release
-        for stage in stages:
-            assert re.search(rf"^(?:##+ |- \[.\] \*\*){stage}\b", learning, re.MULTILINE), (
-                release,
-                stage,
-            )
+        sections = re.split(r"^## ", roadmap, flags=re.MULTILINE)
+        for section in sections:
+            if re.match(r"M\d+ ·", section):
+                assert re.search(r"^\*\*(回归|通过条件)\*\*\s+\S", section, re.MULTILINE), (
+                    release,
+                    section.splitlines()[0],
+                )
         routes = set(route_pattern.findall(roadmap))
         assert routes <= documented, (release, routes - documented)
         used.update(routes)

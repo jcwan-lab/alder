@@ -4,7 +4,7 @@
 
 ## 决策
 
-[ADR-0017](0017-context-engineering.md) 细化本地组装和预算责任。M2.1 分开连接、[模型目录与能力](../architecture/model-providers.md)和每轮选择，先支持多厂商无状态请求。M2.2–M2.4 验证本地策略，M2.5 再接入首个可选云端续接接口。
+[ADR-0017](0017-context-engineering.md) 细化本地组装和预算责任。1.1.0 M2.1 分开连接、[模型目录与能力](../architecture/model-providers.md)和每轮选择，支持多厂商无状态请求。[1.0.1 M4](../plan/release_1.0.1/roadmap.md) 验证本地选材与预算。[ADR-0024](0024-context-compaction.md) 的完整压缩策略另行评估。原计划中的云端续接接口另行评估。
 
 1. ALDER 在本机管理确认过的长期记忆、有效版本与授权。只在用户允许的范围内保留可用于重建的消息或摘要。未授权留存的内容丢失时，明确告知无法恢复的部分。
 2. Context Manager 负责本轮选择、Token 预算、滚动摘要和压缩。Model Gateway 是面向模型服务的统一入口，按供应商、接口和模型能力发送获准输入，记录用量。两者由 Sidecar 协调。
@@ -16,4 +16,4 @@
 
 只由客户端重发历史易移植，但长会话传输量大。只保留云端会话难以支持跨模型切换、精确排除和撤权。混合方案需要维护引用范围、失效策略和不同供应商的用量口径。首期云端续接只选一个适配器，先用测试替身验证无状态重建、续接和缓存未命中时的正确性。
 
-[架构与例子](../architecture/model-gateway.md) · [网关契约](../contracts/model-gateway.md) · [交付顺序](../plan/release_1.1.0/roadmap.md)
+[架构与例子](../architecture/model-gateway.md) · [网关契约](../contracts/model-gateway.md) · [旧版工作站验收](../workflows/baseline/acceptance.md)

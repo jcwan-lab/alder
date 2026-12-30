@@ -1,6 +1,6 @@
 # ADR-0015 · 由 Python 协调语义记忆提取
 
-**已实现本机提取与比对，真实模型质量待验收。** 本决策补充 [ADR-0014](0014-layered-memory.md)。从 [1.1.0 M1](../plan/release_1.1.0/roadmap.md) 分步迁移，保留原有逐项确认与离线体验。
+**已实现本机提取与比对，真实模型质量待验收。** 本决策补充 [ADR-0014](0014-layered-memory.md)。从 [旧版工作站验收](../workflows/baseline/acceptance.md) 分步迁移，保留原有逐项确认与离线体验。
 
 ## 为什么调整分类器
 

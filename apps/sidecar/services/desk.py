@@ -18,6 +18,7 @@ from alder.sandbox.filesystem import FileReader
 from alder.sandbox.policy import PathPolicy, SandboxError
 from alder.storage.history import PlanConflict
 from alder.tools.redactor import LocalRedactor
+from alder.tools.workspace import FileKind, file_kind
 
 from .projects import ProjectMemories
 from .workspaces import _SECRET
@@ -92,7 +93,9 @@ class Lease:
             raise ValueError("Unsupported content")
         return text.splitlines()
 
-    def lookup(self, plan: ReadPlan, *, skip_unsupported: bool = False) -> tuple[Citation, ...]:
+    def lookup(
+        self, plan: ReadPlan, *, skip_unsupported: bool = False, source_only: bool = False
+    ) -> tuple[Citation, ...]:
         if self.steps <= 0:
             raise PlanConflict
         self.steps -= 1
@@ -106,6 +109,8 @@ class Lease:
                 break
             item = self.entries[i]
             path = redactor.redact(item.relpath, limit=512).text
+            if plan.tool == "list" and source_only and file_kind(path) != FileKind.SOURCE:
+                continue
             citation = Citation(
                 index=i, path=path, version=self.versions.setdefault(i, uuid4().hex)
             )
@@ -181,10 +186,10 @@ class AutoAccess:
     notes: dict[str, str]
     check: Callable[[], None]
 
-    def lookup(self, plan: ReadPlan) -> tuple[Citation, ...]:
+    def lookup(self, plan: ReadPlan, *, source_only: bool = False) -> tuple[Citation, ...]:
         self.check()
         try:
-            return self.lease.lookup(plan, skip_unsupported=True)
+            return self.lease.lookup(plan, skip_unsupported=True, source_only=source_only)
         except (OSError, SandboxError, ValueError) as exc:
             raise PlanConflict from exc
 
@@ -244,6 +249,18 @@ class Desk:
         path = Path(root.path if selected is None else selected)
         if path.is_symlink() or not path.is_absolute() or PathPolicy(path).identity != root:
             raise PlanConflict
+
+    def revoke_project(self, project_id: str) -> None:
+        with self.lock:
+            for key in list(self.stations):
+                if key[0] == project_id:
+                    self.stations.pop(key).revoked.set()
+            for token, lease in list(self.leases.items()):
+                if lease.project.project_id == project_id:
+                    del self.leases[token]
+            for key, item in list(self.memories.pending.items()):
+                if item.preview.project_id == project_id:
+                    del self.memories.pending[key]
 
     def revoke_station(self, station_id: str) -> None:
         with self.lock:
@@ -437,17 +454,18 @@ class Desk:
                 }
             )
 
-    def automatic(self, review: Review, session: str, cancelled: Callable[[], bool]) -> AutoAccess:
+    def check_auto(self, review: Review, session: str) -> StationGrant:
         ref = review.project
         if not ref or not review.auto_grant:
             raise PlanConflict
         with self.lock:
-            project = self.memories.project(ref)
+            self.memories.project(ref)
             grant = self.stations.get((ref.station_id, session))
             station = self.memories.stations.find(ref.station_id)
             if (
-                not station
+                (not station and not self.memories.stations.owns_root(ref.station_id))
                 or not grant
+                or grant.revoked.is_set()
                 or grant.token != review.auto_grant
                 or (
                     grant.recipient is not None
@@ -459,6 +477,15 @@ class Desk:
                 or self.memories.stations.registered_root(ref.station_id) != grant.root
             ):
                 raise PlanConflict
+            return grant
+
+    def automatic(self, review: Review, session: str, cancelled: Callable[[], bool]) -> AutoAccess:
+        ref = review.project
+        if not ref:
+            raise PlanConflict
+        with self.lock:
+            grant = self.check_auto(review, session)
+            project = self.memories.project(ref)
             excluded = project.profile.excluded
             omit = {
                 doc.value.casefold()
@@ -523,12 +550,12 @@ class Desk:
                 if not self.enabled():
                     raise PlanConflict
                 station = self.memories.stations.find(project.station_id)
-                if not station:
+                if not station and "station_guide" in review.notes:
                     raise PlanConflict
                 for field_name, value in review.notes.items():
                     expected = (
                         station.profile.guide
-                        if field_name == "station_guide"
+                        if field_name == "station_guide" and station
                         else getattr(project.profile, field_name)
                     )
                     if expected != value or _SECRET.search(value):

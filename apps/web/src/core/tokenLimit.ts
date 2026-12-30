@@ -1,3 +1,5 @@
+export type Limit = number | "unlimited";
+
 export const MIN_OUTPUT_TOKENS = 256;
 export const MAX_OUTPUT_TOKENS = 16384;
 export const DEFAULT_OUTPUT_TOKENS = 8192;
@@ -10,10 +12,11 @@ export function clampOutputTokens(value: number): number {
   return Math.min(MAX_OUTPUT_TOKENS, Math.max(MIN_OUTPUT_TOKENS, Math.round(value)));
 }
 
-export function initialMaxTokens(): number {
+export function initialMaxTokens(): Limit {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_OUTPUT_TOKENS;
+    if (raw === "unlimited") return raw;
     const parsed = Number(raw);
     if (!Number.isFinite(parsed)) return DEFAULT_OUTPUT_TOKENS;
     return clampOutputTokens(parsed);
@@ -22,8 +25,8 @@ export function initialMaxTokens(): number {
   }
 }
 
-export function saveMaxTokens(value: number): number {
-  const clamped = clampOutputTokens(value);
+export function saveMaxTokens(value: Limit): Limit {
+  const clamped = value === "unlimited" ? value : clampOutputTokens(value);
   try {
     localStorage.setItem(STORAGE_KEY, String(clamped));
   } catch {

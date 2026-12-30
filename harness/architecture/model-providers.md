@@ -7,9 +7,17 @@
 | 实施顺序与依据 | 模型发现 | 思考 | 加速 | 首批验收重点 |
 | --- | --- | --- | --- | --- |
 | 1. [Google Gemini](https://ai.google.dev/gemini-api/docs/openai) | 兼容接口 `/v1beta/openai/models` | `reasoning_effort`（已覆盖 `gemini-3.1-flash-lite`、`gemini-2.5-pro*`、`gemini-3*-pro*` 如 `gemini-3.1-pro-preview`，不能强制关闭）；尝试透传 `google.thinking_config.include_thoughts` 展示思考流，HTTP 400 自动降级重试 | [Priority](https://ai.google.dev/gemini-api/docs/priority-inference) 用 `service_tier=priority`，可能回落到标准档 | 已完成真机流式、思考时间线与上限截断实测；持续验证多档位与加速降级提示。 |
-| 2. [OpenAI](https://platform.openai.com/docs/api-reference/models/list) | `/v1/models` | [Chat 用 reasoning_effort，Responses 用 reasoning.effort](https://platform.openai.com/docs/guides/reasoning)，仅选模型列明的档位 | [服务档](https://platform.openai.com/docs/guides/priority-processing)按接口版本映射 `service_tier`，核对 fast 或 priority | 先用 Chat Completions。检查切换型号后可选档位更新，旧参数不会带入。Responses 续接留到 M2.5。 |
+| 2. [OpenAI](https://platform.openai.com/docs/api-reference/models/list) | `/v1/models` | [Chat 用 reasoning_effort，Responses 用 reasoning.effort](https://platform.openai.com/docs/guides/reasoning)，仅选模型列明的档位 | [服务档](https://platform.openai.com/docs/guides/priority-processing)按接口版本映射 `service_tier`，核对 fast 或 priority | 先用 Chat Completions。检查切换型号后可选档位更新，旧参数不会带入。[原生压缩候选](model-gateway.md) 单独验证 Responses 按需压缩。云端续接另行评估。 |
 | 3. [DeepSeek](https://api-docs.deepseek.com/api/list-models) | `/models`，读取可用能力 | [thinking.type 与 reasoning_effort](https://api-docs.deepseek.com/guides/thinking_mode)按模型组合 | 待核 | 按型号校验思考开关和强度组合。未核验加速时隐藏入口，拒绝伪造服务档。 |
 | 4. [Anthropic Claude](https://platform.claude.com/docs/en/api/http/models/list) | `/v1/models`，按游标翻页 | [output_config.effort](https://platform.claude.com/docs/en/build-with-claude/effort)，旧版思考预算单独处理 | [speed=fast](https://platform.claude.com/docs/en/build-with-claude/fast-mode) 与[服务等级](https://platform.claude.com/docs/en/api/service-tiers)分别核对 | 单独验证 Messages 请求和目录分页。区分思考强度、生成速度与服务等级，不套用兼容接口字段。 |
+
+## Gemini 4 的会话选择
+
+按 [Google 兼容接口的档位表](https://ai.google.dev/gemini-api/docs/openai#thinking)匹配当前连接实际返回的文本模型。四款均可自动选择思考强度，也可手选低、中、高。Neon 和 Hydrogen 另支持极高，Helium 另支持最低和极高。
+
+- 正式 ID 为 `gemini-4-carbon`、`gemini-4-neon`、`gemini-4-hydrogen` 和 `gemini-helium`。不改写名称或自动迁移到其他型号。已弃用的 Argon、未经核实的别名、Live 和翻译型号不在新增范围内。
+- 目录、流式思考和项目只读工具使用同一组型号。流式请求通过 `extra_body.google.thinking_config.include_thoughts` 请求思考摘要。若收到 HTTP 400，去掉该扩展重试一次，保留用户选择的档位。不开放优先计费。
+- [目录与选择](../../tests/models/test_catalog.py)、[流式回退](../../tests/models/test_gemini.py)和[工具调用](../../tests/test_project_tools.py)使用模拟响应。账号额度和真实输出仍需单独验证。
 
 ## 何时能标为支持
 

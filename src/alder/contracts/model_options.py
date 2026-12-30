@@ -6,6 +6,14 @@ from pydantic import Field, StrictBool, model_validator
 
 from .base import Contract
 
+type OutputLimit = Annotated[int, Field(strict=True, ge=256, le=16384)] | Literal["unlimited"]
+
+
+def output_reserve(limit: OutputLimit) -> int:
+    """Local room for context and quota planning only. Never sent as a provider limit."""
+    return 4096 if limit == "unlimited" else limit
+
+
 type ModelId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")]
 type Revision = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
 type Effort = Literal["minimal", "low", "medium", "high", "xhigh", "max", "off", "on"]
@@ -20,6 +28,7 @@ class ModelEntry(Contract):
 
 class CatalogQuery(Contract):
     session: Revision
+    renew: Revision | None = None
 
 
 class ModelCatalog(Contract):
@@ -55,7 +64,7 @@ class ReplyTiming(Contract):
     epoch: int | None = Field(None, ge=0)
     input_estimate: int | None = Field(None, ge=0)
     output_estimate: int | None = Field(None, ge=0)
-    max_tokens: int | None = Field(None, ge=256, le=16384)
+    max_tokens: OutputLimit | None = None
     endpoint: str | None = Field(None, max_length=150)
     model: str | None = Field(None, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
     reusable: StrictBool = False

@@ -1,6 +1,8 @@
 # 业务领域
 
-[工作站双路径](../decisions/0021-workspace-origins.md)中，目录工作站与空白工作站统一使用「项目」（Project）承载多段会话。Run 指一次可跟踪执行。资料是输入，[成果](../contracts/artifacts.md)是用户保存的版本化输出（1.2.0 规划），记忆只保留另行确认的内容。
+[当前项目管家设计](../plan/README.md)中，会话由用户主动发起，常驻工作流由已授权的事件触发。两者共享项目事项与 Session，分别使用[模式默认模型](../plan/model-defaults.md)。下文记录存量实现与候选概念。
+
+[工作站双路径](../decisions/0021-workspace-origins.md)中，目录工作站与空白工作站统一使用「项目」（Project）承载多段会话。Run 指一次可跟踪执行。工作结果保留在会话和工作流中。记忆只保留另行确认的内容。[旧版成果数据](../contracts/artifacts.md)仅用于存量保留。
 
 **流式响应与思考时间线（StreamEvent / Thinking Timeline）**指模型回复按 `chunk`（正文）、`thinking`（思考过程）与 `step`（检索/推理步骤）三轨实时推送至界面。思考原文属于临时展示数据，不持久化到本机数据库，也不回灌后续对话历史。**输出上限（`max_tokens`）**由用户在 `[256, 16384]` 内配置，超限时区分正文截断与思考耗尽截断。
 
@@ -39,21 +41,21 @@
 | `Sandbox` | 对当前任务和步骤的资源访问实施限制。应用策略、数据出站与操作系统隔离分阶段实施 | [架构](../architecture/sandbox.md) |
 | `Capability` / `Grant` | 能力描述可做的动作，授权记录限定谁能对哪些资源以何种用途使用它。运行中的受限接口随步骤结束而失效 | [授权契约](../contracts/sandbox.md) |
 | `SandboxRoot` | 用户显式授权的本地根目录，所有读取、规划和写入路径都必须严格落在其内部，拒绝跟随软链接 | [ADR-0001](../decisions/0001-local-first-and-read-write-isolation.md) · [风险区](../boundaries/zones.md) |
-| `Run` / `RunTrace` | 会话中一次有明确目标和范围的工作及其逐步骤可观测轨迹（步数、工具入出参、上下文裁剪统计、耗时与 Token） | [1.0.0 计划](../plan/release_1.0.0/README.md) · [架构蓝图](../architecture/README.md) |
-| `FileCard` | Agent 抽读单个文件后沉淀的结构化工作记忆卡片（路径、哈希、识别类别、关键摘要与提取字段），用于替代原始长文本进入后续上下文 | [项目背景](../plan/release_1.0.0/background.md) · [契约地图](../contracts/README.md) |
+| `Run` / `RunTrace` | 会话中一次有明确目标和范围的工作及其逐步骤可观测轨迹（步数、工具入出参、上下文裁剪统计、耗时与 Token） | [存量实现与验证](../workflows/baseline/README.md) · [架构蓝图](../architecture/README.md) |
+| `FileCard` | Agent 抽读单个文件后沉淀的结构化工作记忆卡片（路径、哈希、识别类别、关键摘要与提取字段），用于替代原始长文本进入后续上下文 | [项目背景](../workflows/baseline/background.md) · [契约地图](../contracts/README.md) |
 | `ChangePlan` / `ChangeOp` | Agent 只读巡检结束后产出的结构化变更计划与单条原子操作（如 `MOVE`、`RENAME`、`SKIP`、`FLAG_DUPLICATE`、`NEEDS_REVIEW`），是规划层与执行层的唯一交接契约 | [契约地图](../contracts/README.md) · [ADR-0001](../decisions/0001-local-first-and-read-write-isolation.md) |
-| 审批断点 `CheckpointState` / HITL | 任务生成 `ChangePlan` 后持久化状态到数据库并暂停执行的挂起点；只有经人工在界面审阅 Diff 并显式批准后，才能恢复进入执行阶段 | [1.0.0 计划](../plan/release_1.0.0/README.md) · [风险区](../boundaries/zones.md) |
+| 审批断点 `CheckpointState` / HITL | 任务生成 `ChangePlan` 后持久化状态到数据库并暂停执行的挂起点；只有经人工在界面审阅 Diff 并显式批准后，才能恢复进入执行阶段 | [存量实现与验证](../workflows/baseline/README.md) · [风险区](../boundaries/zones.md) |
 | `Transaction` / `UndoLog` | 确定性沙箱执行器提交一组已批准 `ChangeOp` 的事务记录及预写撤销日志（WAL），支持逆序撤销，遇到状态不明或外部修改时停止并保留现场 | [ADR-0001](../decisions/0001-local-first-and-read-write-isolation.md) · [黄金原则](../quality/principles.md) |
-| `SandboxEval` / `EvalScenario` | ALDER 自身的自动化沙箱评测套件与单个隔离目录测试场景，通过克隆脏目录并对最终文件系统状态与安全红线做确定性断言来量化 Agent 改动效果 | [项目背景](../plan/release_1.0.0/background.md) · [1.0.0 计划](../plan/release_1.0.0/README.md) |
+| `SandboxEval` / `EvalScenario` | ALDER 自身的自动化沙箱评测套件与单个隔离目录测试场景，通过克隆脏目录并对最终文件系统状态与安全红线做确定性断言来量化 Agent 改动效果 | [项目背景](../workflows/baseline/background.md) · [存量实现与验证](../workflows/baseline/README.md) |
 
 ## 跨版本概念
 
-- **图快照**由 LangGraph 保存，用于恢复一次运行。业务审批由 ALDER 记录。两者的区别见[中断与恢复](../plan/release_1.0.0/runtime-and-safety.md)。
-- **个人记忆**是用户确认且有适用范围的偏好。一次任务的文件摘要不会自动成为记忆。见[1.1.0](../plan/release_1.1.0/README.md)。
+- **图快照**由 LangGraph 保存，用于恢复一次运行。业务审批由 ALDER 记录。两者的区别见[中断与恢复](../workflows/baseline/runtime-and-safety.md)。
+- **个人记忆**是用户确认且有适用范围的偏好。一次任务的文件摘要不会自动成为记忆。见[旧版工作站验收](../workflows/baseline/acceptance.md)。
 - **Skill** 是版本化的领域方法。**Workflow** 规定允许的步骤、分支与停止条件。**Tool** 执行有参数和权限约束的单项操作。见[会话内方法选择](../architecture/skill-workflow.md)。
 - **Validator** 按确定性规则复算和检查引用。**LLM Judge** 是可选的模型评审，检查结论是否超出证据。见[质量契约](../contracts/skill-workflow.md)。
-- **MCP 客户端**连接已授权的外部工具服务，与自定义 Skill 分别管理。见[候选计划](../plan/candidate_methods/README.md)。
-- **主动建议**由明确订阅触发，接受后才发起任务。见[1.4.0](../plan/release_1.4.0/README.md)。
-- **工作上下文**是基于当前授权重新检索的任务与来源摘要。见[1.5.0](../plan/release_1.5.0/README.md)。
+- **MCP 客户端**连接已授权的外部工具服务，与自定义 Skill 分别管理。见[方法与工具参考](../architecture/skill-workflow.md)。
+- **常驻工作流**可从获准的[飞书消息](../plan/guides/feishu.md)手动创建，也可按聊天开启自动创建。
+- **[工作 Session](../architecture/workflow-session.md)** 记录一个项目事项的修订与依据。默认会话可展开，选定快照可用于外部交接。
 
 各项能力的当前交付状态见[版本计划](../plan/README.md)。

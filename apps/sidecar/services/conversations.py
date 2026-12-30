@@ -18,6 +18,7 @@ from alder.context.conversation import (
     workspace_review_context,
 )
 from alder.context.window import WorkspaceContext, assemble, cost
+from alder.contracts.coordinator import Mode
 from alder.contracts.desk import DeskRequest, DeskResult, Review
 from alder.contracts.memory import MemoryBinding, MemoryQuery, MemorySuggestions
 from alder.contracts.model_options import (
@@ -26,6 +27,7 @@ from alder.contracts.model_options import (
     ModelReceipt,
     ReplyTiming,
     Selection,
+    output_reserve,
 )
 from alder.contracts.settings import ChatModelConfig, GeminiModel, LocalModel
 from alder.models.local_chat import (
@@ -37,9 +39,17 @@ from alder.models.local_chat import (
     StreamCancelled,
 )
 from alder.storage.history import PlanConflict
-from apps.sidecar.schemas.conversations import Answer, Connected, Disconnected, SendMessage
+from apps.sidecar.schemas.conversations import (
+    Answer,
+    Connected,
+    Disconnected,
+    ProjectPanel,
+    SendMessage,
+)
 
+from .coordinator import SelectionInvalid, SessionExpired, check_receipt
 from .desk import AutoAccess
+from .project_chat import run_project_chat, supports_tools
 from .tasks import Conflict, TaskService
 
 __all__ = ["CatalogDenied", "CatalogLimited", "Conversations", "ModelUnavailable", "SessionExpired"]
@@ -79,14 +89,6 @@ def _investigate(
         planner.close()
 
 
-class SelectionInvalid(Exception):
-    """Stale or unsupported per-turn configuration."""
-
-
-class SessionExpired(Exception):
-    """The requested conversation no longer belongs to the active connection."""
-
-
 @dataclass(frozen=True)
 class Conversation:
     turn: int
@@ -94,6 +96,7 @@ class Conversation:
     binding: MemoryBinding | None = None
     epoch: int | None = None
     expires: float = 0
+    work_turn: bool = False
     managed: bool = False
     claimed: bool = False
     selection: Selection | None = None
@@ -117,7 +120,23 @@ class Conversations:
             raise SessionExpired
         return model.server
 
-    def discover(self, session: str) -> ModelCatalog:
+    def resolve(self, session: str, choice: Selection) -> LocalChat:
+        with self._lock:
+            if session != self._session or not self._model:
+                raise SessionExpired
+            self._validate_selection(choice)
+            return self._model
+
+    def catalog_choice(self, session: str, mode: Mode) -> Selection:
+        with self._lock:
+            server = self.destination(session)
+            if (mode.provider, mode.endpoint) != (server.provider, server.endpoint):
+                raise SessionExpired
+            if not self._catalog:
+                raise SelectionInvalid
+            return Selection(revision=self._catalog.revision, model=mode.model, effort=mode.effort)
+
+    def discover(self, session: str, *, renew: str | None = None) -> ModelCatalog:
         model = self._model
         if not model or session != self._session:
             raise SessionExpired
@@ -130,6 +149,15 @@ class Conversations:
         with self._lock:
             if session != self._session:
                 raise SessionExpired
+            # Only the same session and a freshly revalidated, identical catalog
+            # may keep the revision pinned by a running background workflow.
+            if (
+                renew
+                and self._catalog
+                and self._catalog.revision == renew
+                and catalog.models == self._catalog.models
+            ):
+                catalog = catalog.model_copy(update={"revision": renew})
             self._catalog = catalog
             self._expires = monotonic() + catalog.ttl
         return catalog
@@ -208,11 +236,12 @@ class Conversations:
             self._model = None
         return Disconnected()
 
-    def connect(self, config: ChatModelConfig) -> Connected:
+    def connect(self, config: ChatModelConfig, *, restore: bool = False) -> Connected:
         self.disconnect()
         model = LocalChat(server=config)
         try:
-            model.test_connection()
+            if not restore:
+                model.test_connection()
         except Exception:
             model.close()
             raise
@@ -267,6 +296,12 @@ class Conversations:
             DeskRequest(op="lookup", request=q.request, project=q.project, grant=q.grant, plan=plan)
         )
 
+    def forget(self, key: str) -> None:
+        with self._lock:
+            if flag := self._running.get(key):
+                flag.set()
+            self._chats.pop(key, None)
+
     def cancel(self, session: str, key: str) -> None:
         with self._lock:
             if session != self._session:
@@ -302,6 +337,10 @@ class Conversations:
                 raise SelectionInvalid
         if review and review.project and not tasks:
             raise Conflict
+        if tasks:
+            tasks.coordinator.conversation(self, message)
+        elif message.chat_revision is not None:
+            raise SelectionInvalid
         if message.one_shot:
             # Editorial suggestions never read or advance a conversation, even on ID reuse.
             context = (
@@ -335,6 +374,16 @@ class Conversations:
             raise SessionExpired
         timing = chat.timing
         receipt = chat.receipt
+        panel: ProjectPanel | None = None
+        approval = None
+        if review and review.work:
+            if not tasks or message.turn != chat.turn + 1:
+                raise Conflict
+            approval = tasks.work.context.take(message)
+        if message.turn == chat.turn and chat.work_turn:
+            raise Conflict
+        if message.turn == chat.turn and review and review.project_tools:
+            raise Conflict
         if message.selection:
             self._validate_selection(message.selection)
         if message.turn == chat.turn and chat.selection != message.selection:
@@ -379,23 +428,31 @@ class Conversations:
                 self._chats[key] = replace(chat, claimed=True)
             started = monotonic()
             try:
+                tool_input = None
+                use_tools = bool(
+                    review
+                    and review.project_tools
+                    and supports_tools(model, review.model, message.selection)
+                )
                 truncated = False
                 truncated_in_thought = False
                 omitted = 0
                 access: AutoAccess | None = None
                 auto_partial: bool | None = None
                 auto_sources: tuple[FileReference, ...] = ()
-                # Reserve the same budget we send, without changing probes or planner calls.
+                # Preserve an explicit provider default separately from the legacy fallback.
                 workspace_limit = (
                     _GEMINI_WORKSPACE_OUTPUT
                     if review and review.auto_grant and isinstance(model.server, GeminiModel)
                     else None
                 )
-                effective_limit = message.max_tokens if message.max_tokens is not None else workspace_limit
+                effective_limit = (
+                    message.max_tokens if message.max_tokens is not None else workspace_limit
+                )
                 if review:
                     workspace: WorkspaceContext | None = None
                     quotes = tasks.desk.verify(review) if tasks else ()
-                    if review.auto_grant and tasks:
+                    if review.auto_grant and tasks and not review.project_tools:
                         if on_step is not None:
                             on_step("workspace_search")
                         access = tasks.desk.automatic(
@@ -423,7 +480,9 @@ class Conversations:
                         review,
                         quotes,
                         workspace=workspace,
-                        output=effective_limit or 4096,
+                        work=tasks.work.context.verify(approval) if tasks and approval else None,
+                        output=output_reserve(effective_limit or 4096),
+                        tools=8192 if use_tools else 0,
                     )
                     context = window.messages
                     omitted = window.omitted
@@ -433,7 +492,58 @@ class Conversations:
                     raise Conflict
                 if access:
                     access.check()
-                if on_delta is not None:
+                if use_tools and tasks and review:
+                    effective_limit = effective_limit or 4096
+                    result = run_project_chat(
+                        tasks,
+                        model,
+                        message,
+                        review,
+                        context,
+                        effective_limit,
+                        stop,
+                        lambda: self._session != message.session,
+                        on_step,
+                        on_delta,
+                        on_thinking,
+                    )
+                    text, receipt, panel = result.text, result.receipt, result.panel
+                    tool_input = result.input_bytes
+                    access = result.reads.access
+                    if access:
+                        auto_sources = tuple(result.reads.sources)
+                        auto_partial = result.reads.partial
+                elif approval and tasks:
+                    # Only a validated live frame may leave this private, one-use turn.
+                    source = tasks.work.context
+                    approved = approval
+                    verified = False
+
+                    def validate_frame(partial: ModelReceipt | None) -> None:
+                        nonlocal verified
+                        check_receipt(partial, approved.request.target.selection)
+                        verified = True
+
+                    def deliver(callback: Callable[[str], None] | None, delta: str) -> None:
+                        if not verified or callback is None:
+                            return
+                        if stop.is_set() or self._session != message.session:
+                            raise StreamCancelled
+                        source.check_live(approved)
+                        callback(delta)
+
+                    text, receipt = model.stream_complete(
+                        context,
+                        message.selection,
+                        output_limit=effective_limit,
+                        stop=stop,
+                        on_delta=lambda delta: deliver(on_delta, delta),
+                        on_thinking=lambda delta: deliver(on_thinking, delta),
+                        on_step=lambda kind: deliver(on_step, kind),
+                        validate_frame=validate_frame,
+                        allow_thought_retry=False,
+                    )
+                elif on_delta is not None:
                     text, receipt = model.stream_complete(
                         context,
                         message.selection,
@@ -457,6 +567,8 @@ class Conversations:
                         self._chats.pop(key, None)
                 raise Conflict from None
             except PartialAnswer as partial:
+                if approval:
+                    raise Conflict from None
                 text, receipt, truncated, truncated_in_thought = (
                     partial.text,
                     partial.receipt,
@@ -471,6 +583,9 @@ class Conversations:
             if review and tasks:
                 if access:
                     access.check()
+                if approval and message.selection:
+                    check_receipt(receipt, message.selection)
+                    tasks.work.context.verify(approval)
                 tasks.desk.verify(review, consume=True)
                 if receipt:
                     receipt = receipt.model_copy(
@@ -480,10 +595,14 @@ class Conversations:
                 auto_sources=auto_sources,
                 auto_partial=auto_partial,
                 epoch=review.epoch if review else None,
-                input_estimate=sum(cost(m.text) for m in context),
+                input_estimate=tool_input or sum(cost(m.text) for m in context),
                 output_estimate=cost(text),
                 max_tokens=effective_limit
-                or (4096 if message.selection and message.selection.effort not in (None, "off") else 1024),
+                or (
+                    4096
+                    if message.selection and message.selection.effort not in (None, "off")
+                    else 1024
+                ),
                 truncated=truncated,
                 truncated_in_thought=truncated_in_thought,
                 omitted=omitted,
@@ -492,7 +611,11 @@ class Conversations:
                 reusable=bool(
                     review
                     and not (
-                        review.auto_grant or review.private_turn or review.notes or review.sources
+                        (review.auto_grant and not panel)
+                        or review.private_turn
+                        or review.notes
+                        or review.sources
+                        or (panel and (panel.calls or panel.stop != "answer"))
                     )
                 ),
                 completed_at_ms=time_ns() // 1_000_000,
@@ -515,6 +638,8 @@ class Conversations:
                     epoch,
                     monotonic() + 60,
                     managed=bool(review),
+                    claimed=approval is not None,
+                    work_turn=approval is not None,
                     selection=message.selection,
                     timing=timing,
                     receipt=receipt,
@@ -524,5 +649,10 @@ class Conversations:
         if message.request_id and tasks:
             tasks.finish(key, message.request_id, text, receipt, timing)
         return Answer(
-            conversation_id=key, turn=message.turn, text=text, receipt=receipt, timing=timing
+            conversation_id=key,
+            turn=message.turn,
+            text=text,
+            receipt=receipt,
+            timing=timing,
+            panel=panel,
         )

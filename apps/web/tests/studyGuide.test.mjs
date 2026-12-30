@@ -2,20 +2,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { scopePath } from "../src/app/navigation/paths.ts";
 import { initialWorkspace, previewTurn } from "../src/core/preview/workspace.ts";
-import { recommendGoal, tableDraft, goals, parseTable } from "../src/core/preview/research.ts";
+import { tableDraft, goals, parseTable } from "../src/core/preview/research.ts";
 import {
   sameStudy,
   studySteps,
   studyStatus,
-  questions,
-  studyExamples,
 } from "../src/core/preview/taskView.ts";
 
 test("a new workspace has no sample conversations or pending approvals", () => {
   assert.deepEqual(initialWorkspace(), { chats: [], runs: [], reports: [], projects: [], stations: [] });
 });
 
-test("a bilingual research request recommends a goal without starting a task", () => {
+test("legacy goal names stay readable and research prompts remain ordinary chat", () => {
   const cases = {
     peers: ["帮我分析同行", "Compare creators"],
     ideas: ["下周拍什么", "What should I post?"],
@@ -25,24 +23,17 @@ test("a bilingual research request recommends a goal without starting a task", (
     industry: ["行业报告交叉验证", "Cross-check industry reports"],
   };
   assert.deepEqual(Object.keys(goals).sort(), Object.keys(cases).sort());
-  for (const [goal, phrases] of Object.entries(cases)) {
+  for (const phrases of Object.values(cases)) {
     for (const message of phrases) {
-      assert.equal(recommendGoal(message), goal);
       const turn = previewTurn([message, message]);
       assert.equal(turn.research, undefined);
       assert.equal(turn.runId, undefined);
     }
-    assert.equal(questions[goal].filter((text) => /[?？]$/.test(text)).length, 2);
-    assert.equal(studyExamples[goal].filter(Boolean).length, 2);
-    assert.doesNotMatch(questions[goal].join(" "), /七天|点赞|7-day|likes|two-week/i);
   }
-  assert.equal(recommendGoal("我想做个调研"), undefined);
-  assert.equal(recommendGoal("Hi"), undefined);
 });
 
-test("only the table is passed to the wizard, without dropping invalid values", () => {
+test("table detection keeps the original values for explicit sharing", () => {
   const rows = "账号,作品ID,选题,7天点赞\n甲,01,模型对比,0";
-  assert.equal(recommendGoal(rows), undefined);
   assert.equal(tableDraft("帮我分析同行\r\n" + rows), rows);
   assert.equal(parseTable(tableDraft(rows)).input.posts[0].likes, 0);
   assert.equal(parseTable(tableDraft(rows + "\n乙,02,教程,")).error, "likes");

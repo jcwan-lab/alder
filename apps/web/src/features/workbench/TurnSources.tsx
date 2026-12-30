@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Paperclip, X, FolderOpen, Search, Trash2 } from "lucide-react";
-import { Select } from "../../components/Select";
+import { Paperclip, Workflow, X, FolderOpen, Search, Trash2 } from "lucide-react";
 import { useDesk } from "../../app/Workspace";
 import {
   binding,
@@ -25,6 +24,7 @@ export type ReferenceChoice = {
   excluded?: number[];
 };
 type Props = {
+  onWorkflow?: () => void;
   project?: Project;
   recent: NonNullable<Review["recent"]>;
   model: string;
@@ -34,20 +34,20 @@ type Props = {
   change: (data?: ReferenceChoice) => void;
 };
 
-export function TurnSources({ project, recent, model, question, owner, value, change }: Props) {
+export function TurnSources({ project, recent, model, question, owner, value, change, onWorkflow }: Props) {
   const {
     local,
     stations,
     workspaceAccess,
     say,
     memoryEnabled,
-    restoreStations,
+    restoreProjects,
     editorDrafts,
     contextEpoch,
     refreshContext,
   } = useDesk();
   const scope = binding(project);
-  const parent = stations.find((s) => s.id === project?.stationId);
+  const parent = project?.folder ? project : stations.find((s) => s.id === project?.stationId);
   const readable = parent && workspaceAccess.get(parent.id)?.readable;
   const panel = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -55,7 +55,6 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [target, setTarget] = useState<"project" | "station">("project");
   const [proposal, setProposal] = useState<string>();
   const [confirm, setConfirm] = useState<Note>();
   const generation = useRef(0);
@@ -73,7 +72,6 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
     ["summary", say("Summary", "项目介绍"), project?.summary],
     ["stage", say("Stage", "当前阶段"), project?.stage],
     ["guide", say("Project preferences", "项目偏好"), project?.guide],
-    ["station_guide", say("Workspace preferences", "工作站偏好"), parent?.guide],
   ];
   function select(patch: Partial<ReferenceChoice>) {
     setProposal(undefined);
@@ -194,7 +192,7 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
       await deskAction({
         op: "apply",
         project: scope,
-        target,
+        target: "project",
         grant,
         epoch,
         value: proposal.trim(),
@@ -206,7 +204,7 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
         setResults(undefined);
         setOpen(false);
       }
-      await restoreStations();
+      await restoreProjects();
       await refreshContext();
     });
   }
@@ -223,17 +221,21 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
         setConfirm(undefined);
         setOpen(false);
       }
-      await restoreStations();
+      await restoreProjects();
       await refreshContext();
     });
   }
-  if (!scope && !recent.length) return null;
+  if (!scope && !recent.length && !onWorkflow) return null;
   return (
     <>
       <button
         type="button"
         className="subtle reference-toggle"
-        title={say("Choose references (optional)", "指定本次参考（可选）")}
+        title={
+          onWorkflow
+            ? say("References and workflows", "本次参考与工作流")
+            : say("Choose references (optional)", "指定本次参考（可选）")
+        }
         aria-label={say("References", "本次参考")}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
@@ -268,6 +270,21 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
             <small>
               {active ? model + " · " + active.endpoint : say("Local preview only", "仅本机预览")}
             </small>
+            {onWorkflow && (
+              <button
+                type="button"
+                className="secondary attach-work"
+                disabled={pending}
+                onClick={() => {
+                  setConfirm(undefined);
+                  setOpen(false);
+                  onWorkflow();
+                }}
+              >
+                <Workflow size={15} />
+                {say("Reference workflow", "引用工作流")}
+              </button>
+            )}
             {!!recent.length && (
               <details>
                 <summary>
@@ -498,23 +515,10 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
                             </button>
                             {proposal !== undefined && (
                               <>
-                                <Select
-                                  ariaLabel={say("Target scope", "保存范围")}
-                                  value={target}
-                                  options={[
-                                    { value: "project", label: say("This project", "仅当前项目") },
-                                    {
-                                      value: "station",
-                                      label: say("Workspace · future projects", "工作站 · 仅影响未来项目"),
-                                    },
-                                  ]}
-                                  onChange={(val) =>
-                                    setTarget(val === "project" ? "project" : "station")
-                                  }
-                                />
+
                                 <small>
                                   {say("Before · ", "原文 · ") +
-                                    ((target === "project" ? project?.background : parent.background) ||
+                                    (project?.background ||
                                       "")}
                                 </small>
                                 <textarea
@@ -532,7 +536,7 @@ export function TurnSources({ project, recent, model, question, owner, value, ch
                                     pending ||
                                     !safeExcerpt(proposal) ||
                                     editorDrafts.current.has(
-                                      target === "project" ? scope.project_id : scope.station_id,
+                                      scope.project_id,
                                     )
                                   }
                                   onClick={save}

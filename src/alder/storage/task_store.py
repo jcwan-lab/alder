@@ -10,6 +10,8 @@ from alder.contracts.settings import ModelProfile, ProfileState
 from alder.contracts.tasks import Checkpoint, Event, RunPage, RunQuery, Subscription
 
 from .history import Conflict, History, append, migrate
+from .projects import migrate_projects
+from .workspaces import migrate_project_roots
 
 __all__ = ["Conflict", "TaskStore"]
 
@@ -26,9 +28,9 @@ class TaskStore:
             self.db.execute("PRAGMA locking_mode=EXCLUSIVE")
             self.db.execute("BEGIN EXCLUSIVE")
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3):
+            if not 0 <= version <= 7:
                 raise ValueError("Unsupported task schema")
-            if path is not None and version in (1, 2):
+            if path is not None and 0 < version < 7:
                 # EXCLUSIVE locking mode keeps ownership across this commit.
                 # SQLite backup cannot run inside our write transaction.
                 self.db.commit()
@@ -50,6 +52,16 @@ class TaskStore:
                 # History installs reply timings, model receipts and title indexes
                 # on both early and late v2 databases without rewriting messages.
                 self.db.execute("PRAGMA user_version=3")
+            # Legacy project documents are read-only archives. Removing a project
+            # must never cascade into its documents, versions or save receipts.
+            if version:
+                self.db.execute("DROP TRIGGER IF EXISTS erase_project_artifacts")
+            if version < 6:
+                migrate_projects(self.db)
+                self.db.execute("PRAGMA user_version=6")
+            if version < 7:
+                migrate_project_roots(self.db)
+                self.db.execute("PRAGMA user_version=7")
             self._tables("temp")
             self.db.commit()
         except Exception:

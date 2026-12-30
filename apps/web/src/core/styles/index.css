@@ -184,8 +184,6 @@ input[type="checkbox"]:disabled {
 .health,
 .languages,
 .actions,
-.starters,
-.starters button,
 .subtle,
 .primary,
 .secondary,
@@ -202,7 +200,6 @@ input[type="checkbox"]:disabled {
 .file,
 .edit,
 .search,
-.sample h3,
 .settings h2,
 .badge {
   display: flex;
@@ -256,11 +253,10 @@ input[type="checkbox"]:disabled {
 .subtle,
 .primary,
 .secondary,
-.starters button,
 .tabs > *,
 .popup button {
   padding: 7px 11px;
-  border-radius: 9px;
+  border-radius: 6px;
   font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
@@ -416,15 +412,12 @@ input[type="checkbox"]:disabled {
   border-radius: 14px;
   box-shadow: var(--shadow-card);
 }
-.turn .card,
-.sample {
+.turn .card {
   margin: 14px 0 0 38px;
 }
-.sample,
 .settings {
   padding: 20px;
 }
-.sample p,
 .settings p,
 .evidence p {
   color: var(--muted);
@@ -432,7 +425,6 @@ input[type="checkbox"]:disabled {
   line-height: 1.6;
   margin: 6px 0 14px;
 }
-.sample svg,
 .file > svg,
 .record > svg,
 .settings svg {
@@ -514,8 +506,26 @@ input[type="checkbox"]:disabled {
   padding: 24px;
   text-align: center;
 }
-.settings {
-  max-width: 650px;
+.settings-page, .project-index, .search-page {
+  max-width: 1024px;
+  padding: 18px clamp(16px, 2.2vw, 30px);
+}
+.settings-page .settings {
+  max-width: none;
+  padding: 16px;
+  border-radius: 9px;
+  box-shadow: none;
+}
+.settings-page .settings-tabs { gap: 4px; flex-wrap: wrap; margin: 14px 0 16px; }
+.settings-page .settings-tabs a { padding: 6px 10px; }
+.settings-page .settings p { max-width: 78ch; }
+.settings-page .settings label { margin-top: 12px; }
+.settings-page .settings :is(input:not([type=checkbox]),select) { border-radius: 7px; }
+.settings-page .settings .primary:enabled { background: var(--solid); color: white; }
+.settings-page .settings .primary:enabled:hover { filter: brightness(1.08); }
+@media (max-width: 740px) {
+  .settings-page .settings { padding: 12px; }
+  .settings-page .settings-tabs a { padding: 5px; gap: 5px; }
 }
 .settings label,
 .settings .field-group {
@@ -778,3 +788,12 @@ details {
 .settings .legacy-profile small {
   margin: 0;
 }
+.feishu h3 {
+  margin: 20px 0 0;
+  font-size: 13px;
+}
+.feishu { overflow-wrap: anywhere; }
+.feishu .badge { max-width: 100%; }
+.feishu .row:first-child { border: none; padding-top: 0; }
+.feishu-actions { margin-top: 18px; }
+.feishu .badge[data-active="true"] { color: var(--violet); background: var(--violet-soft); }

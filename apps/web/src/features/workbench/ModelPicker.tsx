@@ -1,6 +1,5 @@
 import {
   AudioLines,
-  Brain,
   Check,
   Settings2,
   Search,
@@ -65,6 +64,14 @@ export function ModelPicker({ scope, focus }: PickerProps) {
   const name = choices.missing ?? current?.model ?? active?.model ?? say("Demo mode", "演示模式");
   const title = say("Chat model", "会话模型");
   const { trigger, dialog, show } = useComposerMenu("left");
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsTitle = say("Model options", "模型参数");
+  const optionsAvailable = !choices.missing && selected && entry;
+  const editing = optionsOpen && !!optionsAvailable;
+  const effort = selected?.effort && say(...levels[selected.effort]);
+  const summary = [name, effort, selected?.fast && say("Fast mode", "加速模式")]
+    .filter(Boolean)
+    .join(" · ");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string>();
   const group = connections.find((c) => c.session === expanded);
@@ -96,14 +103,23 @@ export function ModelPicker({ scope, focus }: PickerProps) {
   }
   function openMenu() {
     show();
-    if (active && !choices.missing) expand(active);
+    if (active && !choices.missing) {
+      if (choices.catalog && !choices.expired && choices.status === "idle") setExpanded(active.session);
+      else expand(active);
+    }
   }
   useEffect(() => {
     const panel = dialog.current;
-    if (!panel?.open || !expanded || status !== "idle") return;
+    if (!panel?.open || editing || !expanded || status !== "idle") return;
     const row = panel.querySelector<HTMLButtonElement>('[aria-checked="true"]');
     row?.scrollIntoView({ block: "nearest" });
-  }, [expanded, status, catalog, dialog]);
+  }, [expanded, status, catalog, dialog, editing]);
+  useEffect(() => {
+    const panel = dialog.current;
+    if (panel?.open) {
+      panel.querySelector<HTMLButtonElement>(editing ? "header .icon" : ".model-options")?.focus();
+    }
+  }, [editing, dialog]);
   function select(value: string, connection: Connection) {
     if (busy || statusText || !catalog) return;
     if (connection !== active || value !== selected?.model || choices.missing) {
@@ -123,8 +139,8 @@ export function ModelPicker({ scope, focus }: PickerProps) {
         type="button"
         ref={trigger}
         className="model subtle model-trigger"
-        title={[active?.provider, name].filter(Boolean).join(" · ")}
-        aria-label={title + " · " + name}
+        title={active ? active.provider + " · " + summary : summary}
+        aria-label={title + " · " + summary}
         aria-haspopup="dialog"
         disabled={!!busy}
         onClick={openMenu}
@@ -137,6 +153,7 @@ export function ModelPicker({ scope, focus }: PickerProps) {
       >
         <ProviderIcon provider={choices.missing ?? active?.provider} />
         <span>{name}</span>
+        {selected?.fast && <Zap size={13} fill="currentColor" aria-label={say("Fast mode", "加速模式")} />}
         {review && <b>{say("Review", "请核对")}</b>}
         {choices.status === "loading" ? (
           <RefreshCw size={14} className="sending" />
@@ -146,17 +163,18 @@ export function ModelPicker({ scope, focus }: PickerProps) {
       </button>
       <dialog
         ref={dialog}
-        className="composer-panel model-list"
-        aria-label={title}
+        className={editing ? "composer-panel model-panel" : "composer-panel model-list"}
+        aria-label={editing ? optionsTitle : title}
         onClose={() => {
           setQuery("");
           setExpanded(undefined);
+          setOptionsOpen(false);
         }}
         onClick={(e) => {
           if (e.target === dialog.current) dialog.current.close();
         }}
         onKeyDown={(e) => {
-          if (!["ArrowDown", "ArrowUp", "Home", "End", "Enter"].includes(e.key)) return;
+          if (editing || !["ArrowDown", "ArrowUp", "Home", "End", "Enter"].includes(e.key)) return;
           const input = e.target instanceof HTMLInputElement;
           if (input && (e.key === "Home" || e.key === "End")) return;
           const rows = Array.from(
@@ -185,172 +203,174 @@ export function ModelPicker({ scope, focus }: PickerProps) {
           rows[next].focus();
         }}
       >
-        <div>
-          <header>
-            <strong>{title}</strong>
-            {group && (
+        {editing && selected && entry ? (
+          <ModelOptions
+            key={scope + active?.session + selected.revision + selected.model}
+            current={selected}
+            scope={scope}
+            entry={entry}
+            title={optionsTitle}
+            back={() => setOptionsOpen(false)}
+            close={() => {
+              dialog.current?.close();
+              focus();
+            }}
+            disabled={!!busy || choices.status !== "idle" || choices.expired}
+          />
+        ) : (
+          <div>
+            <header>
+              <strong>{title}</strong>
+              {group && (
+                <button
+                  type="button"
+                  className="icon"
+                  disabled={loading || !!busy}
+                  onClick={() => void choices.refresh(group.session)}
+                  aria-label={say("Refresh models", "刷新模型列表")}
+                  title={
+                    say("Refresh models", "刷新模型列表") +
+                    (updated ? " · " + new Date(updated).toLocaleTimeString() : "")
+                  }
+                >
+                  <RefreshCw size={14} className={loading ? "sending" : undefined} />
+                </button>
+              )}
+            </header>
+            {optionsAvailable && (
               <button
                 type="button"
-                className="icon"
-                disabled={loading || !!busy}
-                onClick={() => void choices.refresh(group.session)}
-                aria-label={say("Refresh models", "刷新模型列表")}
-                title={
-                  say("Refresh models", "刷新模型列表") +
-                  (updated ? " · " + new Date(updated).toLocaleTimeString() : "")
-                }
+                className="model-options"
+                disabled={!!busy || choices.status !== "idle" || choices.expired}
+                onClick={() => setOptionsOpen(true)}
               >
-                <RefreshCw size={14} className={loading ? "sending" : undefined} />
+                <SlidersHorizontal size={15} />
+                {optionsTitle}
+                {!!entry.efforts.length && (
+                  <small>{say("Thinking", "思考程度")} · {effort ?? say(...levels.auto)}</small>
+                )}
+                <ChevronRight size={14} />
               </button>
             )}
-          </header>
-          {choices.missing && (
-            <small role="status">
-              {choices.missing}
-              {say(
-                " is disconnected. Reconnect or select another model.",
-                " 已断开，请重新连接或选择其他模型。",
-              )}
-            </small>
-          )}
-          {connected.map((connection) => {
-            const open = connection === group;
-            const inUse = connection === active && !choices.missing;
-            return (
-              <div key={connection.session} className="provider-group">
-                <button
-                  className="provider-toggle"
-                  type="button"
-                  aria-expanded={open}
-                  onClick={() => (open ? setExpanded(undefined) : expand(connection))}
-                >
-                  <ProviderIcon provider={connection.provider} />
-                  <strong>{connection.provider}</strong>
-                  {inUse && <span>{say("In use", "使用中")}</span>}
-                  {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                </button>
-                {open &&
-                  (statusText ? (
-                    <>
-                      <small role="status">{statusText}</small>
-                      {!isCloud(connection.provider) && status === "failed" && !catalog && (
-                        <button
-                          type="button"
-                          className="provider-toggle"
-                          disabled={!!busy}
-                          onClick={() => {
-                            choices.useTestedDefault(scope, connection);
-                            dialog.current?.close();
-                            focus();
-                          }}
-                        >
-                          {say("Use tested model", "使用已测试的模型")} · {connection.model}
-                        </button>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {catalog && catalog.models.length > 6 && (
-                        <label className="filter-model">
-                          <Search size={14} />
-                          <input
-                            type="search"
-                            value={query}
-                            placeholder={say("Search models", "搜索模型")}
-                            aria-label={say("Search models", "搜索模型")}
-                            onChange={(e) => setQuery(e.target.value)}
-                          />
-                        </label>
-                      )}
-                      <div role="menu" aria-label={connection.provider}>
-                        {visible.map((m) => {
-                          const checked = inUse && selected?.model === m.model;
-                          return (
-                            <button
-                              type="button"
-                              role="menuitemradio"
-                              key={m.model}
-                              aria-checked={checked}
-                              disabled={!!busy}
-                              onClick={() => select(m.model, connection)}
-                            >
-                              <ProviderIcon provider={connection.provider} size={14} />
-                              <span>{m.model}</span>
-                              {checked && <Check size={15} />}
-                            </button>
-                          );
-                        })}
-                        {!visible.length && <small>{say("No matches", "没有匹配的模型")}</small>}
-                      </div>
-                    </>
-                  ))}
-              </div>
-            );
-          })}
-          {offline.map((profile) => (
-            <button
-              type="button"
-              className="provider-toggle"
-              key={profile.provider}
-              onClick={() => manage(profile.provider)}
-            >
-              <ProviderIcon provider={profile.provider} />
-              <strong>{profile.provider}</strong>
-              <span>{say("Reconnect", "重新连接")}</span>
-              <ChevronRight size={14} />
-            </button>
-          ))}
-          {(current?.fast || current?.effort) && (
-            <small>
-              {say("Switching resets thinking and fast mode", "切换后恢复自动思考并关闭加速")}
-            </small>
-          )}
-          <footer>
-            <button type="button" onClick={() => manage()}>
-              <Settings2 size={15} />
-              {active ? say("Manage providers…", "管理服务商…") : say("Connect a model…", "连接模型…")}
-            </button>
-          </footer>
-        </div>
+            {local.modes.state?.conversation && choices.overridden(scope) && (
+              <button type="button" className="subtle" onClick={() => {
+                choices.reset(scope);
+                dialog.current?.close();
+                focus();
+              }}>
+                {say("Use conversation default", "恢复会话默认模型")} · {local.modes.state.conversation.model}
+              </button>
+            )}
+            {choices.missing && (
+              <small role="status">
+                {choices.missing}
+                {say(
+                  " is disconnected. Reconnect or select another model.",
+                  " 已断开，请重新连接或选择其他模型。",
+                )}
+              </small>
+            )}
+            {connected.map((connection) => {
+              const open = connection === group;
+              const inUse = connection === active && !choices.missing;
+              return (
+                <div key={connection.session} className="provider-group">
+                  <button
+                    className="provider-toggle"
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => (open ? setExpanded(undefined) : expand(connection))}
+                  >
+                    <ProviderIcon provider={connection.provider} />
+                    <strong>{connection.provider}</strong>
+                    {inUse && <span>{say("In use", "使用中")}</span>}
+                    {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </button>
+                  {open &&
+                    (statusText ? (
+                      <>
+                        <small role="status">{statusText}</small>
+                        {!isCloud(connection.provider) && status === "failed" && !catalog && (
+                          <button
+                            type="button"
+                            className="provider-toggle"
+                            disabled={!!busy}
+                            onClick={() => {
+                              choices.useTestedDefault(scope, connection);
+                              dialog.current?.close();
+                              focus();
+                            }}
+                          >
+                            {say("Use tested model", "使用已测试的模型")} · {connection.model}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {catalog && catalog.models.length > 6 && (
+                          <label className="filter-model">
+                            <Search size={14} />
+                            <input
+                              type="search"
+                              value={query}
+                              placeholder={say("Search models", "搜索模型")}
+                              aria-label={say("Search models", "搜索模型")}
+                              onChange={(e) => setQuery(e.target.value)}
+                            />
+                          </label>
+                        )}
+                        <div role="menu" aria-label={connection.provider}>
+                          {visible.map((m) => {
+                            const checked = inUse && selected?.model === m.model;
+                            return (
+                              <button
+                                type="button"
+                                role="menuitemradio"
+                                key={m.model}
+                                aria-checked={checked}
+                                disabled={!!busy}
+                                onClick={() => select(m.model, connection)}
+                              >
+                                <ProviderIcon provider={connection.provider} size={14} />
+                                <span>{m.model}</span>
+                                {checked && <Check size={15} />}
+                              </button>
+                            );
+                          })}
+                          {!visible.length && <small>{say("No matches", "没有匹配的模型")}</small>}
+                        </div>
+                      </>
+                    ))}
+                </div>
+              );
+            })}
+            {offline.map((profile) => (
+              <button
+                type="button"
+                className="provider-toggle"
+                key={profile.provider}
+                onClick={() => manage(profile.provider)}
+              >
+                <ProviderIcon provider={profile.provider} />
+                <strong>{profile.provider}</strong>
+                <span>{say("Reconnect", "重新连接")}</span>
+                <ChevronRight size={14} />
+              </button>
+            ))}
+            {(current?.fast || current?.effort) && (
+              <small>
+                {say("Switching resets thinking and fast mode", "切换后恢复自动思考并关闭加速")}
+              </small>
+            )}
+            <footer>
+              <button type="button" onClick={() => manage()}>
+                <Settings2 size={15} />
+                {active ? say("Manage providers…", "管理服务商…") : say("Connect a model…", "连接模型…")}
+              </button>
+            </footer>
+          </div>
+        )}
       </dialog>
-      {!choices.missing && selected && entry && entry.efforts.length > 0 && (
-        <Select
-          size="compact"
-          className="effort-pill"
-          ariaLabel={say("Thinking effort", "思考程度")}
-          disabled={!!busy || choices.status !== "idle" || choices.expired}
-          value={selected.effort ?? "auto"}
-          options={[
-            {
-              value: "auto",
-              label: say("Think: Auto", "思考：自动"),
-              icon: <Brain size={13} aria-hidden="true" />,
-            },
-            ...entry.efforts.map((value) => ({
-              value,
-              label: `${say("Think", "思考")}：${say(...levels[value])}`,
-              icon: <Brain size={13} aria-hidden="true" />,
-            })),
-          ]}
-          onChange={(val) => {
-            choices.choose(scope, {
-              ...selected,
-              effort: entry.efforts.find((item) => item === val),
-            });
-            focus();
-          }}
-        />
-      )}
-      {!choices.missing && selected && entry && (
-        <ModelOptions
-          key={scope + active?.session + selected.revision + selected.model}
-          current={selected}
-          scope={scope}
-          entry={entry}
-          focus={focus}
-          disabled={!!busy || choices.status !== "idle" || choices.expired}
-        />
-      )}
     </>
   );
 }
@@ -359,145 +379,117 @@ function ModelOptions({
   scope,
   current,
   entry,
-  focus,
+  title,
+  back,
+  close,
   disabled,
-}: PickerProps & {
+}: {
+  scope: string;
   current: Selection;
   entry: ModelEntry;
+  title: string;
+  back: () => void;
+  close: () => void;
   disabled: boolean;
 }) {
-  const { local, say, maxTokens, setMaxTokens } = useDesk();
-  const { dialog, trigger, show } = useComposerMenu("left");
+  const { local, say, maxTokens: limit, setMaxTokens } = useDesk();
+  const [maxTokens, setLimit] = useState(() => local.choices.inherited(scope)?.max_tokens ?? limit);
   const [draft, setDraft] = useState(current);
-  const tokenOptions = Array.from(new Set([...TOKEN_PRESETS, maxTokens]))
+  const presets = new Set<number>(TOKEN_PRESETS);
+  if (maxTokens !== "unlimited") presets.add(maxTokens);
+  const tokenOptions = Array.from(presets)
     .sort((a, b) => a - b)
     .map((n) => ({ value: String(n), label: `${n.toLocaleString()} tokens` }));
-  const close = () => dialog.current?.close();
-  const title =
-    entry.fast && entry.efforts.length
-      ? say("Thinking and fast mode", "思考程度与加速")
-      : entry.fast
-        ? say("Fast mode", "加速模式")
-        : say("Thinking", "思考程度");
   const canApply = !disabled && (!draft.fast || draft.confirmed_model === draft.model);
   return (
-    <>
-      <button
-        type="button"
-        className="model-options subtle"
-        ref={trigger}
-        aria-label={title}
-        title={title}
-        aria-haspopup="dialog"
-        disabled={disabled}
-        onClick={() => {
-          setDraft(current);
-          show();
-        }}
-      >
-        <SlidersHorizontal size={14} />
-        {current.effort && <span>{say(...levels[current.effort])}</span>}
-        {current.fast && <Zap size={14} fill="currentColor" aria-label={say("Fast mode", "加速模式")} />}
-      </button>
-      <dialog
-        ref={dialog}
-        className="composer-panel model-panel"
-        aria-label={title}
-        onClose={focus}
-        onClick={(e) => {
-          if (e.target === dialog.current) close();
-        }}
-      >
-        <div>
-          <header>
-            <strong>{title}</strong>
-            <button type="button" className="icon" aria-label={say("Close", "关闭")} onClick={close}>
-              <X size={16} />
-            </button>
-          </header>
-          <small>{current.model}</small>
-          {!!entry.efforts.length ? (
-            <label>
-              {say("Thinking", "思考程度")}
-              <Select
-                size="compact"
-                ariaLabel={say("Thinking", "思考程度")}
-                value={draft.effort ?? "auto"}
-                options={[
-                  { value: "auto", label: say(...levels.auto) },
-                  ...entry.efforts.map((value) => ({ value, label: say(...levels[value]) })),
-                ]}
-                onChange={(val) =>
-                  setDraft({
-                    ...draft,
-                    effort: entry.efforts.find((value) => value === val),
-                  })
-                }
-              />
-            </label>
-          ) : (
-            <small>{say("Uses the model’s default thinking.", "此模型沿用默认思考设置。")}</small>
+    <div>
+      <header>
+        <strong>{title}</strong>
+        <button type="button" className="icon" aria-label={say("Close", "关闭")} onClick={close}>
+          <X size={16} />
+        </button>
+      </header>
+      <small>{current.model}</small>
+      {!!entry.efforts.length ? (
+        <label>
+          {say("Thinking", "思考程度")}
+          <Select
+            size="compact"
+            ariaLabel={say("Thinking", "思考程度")}
+            value={draft.effort ?? "auto"}
+            options={[
+              { value: "auto", label: say(...levels.auto) },
+              ...entry.efforts.map((value) => ({ value, label: say(...levels[value]) })),
+            ]}
+            onChange={(val) =>
+              setDraft({
+                ...draft,
+                effort: entry.efforts.find((value) => value === val),
+              })
+            }
+          />
+        </label>
+      ) : (
+        <small>{say("Uses the model’s default thinking.", "此模型沿用默认思考设置。")}</small>
+      )}
+      <label>
+        {say("Max output", "输出上限")}
+        <Select
+          size="compact"
+          ariaLabel={say("Max output", "输出上限")}
+          value={String(maxTokens)}
+          options={[...tokenOptions, { value: "unlimited", label: say("Unlimited", "无限制") }]}
+          onChange={(val) => setLimit(val === "unlimited" ? val : Number(val))}
+        />
+      </label>
+      {entry.fast && (
+        <label>
+          <span>
+            <Zap size={15} />
+            {say("Fast mode", "加速模式")}
+          </span>
+          <input
+            type="checkbox"
+            checked={draft.fast}
+            onChange={(e) =>
+              setDraft({ ...draft, fast: e.target.checked, confirmed_model: undefined })
+            }
+          />
+        </label>
+      )}
+      {draft.fast && (
+        <label className="cost-consent">
+          <input
+            type="checkbox"
+            checked={draft.confirmed_model === draft.model}
+            onChange={(e) =>
+              setDraft({ ...draft, confirmed_model: e.target.checked ? draft.model : undefined })
+            }
+          />
+          {say(
+            "I accept extra charges for this model in this chat. Standard service may apply if busy.",
+            "我同意此会话使用该模型加速可能产生的额外费用。繁忙时可能回落到标准档。",
           )}
-          <label>
-            {say("Max output", "输出上限")}
-            <Select
-              size="compact"
-              ariaLabel={say("Max output", "输出上限")}
-              value={String(maxTokens)}
-              options={tokenOptions}
-              onChange={(val) => setMaxTokens(Number(val))}
-            />
-          </label>
-          {entry.fast && (
-            <label>
-              <span>
-                <Zap size={15} />
-                {say("Fast mode", "加速模式")}
-              </span>
-              <input
-                type="checkbox"
-                checked={draft.fast}
-                onChange={(e) =>
-                  setDraft({ ...draft, fast: e.target.checked, confirmed_model: undefined })
-                }
-              />
-            </label>
-          )}
-          {draft.fast && (
-            <label className="cost-consent">
-              <input
-                type="checkbox"
-                checked={draft.confirmed_model === draft.model}
-                onChange={(e) =>
-                  setDraft({ ...draft, confirmed_model: e.target.checked ? draft.model : undefined })
-                }
-              />
-              {say(
-                "I accept extra charges for this model in this chat. Standard service may apply if busy.",
-                "我同意此会话使用该模型加速可能产生的额外费用。繁忙时可能回落到标准档。",
-              )}
-            </label>
-          )}
-
-          <footer>
-            <button type="button" className="subtle" onClick={close}>
-              {say("Cancel", "取消")}
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={!canApply}
-              onClick={() => {
-                if (!canApply) return;
-                local.choices.choose(scope, draft);
-                close();
-              }}
-            >
-              {say("Apply to chat", "应用到当前会话")}
-            </button>
-          </footer>
-        </div>
-      </dialog>
-    </>
+        </label>
+      )}
+      <footer>
+        <button type="button" className="subtle" onClick={back}>
+          {say("Cancel", "取消")}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!canApply}
+          onClick={() => {
+            if (!canApply) return;
+            setMaxTokens(maxTokens);
+            local.choices.choose(scope, draft);
+            close();
+          }}
+        >
+          {say("Apply to chat", "应用到当前会话")}
+        </button>
+      </footer>
+    </div>
   );
 }

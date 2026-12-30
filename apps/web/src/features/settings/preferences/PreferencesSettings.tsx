@@ -240,7 +240,7 @@ export function PreferencesSettings() {
                   <span className="badge">
                     {pref.scope_type === "directory"
                       ? say("Directory", "目录")
-                      : isolated ? say("Unlinked", "原归属待核对") : pref.scope_type === "project" ? say("Project", "项目") : say("Workspace", "工作站")}
+                      : isolated ? say("Unlinked", "原归属待核对") : pref.scope_type === "project" ? say("Project", "项目") : say("Legacy shared preference", "历史共享偏好")}
                   </span>{" "}
                   <span className="badge">
                     {pref.status === "active" ? say("Active", "生效中") : say("Paused", "已暂停")}

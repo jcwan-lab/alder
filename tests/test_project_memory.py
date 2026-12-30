@@ -112,7 +112,7 @@ def test_restart_restore_isolation_and_parent_binding(tmp_path: Path) -> None:
             )
             assert match.outcome == expected
         edit = ProjectSave(
-            **project.model_dump(exclude={"profile"}),
+            **project.model_dump(exclude={"profile", "main_conversation_id", "folder_label"}),
             request_id=uuid4().hex,
             profile=ProjectProfile(name="Renamed", template="creator"),
         )

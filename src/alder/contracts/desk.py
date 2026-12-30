@@ -7,6 +7,7 @@ from pydantic import Field, StrictBool, model_validator
 from .base import Contract, Count, Positive
 from .projects import ProjectRef
 from .tasks import Key
+from .work import WorkReference
 
 type DestinationModel = Annotated[
     str, Field(max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")
@@ -119,6 +120,9 @@ class QuotedTurn(Contract):
 
 
 class Review(Contract):
+    work: WorkReference | None = None
+    task_conversation: Key | None = None
+    project_tools: Literal["en", "zh"] | None = None
     auto_grant: Key | None = None
     private_turn: StrictBool = False
     endpoint: str = Field(min_length=1, max_length=150)
@@ -131,6 +135,28 @@ class Review(Contract):
 
     @model_validator(mode="after")
     def scope(self) -> Self:
+        if self.work and (
+            not self.project
+            or self.epoch is None
+            or not self.private_turn
+            or self.project_tools
+            or self.task_conversation
+            or self.auto_grant
+            or self.recent
+            or self.notes
+            or self.sources
+        ):
+            raise ValueError("Work references require a separate project turn")
+        if self.task_conversation and not self.project_tools:
+            raise ValueError("Task proposals require project tools")
+        if self.project_tools and (
+            not self.project
+            or self.epoch is None
+            or self.private_turn
+            or self.notes
+            or self.sources
+        ):
+            raise ValueError("Project tools require a dedicated reviewed project turn")
         if self.auto_grant and (self.sources or self.notes or self.private_turn):
             raise ValueError("Separate manual and automatic sources")
         if (self.sources or self.notes or self.auto_grant) and (

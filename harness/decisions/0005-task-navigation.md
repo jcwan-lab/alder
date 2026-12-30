@@ -18,4 +18,4 @@
 - 每个阶段单独分配地址便于直接链接，却要在恢复、回退和旧通知中反复处理地址与业务状态的冲突。
 - 内存路由保持 Tauri 资源地址稳定，代价是引入路由依赖，进程退出后需要从可信任务记录重新定位。首版不建立多标签路由和多份审批状态。
 
-实现参见[模块分工](../architecture/desktop-modules.md)、[页面与返回规则](../architecture/desktop-navigation.md)和[任务服务计划](../plan/release_1.0.0/skeleton.md)。
+实现参见[模块分工](../architecture/desktop-modules.md)、[页面与返回规则](../architecture/desktop-navigation.md)和[任务服务计划](../workflows/baseline/skeleton.md)。

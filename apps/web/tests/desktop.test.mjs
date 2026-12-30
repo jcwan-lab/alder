@@ -93,3 +93,14 @@ test("model preferences are provider scoped and revalidated without paid authori
   assert.deepEqual(restored.valid, { revision: "new", effort: "low", fast: false, model: "valid" });
   assert.equal(restored.gone.revision, "");
 });
+
+test("unaccepted proposal bodies and update handles stay out of desktop history", () => {
+  const state = appendTurn(fixture(), "W1chat", {
+    user: ["Write", "写一份计划"], answer: ["Ready", "可预览"], phase: "answered", retained: true,
+    panel: { stop: "proposal", candidate: { request_id: "request-secret", target: { artifact_id: "private-id" },
+      document: { content: { text: "private-body" } } } },
+  }, "W1");
+  const archived = archive(state);
+  assert.doesNotMatch(JSON.stringify(archived), /private-body|request-secret|private-id/);
+  assert.equal(restart(state).chats.find((chat) => chat.id === "W1chat").turns.at(-1).answer[0], "Ready");
+});

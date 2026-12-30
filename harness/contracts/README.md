@@ -1,15 +1,29 @@
 # 接口与交换格式
 
+新路线优先核对[双模型默认值](../plan/model-defaults.md)、[Session 引用与交接](../architecture/workflow-session.md)。现有字段和旧里程碑用于迁移回归。
+
 改字段前核对[Python 契约](../../src/alder/contracts/)、[桌面 IPC](../../apps/web/src/core/ipc/)、已保存数据和测试夹具。LangChain 消息和 LangGraph 快照留在适配层。
 
 | 要查什么 | 契约与实现边界 |
 | --- | --- |
-| 项目与文件 | [工作站注册](workspace.md)已支持只读接入。[项目写回与恢复](project-files.md)仍在规划中 |
-| 记忆与身份 | [建议、冲突和确认](memory.md) · [项目隔离与旧数据迁移](../plan/release_1.1.0/README.md) |
+| 重启与消息来源 | `restore_connection` 只重连已保存的服务商，`background.restore` 核验项目快照。[接收器](../../apps/web/src-tauri/src/feishu_personal/sources.rs)从本机读取检查点，`personal_sources.restore` 不接受前端自定起点。工作流 `source` 为可选定位信息，`original` 仅返回当前接收范围内匹配的消息。 |
+| 常驻设置 | [轮询命令](../../apps/web/src-tauri/src/feishu_personal/polling.rs) `feishu_polling` 支持 `read` 和 `set`，秒数限 5、10、20、30、60。设置不会授予接收权限。[日预算](../../src/alder/contracts/coordinator.py) 的 `calls` 和 `tokens` 分别接受原范围内的整数或显式 `"unlimited"`，后者仍记账。 |
+| 1.0.1 M6 消息分析 | [项目绑定](../../apps/web/src/features/settings/FeishuSources.tsx) · [关注范围与轮询](../../apps/web/src-tauri/src/feishu_personal/sources.rs) · [授权与回执](../../src/alder/contracts/feishu.py) · [证据校验](../../apps/sidecar/services/feishu_intent.py) · [分配与修订](../../apps/sidecar/services/feishu_routing.py) |
+| 1.0.1 M6 常驻消息 | [消息页](../../apps/web/src/features/messages/MessagesView.tsx) · [前端请求](../../apps/web/src/core/ipc/feishuPersonal.ts) · [桌面校验](../../apps/web/src-tauri/src/sidecar/feishu.rs) · [路由](../../apps/sidecar/services/feishu_routing.py)。只有 `personal_sources.messages` 可按当前授权读取原文，内部 `inbox` 每页最多六条。每个关注项 `drive` 默认关闭，可按版本与索引实时切换。`create_workflow` 仅接收版本、索引、事件键与项目键，回查内存原文并核权 |
+| 1.0.1 M5 飞书接收范围 | [设置页](../../apps/web/src/features/settings/FeishuSources.tsx) · [接收命令](../../apps/web/src-tauri/src/feishu_personal/sources.rs) · [个人范围](../../src/alder/contracts/feishu.py) · [收件箱](../../apps/sidecar/services/feishu.py)。每群保存 `trigger`，取值 `mention`、`mention_or_name`（默认）或 `smart`。修改按关注列表版本与索引校验，接收中拒绝修改。`follow_self` 只接收关注列表版本，桌面端用当前账号解析自聊，向界面返回位置 `self_index`。启动时的 `include_self` 默认关闭，不持久化。仅开启时允许一条本人私聊进入接收范围 |
+| 1.0.1 M5 飞书个人账号 | [连接页](../../apps/web/src/features/settings/PersonalFeishu.tsx) · [前端契约](../../apps/web/src/core/ipc/feishuPersonal.ts) · [桌面命令](../../apps/web/src-tauri/src/feishu_personal/mod.rs) · [响应校验](../../apps/web/src-tauri/src/feishu_personal/wire.rs) |
+| 1.0.1 M4 工作流引用 | [预览与删除请求](../../src/alder/contracts/work.py) · [Review.work](../../src/alder/contracts/desk.py) · [发送校验](../../apps/sidecar/services/work_context.py) · [引用卡](../../apps/web/src/features/workbench/WorkReference.tsx) |
+| 1.0.1 M3 项目事项 | [Python 请求与记录](../../src/alder/contracts/work.py) · [Rust 校验](../../apps/web/src-tauri/src/sidecar/work.rs) · [前端请求](../../apps/web/src/core/ipc/work.ts) · [任务调度](../../apps/sidecar/services/work.py) |
+| 1.0.1 M2 管家 | [Python 请求与回执](../../src/alder/contracts/coordinator.py) · [Rust 校验](../../apps/web/src-tauri/src/sidecar/coordinator.rs) · [前端请求](../../apps/web/src/core/ipc/coordinator.ts) · [使用范围](../plan/model-defaults.md) |
+| 项目工具 | [只读工具和任务提案](tool-calling.md) · [循环与授权](../architecture/tool-calling.md) |
+| 旧版项目数据 | [成果数据保留规则](artifacts.md) |
+| 项目与文件 | [工作站注册](workspace.md)已支持只读接入。[项目写回与恢复](project-files.md)未排期 |
+| 记忆与身份 | [建议、冲突和确认](memory.md) · [旧版工作站验收](../workflows/baseline/acceptance.md) |
+| 上下文压缩（候选） | [模型请求、策略选择、覆盖与回退](context-compaction.md) · [网关计量](model-gateway.md) |
 | 模型选择 | [目录、能力、选择版本和回执](model-gateway.md)中的目录、单轮选择与回执已接入聊天 |
 | 本轮模型输入 | [资料改选与问题失效](context-guidance.md) · [窗口选择](../architecture/context-engineering.md) · [预算、缓存与续接](model-gateway.md)均为规划 |
-| 研究与任务 | 当前用 [M4 任务协议](../plan/release_1.0.0/m4-tasks.md)。[证据与报告](research.md)、[方法包与质量检查](skill-workflow.md)见设计稿 |
-| 文件审批与撤销 | [字段说明](../plan/release_1.0.0/contracts.md) · [桌面类型](../../apps/web/src/core/types/organizing.ts) · [审批示例](../plan/release_1.0.0/m1.md) · [Sandbox 授权与恢复](sandbox.md) |
+| 研究与任务 | 当前用 [M4 任务协议](../workflows/baseline/m4-tasks.md)。[证据与报告](research.md)、[方法包与质量检查](skill-workflow.md)见设计稿 |
+| 文件审批与撤销 | [字段说明](../workflows/baseline/contracts.md) · [桌面类型](../../apps/web/src/core/types/organizing.ts) · [审批示例](../workflows/baseline/m1.md) · [Sandbox 授权与恢复](sandbox.md) |
 
 ## 当前 IPC v1
 
@@ -17,7 +31,7 @@ React 通过 `invoke("health")` 调用 Rust，不接收程序路径、脚本或�
 
 ```jsonl
 {"protocol":1,"id":1,"command":"health"}
-{"protocol":1,"id":1,"result":{"status":"ok","version":"1.1.0","database_backend":"sqlite"}}
+{"protocol":1,"id":1,"result":{"status":"ok","version":"1.0.1","database_backend":"sqlite"}}
 ```
 
 [协议模型](../../apps/sidecar/protocol.py) 禁止未知字段、非法版本和非正整数 ID。输入非法时返回 `invalid_request`，不回显输入。超长时返回 `frame_too_large` 并退出。SQLite 探针失败返回 `unavailable`。[Rust](../../apps/web/src-tauri/src/sidecar.rs) 仅接收编号、版本和结果匹配的响应，60 秒超时或协议异常后关闭子进程，下一次显式请求才新建。仅允许协议帧写 stdout。UI 语言与外观偏好只保存在本机 WebView，不改变协议字段或错误码。
@@ -42,20 +56,24 @@ M2.1 起，[原生配置管理](../../apps/web/src-tauri/src/profiles.rs)通过�
 
 桌面 `test_connection` 接收服务商、地址、模型名和可选的 `api_key`、`use_saved`、`remember`。四家云端连接都必须有密钥并在每次连接时明确传入 `cloud_consent=true`。Rust 在转交请求前核对授权和地址，授权不写入钥匙串。使用已有密钥时，三项配置必须完全一致且不能另传密钥，否则拒绝。显式保存只在探针通过后执行。配置失配返回 `profile_changed`，钥匙串错误返回 `credential_unavailable`。写入失败时断开，不改用明文存储。
 
-[会话请求](../../apps/sidecar/protocol.py)按 `command` 区分载荷，未声明字段被拒绝。[会话服务](../../apps/sidecar/services/conversations.py)按管道隔离。详细调用过程见[本机纯文本会话](../plan/release_1.0.0/m3-chat.md)。
+[会话请求](../../apps/sidecar/protocol.py)按 `command` 区分载荷，未声明字段被拒绝。[会话服务](../../apps/sidecar/services/conversations.py)按管道隔离。详细调用过程见[本机纯文本会话](../workflows/baseline/m3-chat.md)。
 
 | 命令 | 请求载荷 | 成功应答 |
 | --- | --- | --- |
 | `test_connection` | `provider`、`endpoint`、`model` 和可选 `api_key`，通过私有管道交给 Sidecar。默认限回环地址，四家云端服务各自只允许[指定 HTTPS 端点](../../src/alder/contracts/settings.py)并要求密钥 | 固定探针成功后返回新 `session` |
 | `list_models` | `session`，仅限指定的已授权云端或本机连接 | `session`、`revision`、`ttl` 和文本模型列表 |
-| `send_message` | `session`、`conversation_id`、`turn`、`text`，可选 `max_tokens`（256–16,384，默认 8,192）；选择保存另带 `request_id`，编辑器单次调用使用 `one_shot=true`，项目聊天可带 `memory` 绑定。普通与项目聊天可带 `selection` | 流式阶段推送 `chunk` / `thinking` / `step` 帧（经 Tauri `Channel<StreamEvent>`），结束返回原会话 ID、轮次、助手文本和可选 `receipt`、`timing` |
+| `send_message` | `session`、`conversation_id`、`turn`、`text`，可选 `max_tokens`（256–16,384 或 `"unlimited"`，默认 8,192）；选择保存另带 `request_id`，编辑器单次调用使用 `one_shot=true`，项目聊天可带 `memory` 绑定。普通与项目聊天可带 `selection` | 流式阶段推送 `chunk` / `thinking` / `step` 帧（经 Tauri `Channel<StreamEvent>`），结束返回原会话 ID、轮次、助手文本和可选 `receipt`、`timing` |
 | `suggest_memory` | [轮次引用或规则演示](memory.md)，含请求标识、项目、父工作站和修订 | 返回同一请求和项目范围、来源引擎与 0–3 条建议 |
 | `disconnect_provider` | `session`，桌面通过 `disconnect_model({payload: {session}})` 调用 | `disconnected=true`，仅清除此连接的临时上下文 |
 | `disconnect_model` | 无参数的兼容命令 | `disconnected=true`，断开全部连接 |
 
 [回复计时](../../src/alder/contracts/model_options.py)的 `completed_at_ms` 是完成时刻的 Unix 毫秒数，`elapsed_ms` 用单调时钟测量上下文组装至获得回复的耗时，同时可记录 `truncated`、`truncated_in_thought` 与本轮生效的 `max_tokens`。单次编辑器请求不计时。仅在用户选择保存问答时将时间与回答一起写入 SQLite。重试已完成的请求复用原时间，兼容缺少计时的旧消息。
 
-**流式推送与思考隐私**　普通与项目聊天通过 Sidecar 流式 NDJSON 帧（`StreamChunk`、`StreamThinking`、`StreamStep`）与 Tauri 2 `Channel<StreamEvent>` 实时推送，并按帧重置空闲超时。流式回复与思考文本经过滑动窗口密钥防泄露检测。思考过程原文仅用于当前界面实时展示时间线，**归档（`desktop.json`）与 SQLite 均不落盘，也不回灌后续模型历史**。交互式对话不注入 ALDER 助手人设 `SystemMessage`，多轮历史以原生 user/assistant 消息对发送，参考资料用中立 `<references>` 附于当轮用户消息。
+**流式推送与思考隐私**　普通会话、项目会话和引用工作流的追问通过 Sidecar 流式 NDJSON 帧（`StreamChunk`、`StreamThinking`、`StreamStep`）与 Tauri 2 `Channel<StreamEvent>` 实时推送，并按帧重置空闲超时。流式回复与思考文本经过滑动窗口密钥防泄露检测。思考过程原文仅用于当前界面实时展示时间线，**归档（`desktop.json`）与 SQLite 均不落盘，也不回灌后续模型历史**。交互式对话不注入 ALDER 助手人设 `SystemMessage`，多轮历史以原生 user/assistant 消息对发送，参考资料用中立 `<references>` 附于当轮用户消息。
+
+[项目工具流](../../apps/sidecar/services/project_stream.py)只向界面推送正文、思考片段和阶段。模型先输出文字再请求工具时，`step: "reset"` 清除本轮临时展示，工具参数和签名留在本机服务。收到完整结束信号并校验整组调用后才执行工具。服务商只返回 JSON 时直接使用该响应，不额外发起请求。
+
+[引用工作流](../architecture/workflow-session.md)的追问在展示分片前核验接收模型、会话与来源授权，完成时再次核验。撤权或取消后丢弃未完成的引用回复，已经展示过的内容无法撤回。用[模拟服务商测试](../../tests/test_project_stream.py)核对首段提前到达、工具分片、取消和撤权。
 
 编辑器使用可选布尔字段 `one_shot`，默认关闭。开启时仅允许 `turn=1` 且没有保存请求 ID。沿用连接检查、文本长度和应答关联校验。Sidecar 不读取、不推进任何会话，不占用会话名额，也不持久化。即使复用既有会话标识，单次内部调用也只接收对应任务指令和本次请求。
 
@@ -65,11 +83,11 @@ M2.1 起，[原生配置管理](../../apps/web/src-tauri/src/profiles.rs)通过�
 
 ## M2 本机只读工具
 
-[文件引用和返回边界](../plan/release_1.0.0/m2.md)只用于当前巡检。目录返回 `DirectoryPage`，哈希比较返回 `HashResult`，片段抽读返回 `Snippet`。模型参数经 Pydantic 拒绝额外字段。服务内部保留原始相对路径，工具只接受当前巡检已返回的文件引用。三者都未注册为桌面命令。
+[文件引用和返回边界](../workflows/baseline/m2.md)只用于当前巡检。目录返回 `DirectoryPage`，哈希比较返回 `HashResult`，片段抽读返回 `Snippet`。模型参数经 Pydantic 拒绝额外字段。服务内部保留原始相对路径，工具只接受当前巡检已返回的文件引用。三者都未注册为桌面命令。
 
 ## 会话与任务的新增边界（M4）
 
-按[会话协议](../plan/release_1.0.0/skeleton.md)，Sidecar 会话服务向桌面提供 `ConversationSnapshot` 与有序 `Message`。任务服务提供 `DecisionPoint` 和 `RunSnapshot`。会话引用任务，任务引用发起消息，选择与审批使用不同命令和版本。普通问答无需任务记录。当前落地类型为 [HistoryPage 和 FileSnapshot](../../src/alder/contracts/filing.py)。新增命令和恢复规则以[M4 文件分支](../plan/release_1.0.0/m4-filing.md)为准。
+按[会话协议](../workflows/baseline/skeleton.md)，Sidecar 会话服务向桌面提供 `ConversationSnapshot` 与有序 `Message`。任务服务提供 `DecisionPoint` 和 `RunSnapshot`。会话引用任务，任务引用发起消息，选择与审批使用不同命令和版本。普通问答无需任务记录。当前落地类型为 [HistoryPage 和 FileSnapshot](../../src/alder/contracts/filing.py)。新增命令和恢复规则以[M4 文件分支](../workflows/baseline/m4-filing.md)为准。
 
 ## 核心契约与计划中的消费者
 
@@ -83,7 +101,7 @@ M2.1 起，[原生配置管理](../../apps/web/src-tauri/src/profiles.rs)通过�
 
 ## 后续版本的接口边界
 
-[项目成果](artifacts.md)按版本引用，导出与修改原件各自审批。[自定义技能与 MCP 候选](../plan/candidate_methods/README.md)需要来源、能力清单与调用授权。[系统集成](../plan/release_1.3.0/README.md)沿用已有任务 ID 和审批版本。[建议](../plan/release_1.4.0/README.md)与[工作续接](../plan/release_1.5.0/README.md)分别记录触发条件和证据来源。以上均为规划，不扩充首版文件任务的枚举。
+[工作流 Session](../architecture/workflow-session.md)说明项目归属、会话映射和外部交接。旧系统集成、提醒与本地文件变更方案见[历史验证资料](../workflows/baseline/README.md)。
 
 ## 契约变更核对顺序
 

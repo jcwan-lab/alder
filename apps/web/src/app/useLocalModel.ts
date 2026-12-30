@@ -1,10 +1,15 @@
+import { chatError } from "../core/chatError";
 import { desktop } from "../core/ipc/sample";
-import { deskAction } from "../core/ipc/desk";
-import { isCloud } from "../core/localModel";
+import { deskAction, binding } from "../core/ipc/desk";
+import type { Project } from "../core/preview/research";
+import { personalSources } from "../core/ipc/feishuPersonal";
+import { isCloud, modelEndpoint } from "../core/localModel";
+import { useModes } from "./useModes";
 import { useModelChoices, type Connection } from "./useModelChoices";
 import { useEffect, useRef, useState } from "react";
 import {
   connectModel,
+  restoreConnection,
   listProfiles,
   type SavedProfile,
   disconnectModel,
@@ -21,7 +26,10 @@ import type { Copy } from "../core/preview/workspace";
 type Cursor = { id: string; turn: number };
 type Operation = "connect" | "disconnect" | "send";
 
-export function useLocalModel() {
+export function useLocalModel(ready: boolean, projects: Project[]) {
+  const attempted = useRef(false);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreIssue, setRestoreIssue] = useState<"model" | "feishu">();
   const [connections, setConnections] = useState<Connection[]>([]);
   const [profiles, setProfiles] = useState<SavedProfile[]>([]);
   const [loadingProfiles, setLoadingProfiles] = useState(desktop);
@@ -45,7 +53,8 @@ export function useLocalModel() {
       mounted = false;
     };
   }, []);
-  const choices = useModelChoices(connections);
+  const modes = useModes();
+  const choices = useModelChoices(connections, modes);
   const { active } = choices;
   const [busy, setBusy] = useState<Operation>();
   const [problem, setProblem] = useState<Copy>();
@@ -112,6 +121,10 @@ export function useLocalModel() {
           ...old.filter((c) => c.provider !== config.provider),
         ]);
       } else if (target) {
+        const state = modes.state;
+        if (state?.background?.provider === target.provider && (state.resume || state.status !== "off")) {
+          await modes.request({ op: "disable", revision: state.background_revision });
+        }
         await disconnectModel(target.session);
         remove(target);
       }
@@ -146,10 +159,62 @@ export function useLocalModel() {
     }
   }
 
+  // Run once after local projects and profiles have loaded. Never expand "all" to
+  // cover projects added since the last explicit authorization.
+  useEffect(() => {
+    const state = modes.state;
+    if (!desktop || attempted.current || !ready || loadingProfiles || !state || modes.failed) return;
+    attempted.current = true;
+    const { background: model, resume } = state;
+    if (!resume || !model || state.status !== "off") return;
+    const profile = profiles.find(p => p.provider === model.provider && p.model === resume.profile &&
+      modelEndpoint(p.endpoint) === model.endpoint && (!isCloud(p.provider) || p.has_key));
+    const scope = projects.map(binding);
+    if (!profile || !resume.projects.every(p => scope.some(s => s?.project_id === p.project_id &&
+        s.station_id === p.station_id && s.revision === p.revision)) ||
+        connections.length || !begin("connect")) {
+      setRestoreIssue("model");
+      return;
+    }
+    setRestoring(true);
+    const gen = ++generation.current;
+    void (async () => {
+      const { provider, endpoint, model: base } = profile;
+      let session: string | undefined;
+      let connected = false;
+      try {
+        const result = await restoreConnection({ provider, endpoint, model: base,
+          cloud_consent: isCloud(provider), remember: false, use_saved: true });
+        session = result.session;
+        const catalog = await choices.refresh(session);
+        if (!catalog || generation.current !== gen) throw Error("catalog");
+        const active = await modes.request({
+          op: "background", restore: true, profile: base, session, catalog: catalog.revision,
+          model: model.model, effort: model.effort ?? undefined, max_tokens: model.max_tokens,
+          projects: resume.projects, budget: state.budget, revision: state.background_revision,
+        });
+        connected = true;
+        choices.setDefaultEffort(profile.effort, session);
+        setConnections([{ provider, endpoint, model: base, session, usesProfile: true }]);
+        if (active.status === "ready") {
+          await personalSources({ op: "restore", projects: active.projects,
+            revision: active.background_revision, model: model.model, endpoint: model.endpoint });
+        }
+      } catch {
+        if (session && !connected) await disconnectModel(session).catch(() => {});
+        setRestoreIssue(connected ? "feishu" : "model");
+      } finally {
+        modes.refresh();
+        setRestoring(false);
+        finish(gen);
+      }
+    })();
+  }, [ready, loadingProfiles, modes.state, modes.failed, profiles, projects]);
+
   function ask(
     chatId: string,
     text: string,
-    done: (answer: Copy, failed: boolean, turn?: number, receipt?: Receipt, timing?: ReplyTiming) => void,
+    done: (answer: Copy, failed: boolean, turn?: number, receipt?: Receipt, timing?: ReplyTiming, panel?:import("../core/preview/projectActions").ProjectPanel) => void,
     options: ChatOptions = {},
     onStream?: (event: StreamEvent) => void,
   ) {
@@ -185,38 +250,11 @@ export function useLocalModel() {
           if (pending.current.get(chatId) !== stop) return;
           if (!options.one_shot)
             conversations.current.set(cursorKey, { id: cursor.id, turn: result.turn });
-          done([result.text, result.text], false, result.turn, result.receipt, result.timing);
+          done([result.text, result.text], false, result.turn, result.receipt, result.timing, result.panel);
         },
         (reason: unknown) => {
           if (pending.current.get(chatId) !== stop) return;
-          if (reason === "selection_invalid") {
-            done(
-              ["Refresh the model list and review your selection.", "请刷新模型列表，重新核对本轮选择。"],
-              true,
-            );
-            return;
-          }
-          const error: Copy =
-            reason === "session_expired"
-              ? ["Reconnect to continue.", "连接已失效，请重新连接。"]
-              : reason === "busy"
-                ? ["Two requests are active. Try again shortly.", "正在处理其他请求，请稍后重试。"]
-                : reason === "plan_conflict" || reason === "run_conflict"
-                  ? [
-                      "Context changed. Review references and retry.",
-                      "项目资料或权限已变化，请重新核对本次参考后重试。",
-                    ]
-                  : reason === "invalid_request" ||
-                      reason === "frame_too_large" ||
-                      reason === "unavailable"
-                    ? [
-                        "Request unavailable. Check your input and reduce references.",
-                        "请求未完成，请检查输入或减少参考内容后重试。",
-                      ]
-                    : [
-                        "No model reply. Check your connection and quota, then try again.",
-                        "模型没有返回可用内容。请检查连接和配额后重试。",
-                      ];
+          const error = chatError(reason);
           if (reason === "session_expired") {
             owners.current.delete(chatId);
             remove(active);
@@ -253,6 +291,11 @@ export function useLocalModel() {
     configure,
     ask,
     choices,
+    modes: { ...modes, restoring, restoreIssue, clearRestoreIssue: () => setRestoreIssue(undefined) },
     availableHistory,
+    forget(id: string) {
+      for (const key of conversations.current.keys())
+        if (key.endsWith(":" + id)) conversations.current.delete(key);
+    },
   };
 }

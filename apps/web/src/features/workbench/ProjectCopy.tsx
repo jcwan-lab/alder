@@ -7,7 +7,7 @@ import { choiceKey } from "../../app/useModelChoices";
 import type { Chat } from "../../core/preview/workspace";
 
 export function ProjectCopy({ chat }: { chat: Chat }) {
-  const { say, label, projects, stations, projectDrafts } = useDesk();
+  const { say, label, projects, projectDrafts } = useDesk();
   const panel = useRef<HTMLDialogElement>(null);
   const [project, setProject] = useState("");
   const [count, setCount] = useState(1);
@@ -32,7 +32,7 @@ export function ProjectCopy({ chat }: { chat: Chat }) {
         label(t.answer),
     )
     .join("\n\n");
-  const dest = choiceKey(undefined, project);
+  const dest = choiceKey(projects.find(p => p.id === project)?.mainConversationId, project);
   const combined = [projectDrafts.current.get(dest), preview].filter(Boolean).join("\n\n");
   return (
     <>
@@ -56,7 +56,7 @@ export function ProjectCopy({ chat }: { chat: Chat }) {
               { value: "", label: say("Choose project", "选择项目") },
               ...projects.map((p) => ({
                 value: p.id,
-                label: `${stations.find((s) => s.id === p.stationId)?.name ?? ""} · ${p.name}`,
+                label: `${p.name} · ${p.id.slice(0, 8)}`,
                 meta: p.id.slice(0, 6),
               })),
             ]}

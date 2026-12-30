@@ -2,13 +2,15 @@ from alder.tools.redactor import LocalRedactor
 
 PHONE = "138" + "0" * 8
 OTHER_PHONE = "139" + "0" * 8
+# Unassigned region, valid date. X is the valid check digit for this fixture.
+ID_PREFIX = "000000" + "20000101" + "003"
 
 
 def test_sensitive_types_and_stable_local_counts() -> None:
     redactor = LocalRedactor()
     sample = (
         f"Hotel 2026-12-06 85.00 {PHONE} {PHONE} test@example.invalid "
-        "0000000000000018 00000020000101003X 税号：00000000TEST000001"
+        f"{'0' * 14}18 {ID_PREFIX}X 税号：00000000TEST000001"
     )
     result = redactor.redact(sample)
     assert result.text == (
@@ -27,7 +29,7 @@ def test_sensitive_types_and_stable_local_counts() -> None:
 
 
 def test_checksums_and_numeric_boundaries() -> None:
-    text = f"0000000000000019 000000200001010031 2026{PHONE}00000 2026-12-01 19.95"
+    text = f"{'0' * 14}19 {ID_PREFIX}0 2026{PHONE}00000 2026-12-01 19.95"
     assert LocalRedactor().redact(text).text == text
 
 

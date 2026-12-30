@@ -52,6 +52,8 @@ def test_provider_catalog_isolation_and_refresh(monkeypatch: pytest.MonkeyPatch)
                 selection=Selection(revision=revision, model="org/model:7b"),
             )
 
+        renewed = pool.get(first).discover(first, renew=fresh.revision)
+        assert renewed.revision == fresh.revision
         for revision in (original.revision, other.revision):
             with pytest.raises(SelectionInvalid):
                 pool.get(first).send(request(revision))

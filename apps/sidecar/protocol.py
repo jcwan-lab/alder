@@ -5,7 +5,11 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, TypeAdapter
 
 from alder.contracts.base import Contract
+from alder.contracts.coordinator import Request as CoordinatorQuery
+from alder.contracts.coordinator import State as CoordinatorState
 from alder.contracts.desk import DeskRequest, DeskResult
+from alder.contracts.feishu import Request as FeishuQuery
+from alder.contracts.feishu import State as FeishuState
 from alder.contracts.filing import (
     Approval,
     ConversationRef,
@@ -55,6 +59,9 @@ from alder.contracts.tasks import (
     StartRun,
     Subscription,
 )
+from alder.contracts.work import Page as WorkPage
+from alder.contracts.work import ReferenceErrorCode
+from alder.contracts.work import Request as WorkQuery
 from alder.contracts.workspaces import (
     FolderPreview,
     WorkspacePage,
@@ -63,7 +70,13 @@ from alder.contracts.workspaces import (
     WorkspaceRef,
     WorkspaceSave,
 )
-from apps.sidecar.schemas.conversations import Answer, Connected, Disconnected, SendMessage
+from apps.sidecar.schemas.conversations import (
+    Answer,
+    ChatError,
+    Connected,
+    Disconnected,
+    SendMessage,
+)
 
 MAX_FRAME = 256 * 1024
 RequestId = Annotated[int, Field(strict=True, ge=1, le=9007199254740991)]
@@ -79,10 +92,14 @@ class RoutingHeader(BaseModel):
         "disconnect_model",
         "disconnect_provider",
         "test_connection",
+        "restore_connection",
         "read_profile",
         "write_profile",
         "list_models",
         "send_message",
+        "coordinate",
+        "feishu",
+        "work_sessions",
         "start_run",
         "get_run",
         "list_runs",
@@ -134,7 +151,7 @@ class SimpleRequest(Envelope):
 
 
 class ConnectRequest(Envelope):
-    command: Literal["test_connection"]
+    command: Literal["test_connection", "restore_connection"]
     payload: ChatModelConfig
 
 
@@ -347,8 +364,26 @@ class ResolveMemoryRequest(Envelope):
     payload: MemoryDecision
 
 
+class WorkRequest(Envelope):
+    command: Literal["work_sessions"]
+    payload: WorkQuery
+
+
+class FeishuRequest(Envelope):
+    command: Literal["feishu"]
+    payload: FeishuQuery
+
+
+class CoordinatorRequest(Envelope):
+    command: Literal["coordinate"]
+    payload: CoordinatorQuery
+
+
 TaskRequest = (
-    ReadProfileRequest
+    WorkRequest
+    | FeishuRequest
+    | CoordinatorRequest
+    | ReadProfileRequest
     | WriteProfileRequest
     | StartRunRequest
     | GetRunRequest
@@ -400,7 +435,7 @@ Request = TypeAdapter(
 
 class Health(Contract):
     status: Literal["ok"] = "ok"
-    version: str = "1.1.0"
+    version: str = "1.0.1"
     database_backend: Literal["sqlite"] = "sqlite"
 
 
@@ -409,6 +444,9 @@ class Reply(Contract):
     id: RequestId
     result: (
         Health
+        | FeishuState
+        | CoordinatorState
+        | WorkPage
         | ProfileState
         | SampleReport
         | ModelCatalog
@@ -461,22 +499,25 @@ class StreamStep(Contract):
     protocol: Literal[1] = 1
     id: RequestId
     event: Literal["step"] = "step"
-    step: Literal["workspace_search", "thinking", "answering"]
+    step: Literal["workspace_search", "thinking", "answering", "reset"]
 
 
 class Failure(Contract):
     protocol: Literal[1] = 1
     id: RequestId | None = None
-    error: Literal[
-        "invalid_request",
-        "unavailable",
-        "frame_too_large",
-        "model_unavailable",
-        "selection_invalid",
-        "catalog_denied",
-        "catalog_limited",
-        "session_expired",
-        "run_conflict",
-        "plan_conflict",
-        "busy",
-    ]
+    error: (
+        ChatError
+        | ReferenceErrorCode
+        | Literal[
+            "invalid_request",
+            "unavailable",
+            "frame_too_large",
+            "selection_invalid",
+            "catalog_denied",
+            "catalog_limited",
+            "session_expired",
+            "run_conflict",
+            "plan_conflict",
+            "busy",
+        ]
+    )

@@ -81,7 +81,7 @@ class Workspaces:
             label = Path(root.path).name
             if not label.strip() or any(ord(c) < 32 for c in label):
                 raise Conflict
-            self.store.check_new(root)
+            self.store.check_project_root(root)
             reader = WorkspaceReader(root, lambda: False)
             redactor = LocalRedactor()
             pairs = [_source(reader, doc, redactor) for doc in Document]
@@ -108,6 +108,23 @@ class Workspaces:
             if prior and prior.profile == request.profile:
                 return prior
             raise Conflict
+        self._validate(pick)
+        result = WorkspaceRecord(
+            workspace_id=pick.key, label=Path(pick.root.path).name, profile=request.profile
+        )
+        self.store.create(pick.root, result, allow_search=request.allow_search)
+        self._selection = None
+        return result
+
+    def project_root(self, key: str) -> Root:
+        pick = self._selection
+        if pick is None or pick.key != key:
+            raise Conflict
+        self._validate(pick)
+        self.store.check_project_root(pick.root)
+        return pick.root
+
+    def _validate(self, pick: Selection) -> None:
         if monotonic() >= pick.expires:
             self._selection = None
             raise Conflict
@@ -119,9 +136,3 @@ class Workspaces:
                 raise Conflict
         except (SandboxError, OSError) as exc:
             raise Conflict from exc
-        result = WorkspaceRecord(
-            workspace_id=pick.key, label=Path(pick.root.path).name, profile=request.profile
-        )
-        self.store.create(pick.root, result, allow_search=request.allow_search)
-        self._selection = None
-        return result

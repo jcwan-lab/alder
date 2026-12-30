@@ -1,3 +1,4 @@
+import type { Limit } from "../tokenLimit";
 import type { MemoryBinding } from "./projects";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
@@ -24,7 +25,8 @@ export type ChatOptions = { review?: import("./desk").Review } & (
       selection?: Selection;
       request_id?: string;
       memory?: MemoryBinding;
-      max_tokens?: number;
+      max_tokens?: Limit;
+      chat_revision?: number;
     }
 );
 export type ChatRequest = ChatOptions & {
@@ -39,7 +41,7 @@ export type ReplyTiming = {
   epoch?: number;
   input_estimate?: number;
   output_estimate?: number;
-  max_tokens?: number;
+  max_tokens?: Limit;
   truncated?: boolean;
   truncated_in_thought?: boolean;
   omitted?: number;
@@ -50,6 +52,7 @@ export type ReplyTiming = {
   elapsed_ms: number;
 };
 type Answer = Pick<ChatRequest, "conversation_id" | "turn" | "text"> & {
+  panel?: import("../preview/projectActions").ProjectPanel;
   receipt?: Receipt;
   timing?: ReplyTiming;
 };
@@ -58,8 +61,10 @@ export type StreamStepKind = "workspace_search" | "thinking" | "answering";
 export type StreamEvent =
   | { event: "chunk"; delta: string }
   | { event: "thinking"; delta: string }
-  | { event: "step"; step: StreamStepKind };
+  | { event: "step"; step: StreamStepKind | "reset" };
 
+export const restoreConnection = (payload: ConnectRequest) =>
+  invoke<{ session: string }>("restore_connection", { payload });
 export const connectModel = (payload: ConnectRequest) =>
   invoke<{ session: string }>("test_connection", { payload });
 export const disconnectModel = (session: string) =>
@@ -88,4 +93,5 @@ export type Receipt = {
   actual?: string | null;
   history_turns: number;
 };
-export const listModels = (session: string) => invoke<Catalog>("list_models", { payload: { session } });
+export const listModels = (session: string, renew?: string) =>
+  invoke<Catalog>("list_models", { payload: renew ? { session, renew } : { session } });

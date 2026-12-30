@@ -25,7 +25,7 @@ from .workspaces import _SECRET
 class Pending:
     preview: MemoryPreview
     expires: float
-    station: WorkspaceRecord
+    station: WorkspaceRecord | None
     epoch: int
 
 
@@ -45,21 +45,22 @@ class ProjectMemories:
             project is None
             or project.station_id != draft.station_id
             or project.revision != draft.revision
-            or self.stations.find(draft.station_id) is None
         ):
             raise PlanConflict
         return project
 
     def preview(self, draft: MemoryDraft) -> MemoryPreview:
         project = self.project(draft)
-        station = self.stations.find(draft.station_id)
-        if station is None or _SECRET.search(draft.value):
+        station = (
+            self.stations.find(draft.station_id) if draft.station_id != draft.project_id else None
+        )
+        if (draft.field == "station_guide" and station is None) or _SECRET.search(draft.value):
             raise PlanConflict
         previous = {
             "objective": project.profile.objective,
             "background": project.profile.background,
             "guide": project.profile.guide,
-            "station_guide": station.profile.guide,
+            "station_guide": station.profile.guide if station else None,
         }[draft.field]
         preview = MemoryPreview(**draft.model_dump(), previous=previous, candidate_id=uuid4().hex)
         now = monotonic()

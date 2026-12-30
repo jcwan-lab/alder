@@ -6,9 +6,6 @@ import { destination, scenarios, suggestedFocus, type Focus } from "./fileOrgani
 
 import {
   goals,
-  recommendGoal,
-  suggestedResearch,
-  researchPresetsEnabled,
   type Input,
   type Goal,
   type Project,
@@ -22,7 +19,14 @@ export type ThinkingStep = {
   startedAt: number;
   finishedAt?: number;
 };
+export type WorkSource = { item: string; run: string; number: number };
 export type Turn = {
+  workSource?: WorkSource;
+  manualTools?: boolean;
+  panel?: import("./projectActions.ts").ProjectPanel;
+  // Old local-only queries remain visible in retained conversations.
+  artifactEvent?: { history: true };
+  localProgress?: true;
   privateTurn?:boolean;
   citations?:{path:string;version:string;first:number;last:number}[];
   retained?: boolean;
@@ -34,13 +38,13 @@ export type Turn = {
   thinking?: string;
   steps?: ThinkingStep[];
   runId?: string;
-  research?: "suggested" | "report";
+  research?: "report";
   focus?: Focus;
   model?: string;
   receipt?: import("../ipc/chat.ts").Receipt;
   phase?: "sending" | "answered" | "failed";
 };
-export type Chat = { id: string; projectId?: string; title: Copy; renamed?: boolean; turns: Turn[] };
+export type Chat = { workflow?: WorkSource; id: string; cleared?: number; projectId?: string; title: Copy; renamed?: boolean; turns: Turn[] };
 export type Changes = Record<string, string>;
 export interface Run {
   file?: import("../ipc/filingTypes.ts").FileSnapshot;
@@ -136,20 +140,6 @@ export function filingDemo() {
 }
 
 export function previewTurn(user: Copy, project?: Project): Turn {
-  if (researchPresetsEnabled && suggestedResearch(user[0]))
-    return {
-      user,
-      research: "suggested",
-      answer: recommendGoal(user[0])
-        ? [
-            "I’ve picked a study for this question. Try the sample or paste a table, then review the plan.",
-            "我为这个问题选了一种研究方法。可以先用示例体验，也可以粘贴表格，再核对研究方案。",
-          ]
-        : [
-            "Choose what to compare. Try a sample or paste a table to check the evidence.",
-            "选择想比较的对象，用示例或粘贴数据查看差异和依据。",
-          ],
-    };
   if (project) {
     const template = projectTemplates[project.template ?? "custom"];
     return {
@@ -223,26 +213,24 @@ export function transition(run: Run, status: RunStatus, changes: Changes = {}): 
 }
 
 export type PreviewState = ReturnType<typeof initialWorkspace>;
-export type Study = {
+type Study = {
   retained?: boolean;
   backend?: Snapshot;
-  keep?: boolean;
-  pause?: boolean;
   goal: Goal;
   input: Input;
   projectId?: string;
   chatId?: string;
 };
 
-// A project belongs to the conversation from its first message, even before any study.
+// A conversation keeps its original project, including when restoring old reports.
 export function conversationScope(state: PreviewState, chatId?: string, requested?: string) {
   const chat = state.chats.find((c) => c.id === chatId);
   if (chatId !== undefined && !chat) throw new Error("Unknown conversation");
   if (chat && requested !== undefined && chat.projectId !== requested)
-    throw new Error("Study belongs to a different workspace");
+    throw new Error("Conversation belongs to a different project");
   const projectId = chat?.projectId ?? requested;
   if (projectId !== undefined && !state.projects.some((p) => p.id === projectId))
-    throw new Error("Unknown study scope");
+    throw new Error("Unknown project scope");
   return projectId;
 }
 
@@ -285,6 +273,7 @@ export function addStudy(state: PreviewState, study: Study): PreviewState {
     retained: study.retained,
     research: "report",
     runId: id,
+    startedAt: Date.now(),
     answer: study.backend
       ? ["Open the study to check progress and review the evidence.", "打开研究任务查看进度与证据。"]
       : ["Your comparison is ready. Check the source rows.", "对照表已生成，可核对原始记录。"],

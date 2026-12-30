@@ -4,9 +4,6 @@ import type { Snapshot, Metric } from "../ipc/taskTypes.ts";
 import type { Difference } from "./comparisons.ts";
 import type { Copy } from "./workspace.ts";
 
-// Existing reports and running tasks remain readable while new preset launches are paused.
-export const researchPresetsEnabled = false;
-
 export const goals = {
   models: ["Compare AI models", "学术研究 · 模型对比"],
   products: ["Compare companies and products", "公司与竞品分析"],
@@ -17,7 +14,7 @@ export const goals = {
 } as const;
 export type Goal = keyof typeof goals;
 export type Station = ProjectProfile & { id: string; folder?: string };
-export type Project = ProjectProfile & { id: string; stationId: string; revision?: number };
+export type Project = ProjectProfile & { id: string; stationId: string; mainConversationId?: string; folder?: string; revision?: number };
 export type Post = {
   line: number;
   account: Copy;
@@ -68,32 +65,9 @@ export const sample: Input = {
   ),
 };
 
-export const problems = {
-  columns: ["Include the six headers shown above.", "请保留上方六个表头。"],
-  fact: [
-    "Fill all six fields (up to 180 characters each). Use numbers with up to four decimals.",
-    "六列均需填写，每项不超过 180 字符。数值最多 10 位整数、4 位小数。",
-  ],
-  repeated: [
-    "Duplicate subject and metric in the same unit and context.",
-    "同一对象、指标、单位和口径出现重复记录。",
-  ],
-  size: ["Use 1–500 rows and up to 64,000 characters.", "请输入 1 至 500 行作品，最多 64,000 个字符。"],
-  header: [
-    "Include four unique headers: Account, Post ID, Topic, 7-day likes.",
-    "请使用四个不同的表头：账号、作品ID、选题、7天点赞。",
-  ],
-  row: [
-    "Use four nonempty fields of up to 80 characters each.",
-    "请填写四列，每项不能为空或超过 80 个字符。",
-  ],
-  likes: [
-    "Use the whole number of likes after seven days. Leave no blanks.",
-    "请填写发布七天后的点赞数，需为非负整数，不能留空。",
-  ],
-  duplicate: ["Duplicate post ID for this account.", "同一账号的作品 ID 重复。"],
-} as const;
-type Parsed = { input: Input } | { error: keyof typeof problems; line?: number };
+type Parsed =
+  | { input: Input }
+  | { error: "size" | "header" | "row" | "likes" | "duplicate"; line?: number };
 
 // A deliberately small paste format. Never evaluate formulas, load links or read the clipboard.
 export function parseTable(text: string): Parsed {
@@ -186,37 +160,6 @@ export function analyze(
   const low = Math.min(...groups.map((g) => g.median));
   const high = Math.max(...groups.map((g) => g.median));
   return { groups, peak, topics, low, high };
-}
-
-// A suggestion never starts a job. Only inspect the request, not the table body.
-export function recommendGoal(text: string): Goal | undefined {
-  const line = text.split(/\r?\n/, 1)[0].trim();
-  if (
-    /模型.{0,12}(对比|比较|评测|差异)|(?:比较|对比|评估).{0,12}模型|论文.{0,8}(模型|基准)|compare (?:ai )?models|model benchmark/i.test(
-      line,
-    )
-  )
-    return "models";
-  if (
-    /竞品|竞争对手|(?:公司|产品).{0,8}(?:比较|对比|分析)|compare (?:products|companies)|competitor/i.test(
-      line,
-    )
-  )
-    return "products";
-  if (/行业报告|研报|industry reports?|market reports?/i.test(line)) return "industry";
-  if (/(比较|对比)技术方案|技术.{0,6}(选型|对比)|选技术|technical options|tech stack/i.test(line))
-    return "technology";
-  if (/内容选题|下周拍什么|选题建议|选题实验|what should i post|content ideas/i.test(line)) return "ideas";
-  if (
-    /同行研究|creator research|看看同行|(?:博主|同行|账号).{0,8}(?:对比|表现|分析|流量|打法)|(?:比较|分析|对比).{0,8}(?:博主|同行|账号)|compare (?:creators|accounts)/i.test(
-      line,
-    )
-  )
-    return "peers";
-}
-
-export function suggestedResearch(text: string) {
-  return !!recommendGoal(text) || /深度研究|做个调研|deep research/i.test(text);
 }
 
 export function tableDraft(text: string) {

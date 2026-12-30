@@ -76,6 +76,16 @@ impl Record {
     }
 }
 impl Store {
+    pub(crate) fn has_project_chat(&self, project: &str, id: &str) -> bool {
+        self.read().ok().flatten().is_some_and(|r| {
+            r.data.save
+                && r.data
+                    .chats
+                    .iter()
+                    .any(|c| c["id"] == id && c["projectId"] == project)
+        })
+    }
+
     fn read(&self) -> Result<Option<Record>, &'static str> {
         let path = self.0.join("desktop.json");
         if self.0.is_symlink() || path.is_symlink() {
@@ -178,6 +188,38 @@ mod tests {
                 ..Default::default()
             },
         }
+    }
+    #[test]
+    fn work_context_needs_a_saved_chat_in_the_same_project() {
+        let dir = std::env::temp_dir().join(format!(
+            "alder-chat-scope-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = Store(dir.clone());
+        let mut data = example(0);
+        data.data
+            .chats
+            .push(serde_json::json!({"id":"other","projectId":"red"}));
+        let linked = serde_json::json!({
+            "id": "discussion", "projectId": "red", "turns": [],
+            "title": ["Review", "评审"], "renamed": true,
+            "workflow": {"item": "a".repeat(32), "run": "b".repeat(32), "number": 1}
+        });
+        data.data.chats.push(linked.clone());
+        assert_eq!(store.save(data), Ok(1));
+        assert!(store.has_project_chat("red", "discussion"));
+        assert!(!store.has_project_chat("blue", "discussion"));
+        let mut loaded = store.read().unwrap().unwrap();
+        assert_eq!(loaded.data.chats[1], linked);
+        loaded.data.chats[1]["workflow"]["revision"] = serde_json::json!(1);
+        assert_eq!(store.save(loaded), Err(INVALID));
+        assert!(store.has_project_chat("red", "other"));
+        assert!(!store.has_project_chat("blue", "other"));
+        assert!(!store.has_project_chat("red", "missing"));
+        fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn restart_conflicts_and_bad_files() {

@@ -17,6 +17,7 @@ type Envelope = { version: 1; revision: number; data: DesktopData };
 let revision = 0;
 let writing = false;
 let pending = false;
+const pendingWrites = new Set<() => void>();
 let ready = false;
 let failed = false;
 let data = emptyDesktop();
@@ -81,12 +82,20 @@ async function persist() {
     failure();
   } finally {
     writing = false;
+    pendingWrites.forEach(resolve => resolve());
+    pendingWrites.clear();
   }
 }
 
 export const desktopState = {
   initial: () => initial,
   read: () => data,
+  // Rust checks project membership against the committed snapshot before issuing a work reference.
+  async waitForChat(id: string, projectId: string) {
+    if (writing) await new Promise<void>(resolve => pendingWrites.add(resolve));
+    return ready && !failed && data.save &&
+      data.chats.some(c => c.id === id && c.projectId === projectId);
+  },
   update(state: PreviewState, save: boolean) {
     const next = { ...data, ...archive(state), save };
     if (JSON.stringify(next) === JSON.stringify(data)) return;
@@ -104,6 +113,10 @@ export const desktopState = {
   route(path: string) {
     if (path === data.route) return;
     data = { ...data, route: path };
+    void persist();
+  },
+  forgetChoice(scope: string) {
+    data = { ...data, choices: data.choices.filter((c) => c.scope !== scope) };
     void persist();
   },
   remember(item: ModelPreference, from?: string) {

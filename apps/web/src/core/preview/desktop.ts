@@ -1,4 +1,5 @@
 import type { Effort, Selection, Catalog } from "../ipc/chat.ts";
+import { validSource } from "./workflowChat.ts";
 import { validateResult } from "../ipc/taskTypes.ts";
 import { TaskStatus } from "../enums/index.ts";
 import { normalizeProfile } from "./projectTemplates.ts";
@@ -65,10 +66,18 @@ export function restoreDesktop(data: DesktopData): PreviewState {
       (c) =>
         copy(c.title) &&
         (!c.projectId || validId(c.projectId)) &&
-        c.turns.length &&
+        (c.workflow === undefined
+          ? c.turns.length > 0
+          : !!c.projectId && c.renamed === true && validSource(c.workflow)) &&
         c.turns.every(
           (t) =>
-            t.retained === true &&
+            t.retained === true && t.panel === undefined &&
+            (t.workSource === undefined || (
+              !!c.projectId && t.privateTurn === true && validSource(t.workSource)
+            )) &&
+            (t.localProgress === undefined || (t.localProgress === true && t.privateTurn === true)) &&
+            (t.artifactEvent === undefined || ((!!c.projectId || t.privateTurn === true) && typeof t.artifactEvent === "object" && t.artifactEvent !== null &&
+              "history" in t.artifactEvent && t.artifactEvent.history === true)) &&
             copy(t.user) &&
             copy(t.answer) &&
             (!t.runId || reports.some((r) => r.id === t.runId && r.chatId === c.id)),
@@ -113,6 +122,17 @@ export function restoreDesktop(data: DesktopData): PreviewState {
   return { ...initialWorkspace(), stations, projects, chats, reports };
 }
 
+export function keptReport(report: Report) {
+  return report.retained && !report.syncFailed && (!report.backend || report.backend.status === TaskStatus.COMPLETED);
+}
+
+// Same 1-based positions as desktop.json. Skip ephemeral turns even after a reload.
+export function retainedMessages(chat: Chat | undefined, reports: readonly Report[]) {
+  const ids = new Set(reports.filter(keptReport).map(r => r.id));
+  const turns = chat?.turns.filter(t => t.retained && (!t.runId || ids.has(t.runId))) ?? [];
+  return new Map(turns.map((turn, i) => [turn, i + 1]));
+}
+
 // Use only the explicit retention decision taken on submit, never the current toggle.
 // The task, permission and model session objects are never part of the archive.
 export function archive(state: PreviewState) {
@@ -122,7 +142,7 @@ export function archive(state: PreviewState) {
   );
   const reports: Report[] = [];
   for (const r of state.reports) {
-    if (!r.retained || r.syncFailed || (r.backend && r.backend.status !== TaskStatus.COMPLETED)) continue;
+    if (!keptReport(r)) continue;
     const { backend: _, syncFailed: __, ...saved } = r;
     reports.push(saved);
   }
@@ -131,7 +151,8 @@ export function archive(state: PreviewState) {
   for (const chat of state.chats) {
     const turns = chat.turns
       .filter((t) => t.retained && (!t.runId || ids.has(t.runId)))
-      .map(({ thinking: _th, steps: _st, ...t }) =>
+      .map(({ thinking: _th, steps: _st, panel: _panel, manualTools: _manual, ...t }) =>
+        t.artifactEvent ? { ...t, artifactEvent: { history: true as const } } :
         t.phase === "sending"
           ? {
               ...t,
@@ -140,8 +161,9 @@ export function archive(state: PreviewState) {
             }
           : t,
       );
-    if (!turns.length) continue;
-    chats.push({ ...chat, turns, title: chat.renamed ? chat.title : turns[0].user });
+    if (!turns.length && !chat.workflow) continue;
+    const { cleared: _cleared, ...savedChat } = chat;
+    chats.push({ ...savedChat, turns, title: chat.renamed ? chat.title : turns[0].user });
   }
   return { stations, projects, chats, reports };
 }

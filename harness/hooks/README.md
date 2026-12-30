@@ -12,8 +12,8 @@
 | Web 单元测试与构建 | 修改前端核心或组件后 | `npm --prefix apps/web run test && npm --prefix apps/web run build` | 前端状态、token 上限、删除/迁移逻辑或 TypeScript/Vite 构建失败 |
 | Rust 桥与打包 Sidecar 集成测试 | 修改 Tauri / Sidecar 协议或发布前 | `cargo test --locked --manifest-path apps/web/src-tauri/Cargo.toml -- --test-threads=1` | 协议校验、流式通道、删除回执、钥匙串元数据或打包子进程交互异常 |
 | 桌面应用打包与自检 | 发布与真机联调前 | `npm --prefix apps/web run tauri -- build --bundles app` 后运行 `ALDER.app/Contents/MacOS/alder --check-sidecar` | 应用包不完整或内置 `alder-sidecar` 健康检查失败 |
-| M1 契约与沙箱安全 | 本地开发和阶段验收 | `./dev/test.sh tests/test_contracts.py tests/executor` | 拒绝条件、日志或恢复路径异常，按 [M1](../plan/release_1.0.0/m1.md) 排查 |
-| M2 只读工具与脱敏 | 本地开发和阶段验收 | `./dev/test.sh tests/tools` | 权限、引用、解析或脱敏回归，按 [M2](../plan/release_1.0.0/m2.md) 排查 |
+| M1 契约与沙箱安全 | 本地开发和阶段验收 | `./dev/test.sh tests/test_contracts.py tests/executor` | 拒绝条件、日志或恢复路径异常，按 [M1](../workflows/baseline/m1.md) 排查 |
+| M2 只读工具与脱敏 | 本地开发和阶段验收 | `./dev/test.sh tests/tools` | 权限、引用、解析或脱敏回归，按 [M2](../workflows/baseline/m2.md) 排查 |
 | 运行层与决策循环 | 本地开发与打包 | `./dev/test.sh tests/runtime tests/agent_loop` | 中断隔离、重放保护或调用预算异常，检查[分层](../architecture/agent-runtime.md) |
 
 ## 登记新的 Hook

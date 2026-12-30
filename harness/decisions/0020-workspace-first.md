@@ -16,4 +16,4 @@
 - 原文件由原工具维护。ALDER 的背景草稿独立保存，采纳建议只更新对应范围。未来对真实文件的写入仍需独立计划、Diff、审批与回执。
 - 暂停方法入口降低了旧预设的可发现性。保留历史查看、关联和恢复，禁止旧入口自动创建新任务。内部只读工具由授权和任务需要决定，无需用户挑选 Skill。
 
-见[三种任务和真实边界](../architecture/workspace.md)、[四阶段交付](../plan/release_1.1.0/roadmap.md)与[验证清单](../workflows/verification.md)。
+见[三种任务和真实边界](../architecture/workspace.md)、[旧版工作站验收](../workflows/baseline/acceptance.md)与[验证清单](../workflows/verification.md)。

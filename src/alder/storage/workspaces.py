@@ -16,6 +16,18 @@ from alder.contracts.workspaces import (
 from .history import Conflict, PlanConflict
 
 
+def migrate_project_roots(db: sqlite3.Connection) -> None:
+    """Keep project ownership and one-use selections, allow shared directory identities."""
+    db.execute("""CREATE TABLE project_roots_v7 (
+        project TEXT PRIMARY KEY NOT NULL, selection TEXT NOT NULL UNIQUE,
+        identity TEXT NOT NULL, path TEXT NOT NULL, label TEXT NOT NULL)""")
+    if db.execute("PRAGMA table_info(project_roots)").fetchone():
+        db.execute("""INSERT INTO project_roots_v7 (project, selection, identity, path, label)
+            SELECT project, selection, identity, path, label FROM project_roots""")
+        db.execute("DROP TABLE project_roots")
+    db.execute("ALTER TABLE project_roots_v7 RENAME TO project_roots")
+
+
 class WorkspaceStore:
     def __init__(self, db: sqlite3.Connection) -> None:
         self.db = db
@@ -29,17 +41,35 @@ class WorkspaceStore:
             identity TEXT NOT NULL, path TEXT NOT NULL, recipient TEXT NOT NULL,
             PRIMARY KEY(station, recipient))""")
 
+        db.execute("""CREATE TABLE IF NOT EXISTS project_search_access (
+            project TEXT NOT NULL, identity TEXT NOT NULL, path TEXT NOT NULL,
+            recipient TEXT NOT NULL, PRIMARY KEY(project, recipient))""")
+
+    def owns_root(self, key: str) -> bool:
+        return (
+            self.db.execute("SELECT 1 FROM project_roots WHERE project=?", (key,)).fetchone()
+            is not None
+        )
+
     def allows_search(self, station: str, root: Root, recipient: str = "local") -> bool:
         return (
             self.db.execute(
                 "SELECT 1 FROM workspace_search_access WHERE station=? AND identity=? "
+                "AND path=? AND recipient=? UNION ALL "
+                "SELECT 1 FROM project_search_access WHERE project=? AND identity=? "
                 "AND path=? AND recipient=?",
-                (station, f"{root.device}:{root.inode}", root.path, recipient),
+                (station, f"{root.device}:{root.inode}", root.path, recipient) * 2,
             ).fetchone()
             is not None
         )
 
     def _allow(self, station: str, root: Root, recipient: str) -> None:
+        if self.owns_root(station):
+            self.db.execute(
+                "INSERT OR IGNORE INTO project_search_access(project,identity,path,recipient) VALUES(?,?,?,?)",
+                (station, f"{root.device}:{root.inode}", root.path, recipient),
+            )
+            return
         self.db.execute(
             "INSERT OR IGNORE INTO workspace_search_access(station,identity,path,recipient) "
             "VALUES(?,?,?,?)",
@@ -57,6 +87,7 @@ class WorkspaceStore:
     def revoke_search(self, station: str) -> None:
         with self.db:
             self.db.execute("DELETE FROM workspace_search_access WHERE station=?", (station,))
+            self.db.execute("DELETE FROM project_search_access WHERE project=?", (station,))
             self.db.execute("UPDATE context_epoch SET value=value+1")
 
     def blank(self, request: WorkspaceSave) -> WorkspaceRecord:
@@ -84,17 +115,33 @@ class WorkspaceStore:
 
     def registered_root(self, key: str) -> Root:
         row = self.db.execute(
-            "SELECT identity,path FROM local_workspaces WHERE id=?", (key,)
+            "SELECT identity,path FROM local_workspaces WHERE id=? UNION ALL "
+            "SELECT identity,path FROM project_roots WHERE project=?",
+            (key, key),
         ).fetchone()
         if not row or row["identity"].startswith("blank:"):
             raise Conflict
         device, inode = row["identity"].split(":")
         return Root(path=row["path"], device=int(device), inode=int(inode))
 
+    def check_project_root(self, root: Root) -> None:
+        # Reusing the same folder is safe. A replaced directory or a moved inode
+        # must not be mistaken for a previously registered root.
+        identity = f"{root.device}:{root.inode}"
+        if self.db.execute(
+            """SELECT 1 FROM (
+                SELECT identity, path FROM local_workspaces
+                UNION ALL SELECT identity, path FROM project_roots
+            ) WHERE (identity = ? AND path <> ?) OR (path = ? AND identity <> ?) LIMIT 1""",
+            (identity, root.path, root.path, identity),
+        ).fetchone():
+            raise Conflict
+
     def check_new(self, root: Root) -> None:
         if self.db.execute(
-            "SELECT 1 FROM local_workspaces WHERE identity=? OR path=?",
-            (f"{root.device}:{root.inode}", root.path),
+            "SELECT 1 FROM local_workspaces WHERE identity=? OR path=? UNION ALL "
+            "SELECT 1 FROM project_roots WHERE identity=? OR path=?",
+            (f"{root.device}:{root.inode}", root.path) * 2,
         ).fetchone():
             raise Conflict
 

@@ -22,18 +22,15 @@ export function RememberPreference({
   excludeOutlier = false,
   sourceRunId,
 }: Props) {
-  const { say, label, stations, savePreference, memoryEnabled } = useDesk();
-  const station = stations.find((s) => s.id === project.stationId);
-  const durableStation = station?.folder ? station : undefined;
-  const [scope, setScope] = useState<"station" | "project">("project");
+  const { say, label, savePreference, memoryEnabled } = useDesk();
   const [note, setNote] = useState("");
   const [previewing, setPreviewing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedLabel, setSavedLabel] = useState("");
   const [error, setError] = useState(false);
 
-  const targetId = scope === "station" && durableStation ? durableStation.id : project.id;
-  const targetLabel = scope === "station" && durableStation ? durableStation.name : project.name;
+  const targetId = project.id;
+  const targetLabel = project.name;
 
   async function confirm() {
     setSaving(true);
@@ -41,7 +38,7 @@ export function RememberPreference({
     try {
       const cleaned = validPreferenceNote(note);
       await savePreference({
-        scope_type: scope === "station" ? "workspace" : "project",
+        scope_type: "project",
         station_id: project.stationId,
         scope_id: targetId,
         scope_label: targetLabel,
@@ -63,10 +60,7 @@ export function RememberPreference({
     }
   }
 
-  if (!durableStation || !project.revision) return <small>
-    {say("No linked folder. Create a project in a linked workspace to keep defaults.",
-      "此项目未关联文件夹。如需记住偏好，请在已关联文件夹的工作站中创建项目。")}
-  </small>;
+  if (!project.revision) return null;
   if (!memoryEnabled) return null;
   if (savedLabel) {
     return (
@@ -97,28 +91,6 @@ export function RememberPreference({
       <p>
         <strong>{say("Save default view and comparison rule?", "记住这次查看方式与默认口径？")}</strong>
       </p>
-      {durableStation && (
-        <div className="model-actions">
-          <button
-            type="button"
-            className={scope === "station" ? "primary" : "secondary"}
-            disabled={saving}
-            onClick={() => setScope("station")}
-          >
-            {say("Workspace (persists across restarts): ", "所属工作站（跨重启生效）：")}
-            {durableStation.name}
-          </button>
-          <button
-            type="button"
-            className={scope === "project" ? "primary" : "secondary"}
-            disabled={saving}
-            onClick={() => setScope("project")}
-          >
-            {say("This project only: ", "仅当前项目：")}
-            {project.name}
-          </button>
-        </div>
-      )}
       <p>
         {say("Scope: ", "适用范围：")}
         {targetLabel} · {label(goals[goal])} ·{" "}

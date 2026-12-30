@@ -1,7 +1,8 @@
+import { PersonalFeishu } from "./PersonalFeishu";
 import { ModelSettings } from "./ModelSettings";
 import { PreferencesSettings } from "./preferences/PreferencesSettings";
 import { Link, useLocation } from "react-router-dom";
-import { Activity, BookmarkCheck, Boxes, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, BookmarkCheck, Boxes, LockKeyhole, Plug, RefreshCw, ShieldCheck } from "lucide-react";
 import { paths, scopePath } from "../../app/navigation/paths";
 import { useDesk } from "../../app/Workspace";
 
@@ -11,13 +12,14 @@ export function SettingsView() {
   const ready = connection.phase === "ready";
   const pages = [
     [paths.models, Boxes, say("Models", "模型")],
+    [paths.connections, Plug, say("Connections", "连接")],
     [paths.preferences, BookmarkCheck, say("Preferences", "偏好记忆")],
     [paths.privacy, LockKeyhole, say("Privacy", "隐私与授权")],
     [paths.runtime, Activity, t.runtime],
   ] as const;
   return (
     <div className="scroll">
-      <section className="content">
+      <section className="content settings-page">
         <h1>{say("Settings", "设置")}</h1>
         <div className="tabs settings-tabs">
           {pages.map(([to, Icon, name]) => (
@@ -28,17 +30,18 @@ export function SettingsView() {
           ))}
         </div>
         {pathname === paths.models && <ModelSettings />}
+        {pathname === paths.connections && <PersonalFeishu />}
         {pathname === paths.preferences && <PreferencesSettings />}
         {pathname === paths.privacy && (
           <section className="card settings">
             <h2>
               <ShieldCheck size={18} />
-              {say("Workspace privacy", "工作站隐私")}
+              {say("Project privacy", "项目隐私")}
             </h2>
             <p>
               {say(
-                "Workspace projects inherit read-only search. Each cloud provider needs approval before automatic sharing. Revoke access in chat permissions.",
-                "项目继承工作站只读检索权限。自动发送片段前会逐家确认云端服务商，可在会话权限中撤销。",
+                "Linking a project folder does not enable automatic search. Each cloud provider needs approval before automatic sharing. Revoke access in chat permissions.",
+                "关联项目目录后，自动检索默认关闭。自动发送片段前会逐家确认云端服务商，可在会话权限中撤销。",
               )}
             </p>
             {reports.some((report) => report.id === state?.studyId) && (

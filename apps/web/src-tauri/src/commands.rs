@@ -1,5 +1,40 @@
 //! No command can supply a database path or a tool name.
+use crate::sidecar::{coordinator, work};
 use crate::sidecar::{tasks::*, CommandKind, Response, Sidecar};
+
+#[tauri::command]
+pub async fn work_sessions(
+    desktop: tauri::State<'_, crate::desktop_store::Store>,
+    state: tauri::State<'_, Sidecar>,
+    payload: work::Request,
+) -> Result<work::Page, &'static str> {
+    if let work::Request::Prepare {
+        project,
+        conversation_id,
+        ..
+    } = &payload
+    {
+        if !desktop.has_project_chat(&project.project_id, conversation_id) {
+            return Err("work_chat_unsaved");
+        }
+    }
+    match state.request(CommandKind::WorkSessions(&payload)).await? {
+        Response::WorkSessions(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
+#[tauri::command]
+pub async fn coordinate(
+    state: tauri::State<'_, Sidecar>,
+    payload: coordinator::Request,
+) -> Result<coordinator::State, &'static str> {
+    match state.request(CommandKind::Coordinate(&payload)).await? {
+        Response::Coordinate(result) => Ok(result),
+        _ => Err("invalid_reply"),
+    }
+}
+
 #[tauri::command]
 pub async fn start_run(
     state: tauri::State<'_, Sidecar>,
@@ -284,7 +319,6 @@ pub async fn list_workspaces(
 
 use crate::sidecar::preferences::*;
 use crate::sidecar::projects::*;
-
 #[tauri::command]
 pub async fn list_preferences(
     state: tauri::State<'_, Sidecar>,

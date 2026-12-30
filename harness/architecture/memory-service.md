@@ -77,4 +77,4 @@ src/alder/
 
 遵循[现有导入边界](../../tests/test_architecture_boundaries.py)。Sidecar 应用服务调用模型适配器、存储和纯领域函数。核心 memory 模块只接收类型明确的数据，不能导入 models、storage、context、runtime、agent_loop、tools、sandbox 或 executor。Runtime 管理中断与恢复，Agent Loop 消费已授权快照，研究 Judge 只审核研究证据。记忆模型没有文件工具或审批通道。
 
-[桌面层](desktop-modules.md)保留输入、轻提示、原地修改和取消。主动候选统一从 Python 获取，前端只做展示去重和交互保护。纯网页演示可以保留本机示例，不作为真实持久化依据。迁移和学习顺序见 [1.1.0 计划](../plan/release_1.1.0/roadmap.md)。
+[桌面层](desktop-modules.md)保留输入、轻提示、原地修改和取消。主动候选统一从 Python 获取，前端只做展示去重和交互保护。纯网页演示可以保留本机示例，不作为真实持久化依据。迁移和学习顺序见 [旧版工作站验收](../workflows/baseline/acceptance.md)。
