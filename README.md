@@ -128,6 +128,7 @@ Choose separate models for chats and resident workflows. Once you confirm a plan
 
 ## What’s next
 
+- **Keep drafts in sync with the discussion.** Starting from a single request, ALDER will link relevant follow-ups in direct and group chats, including your own replies when authorized. It will update a running summary of evidence, decisions and open questions, revising the same draft when something material changes. [See the roadmap](harness/plan/release_1.0.2/README.md)
 - **Make gaps visible.** Show which messages ALDER might have missed while offline and prevent duplicate workflows when reception resumes.
 - **Reduce interruptions.** Measure false triggers, missed tasks, chat switches and model cost per task. Give the active conversation priority.
 - **Hand off directly to other agents.** Starting with Codex, let you review the summary and confirm the destination thread before sending. Starting a task will require separate approval. Today you can copy the context manually.

@@ -6,7 +6,7 @@
 
 ALDER 是本地优先的个人桌面智能助手，采用 Tauri 2 承载 React，Python Sidecar 通过私有管道处理任务。处理用户文件时仅在用户显式授权的 `SandboxRoot` 目录内工作。任何 Agent 运行时工具都不允许直接执行磁盘写操作、访问 `SandboxRoot` 之外的路径，或静默上传本地文件内容到除用户明确授权的模型端点外的外部服务。核心原则见[首份架构决策](harness/decisions/0001-local-first-and-read-write-isolation.md)。
 
-[开发计划](harness/plan/README.md)按 1.0.1 会话与飞书工作流、1.0.2 常驻可靠性与评测、1.0.3 外部 Agent 交接推进。默认模式支持独立会话和项目内多个会话，常驻模式管理消息与工作流。旧工作站仅用于历史关联与原目录授权。按 [ADR-0028](harness/decisions/0028-mode-defaults.md) 独立配置[两个默认模型](harness/plan/model-defaults.md)。调度与会话接续见[工作流 Session](harness/architecture/workflow-session.md)。
+[开发计划](harness/plan/README.md)按 1.0.1 会话与飞书工作流、1.0.2 多轮讨论与工作流自动更新、1.0.3 外部 Agent 交接推进。默认模式支持独立会话和项目内多个会话，常驻模式管理消息与工作流。旧工作站仅用于历史关联与原目录授权。按 [ADR-0028](harness/decisions/0028-mode-defaults.md) 独立配置[两个默认模型](harness/plan/model-defaults.md)。调度与会话接续见[工作流 Session](harness/architecture/workflow-session.md)。
 
 日常交互对话**不注入 ALDER 助手人设 System Prompt**，保持原生模型能力；支持本机与四家云端模型（Gemini / OpenAI / DeepSeek / Claude）的端到端流式回答、实时思考时间线（思考原文不落盘、不回灌历史）、会话内动态思考档位、用户可配输出 Token 上限、分层记忆确认，以及清空主会话、删除其他会话及删除项目（不触碰用户磁盘文件）。界面默认英文，可切换简体中文，新增文案需同时提供两种语言。[存量实现与验证](harness/workflows/baseline/README.md) 的只读工具、沙箱执行器与存量文件审批（[M4](harness/workflows/baseline/m4-filing.md)）继续保留为安全基线与回归；展开 [Agent Runtime、Agent Loop 与工具](harness/architecture/agent-runtime.md) 查看分层。按 [ADR-0002](harness/decisions/0002-personal-desktop-assistant.md) 复用一个任务服务，按 [ADR-0003](harness/decisions/0003-langchain-langgraph.md) 使用 LangChain 与 LangGraph，按 [ADR-0004](harness/decisions/0004-desktop-sidecar.md) 维持桌面私有管道架构。记忆、Skill、MCP、桌面通知和图恢复都不能代替用户对当前文件计划的批准。
 
