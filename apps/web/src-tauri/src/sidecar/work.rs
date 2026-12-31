@@ -59,6 +59,7 @@ pub(super) struct Reference {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Material {
+    discussion: Option<String>,
     revision: u64,
     origin: String,
     goal: String,
@@ -177,6 +178,30 @@ struct SourceLocator {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum PointKind {
+    Goal,
+    Fact,
+    Constraint,
+    Option,
+    Hypothesis,
+    Decision,
+    Question,
+    Conflict,
+    Withdrawn,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DiscussionPoint {
+    kind: PointKind,
+    text: String,
+    source: SourceLocator,
+    from_self: bool,
+    available: bool,
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Summary {
     created_at_ms: Option<u64>,
@@ -237,7 +262,18 @@ struct Handoff {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct DraftUpdate {
+    state: String,
+    events: Vec<String>,
+    updated_at_ms: Option<u64>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Page {
+    draft_update: Option<DraftUpdate>,
+    #[serde(default)]
+    discussion: Vec<DiscussionPoint>,
     handoff: Option<Handoff>,
     head: Option<Pin>,
     preview: Option<Preview>,
@@ -251,6 +287,60 @@ pub struct Page {
 
 impl Page {
     pub(super) fn matches(&self, q: &Request) -> bool {
+        if self.draft_update.as_ref().is_some_and(|update| {
+            self.discussion.is_empty()
+                || !(1..=16).contains(&update.events.len())
+                || update.events.iter().enumerate().any(|(index, event)| {
+                    update.events[..index].contains(event)
+                        || !self
+                            .discussion
+                            .iter()
+                            .any(|point| &point.source.event == event)
+                })
+                || !matches!(
+                    update.state.as_str(),
+                    "queued" | "updating" | "stale" | "synced"
+                )
+                || update
+                    .updated_at_ms
+                    .is_some_and(|ms| !(1..=8_640_000_000_000_000).contains(&ms))
+        }) {
+            return false;
+        }
+        if !self.discussion.is_empty() {
+            let Some(row) = &self.detail else {
+                return false;
+            };
+            let Some(origin) = &row.source else {
+                return false;
+            };
+            if !matches!(q, Request::Inspect { .. })
+                || row.origin != "feishu"
+                || row.phase == Phase::Cancelled
+                || self
+                    .head
+                    .as_ref()
+                    .is_none_or(|head| head.run_id != row.run_id)
+                || self.discussion.len() > 16
+                || self
+                    .discussion
+                    .iter()
+                    .filter(|p| matches!(p.kind, PointKind::Goal))
+                    .count()
+                    != 1
+                || self.discussion.iter().any(|p| {
+                    p.source.chat != origin.chat
+                        || !key(&p.source.chat)
+                        || !key(&p.source.event)
+                        || !(1..=8_640_000_000_000_000).contains(&p.source.created)
+                        || p.text.trim().is_empty()
+                        || p.text.chars().count() > 72
+                        || p.text.contains(['\r', '\n'])
+                })
+            {
+                return false;
+            }
+        }
         if self.preview.is_some() != matches!(q, Request::Prepare { .. })
             || self.handoff.is_some() != matches!(q, Request::CopyContext { .. })
         {
@@ -292,6 +382,11 @@ impl Page {
                         && p.max_tokens == target.max_tokens
                         && p.model == target.selection.model
                         && !p.material.draft.is_empty()
+                        && p.material.discussion.as_ref().is_none_or(|text| {
+                            p.material.origin == "feishu"
+                                && !text.trim().is_empty()
+                                && text.chars().count() <= 1800
+                        })
                         && (1..=8).contains(&p.material.citations.len())
                 }) {
                     return false;
@@ -371,6 +466,44 @@ impl Page {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn discussion_is_scoped_to_the_current_feishu_detail() {
+        let project = json!({"project_id":"a".repeat(32),"station_id":"b".repeat(32),"revision":2});
+        let pin = json!({"work_session_id":"c".repeat(32),"run_id":"d".repeat(32),"revision":1});
+        let source = json!({"chat":"e".repeat(32),"event":"f".repeat(32),"created":1});
+        let inspect = serde_json::from_value(json!({
+            "op":"inspect","project":project,"work_session_id":pin["work_session_id"],"run_id":pin["run_id"]
+        })).unwrap();
+        let mut page: Page = serde_json::from_value(json!({
+            "project":project,"head":pin,"sessions":[],"active":1,"waiting":0,
+            "discussion":[{"kind":"goal","text":"check","source":source,"from_self":false,"available":true}],
+            "detail":{"source":source,"work_session_id":pin["work_session_id"],"run_id":pin["run_id"],
+            "revision":1,"version":1,"phase":"running","origin":"feishu","goal":"review","dependencies":[],
+            "model":"beta","endpoint":"local","project":project,"epoch":0,"provider":"test","max_tokens":512,
+            "acceptance":"draft","inputs":[]}
+        })).unwrap();
+        assert!(page.matches(&inspect));
+        page.draft_update = Some(DraftUpdate {
+            state: "queued".into(),
+            events: vec!["f".repeat(32)],
+            updated_at_ms: None,
+        });
+        assert!(page.matches(&inspect));
+        page.draft_update
+            .as_mut()
+            .unwrap()
+            .events
+            .push("e".repeat(32));
+        assert!(!page.matches(&inspect));
+        page.draft_update = None;
+        page.discussion[0].source.chat = "1".repeat(32);
+        assert!(!page.matches(&inspect));
+        page.detail = None;
+        page.head = None;
+        let list = serde_json::from_value(json!({"op":"list","project":project})).unwrap();
+        assert!(!page.matches(&list));
+    }
+
     #[test]
     fn clipboard_requires_matching_version_and_an_isolated_response() {
         let project = json!({"project_id":"a".repeat(32),"station_id":"b".repeat(32),"revision":2});

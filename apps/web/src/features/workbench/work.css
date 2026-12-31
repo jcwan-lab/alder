@@ -56,6 +56,20 @@
 .work-detail p {
   white-space: pre-wrap;
 }
+.work-discussion {
+  background: var(--violet-soft);
+  padding: 12px;
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+}
+.work-discussion h2 { font-size: 13px; margin: 0 0 2px; color: var(--ink); }
+.discussion-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.discussion-line strong { min-width: 6em; color: var(--secondary); font-size: 12px; font-weight: 550; }
+.discussion-line strong[data-kind=decision] { color: var(--teal); }
+.discussion-line span { flex: 1 1 180px; color: var(--ink); overflow-wrap: anywhere; }
+.discussion-line a, .discussion-line small { font-size: 11px; color: var(--muted); margin-left: auto; }
+.discussion-line a { color: var(--violet); }
 .work-draft {
   background: var(--violet-soft);
   color: var(--ink);

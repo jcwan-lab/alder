@@ -2,7 +2,9 @@
 use super::{now, wire, Error, Personal, Result};
 use crate::sidecar::{
     coordinator::Scope as Project,
-    feishu::{Analysis, GroupTrigger, MessageView, Request as Control, Route, Scope, State},
+    feishu::{
+        Analysis, GroupTrigger, MessageView, Request as Control, Route, Scope, State, Windows,
+    },
     CommandKind, Response, Sidecar,
 };
 use serde::{Deserialize, Serialize};
@@ -52,6 +54,7 @@ fn saved_route<'de, D: serde::Deserializer<'de>>(
             peer,
             project_ids: project.into_iter().collect(),
             trigger: GroupTrigger::default(),
+            follow_thread: false,
         },
     })
 }
@@ -64,6 +67,7 @@ struct Item {
     group: bool,
     project_ids: Vec<String>,
     trigger: GroupTrigger,
+    follow_thread: bool,
 }
 impl From<&Saved> for Item {
     fn from(row: &Saved) -> Self {
@@ -74,6 +78,7 @@ impl From<&Saved> for Item {
             group: row.route.peer.is_none(),
             project_ids: row.route.project_ids.clone(),
             trigger: row.route.trigger,
+            follow_thread: row.route.follow_thread,
         }
     }
 }
@@ -82,6 +87,10 @@ impl From<&Saved> for Item {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Query {
     List {},
+    Windows {
+        version: String,
+        windows: Windows,
+    },
     Restore {
         projects: Vec<Project>,
         revision: u64,
@@ -120,6 +129,11 @@ pub enum Query {
         #[serde(default)]
         trigger: GroupTrigger,
     },
+    FollowThread {
+        version: String,
+        index: usize,
+        enabled: bool,
+    },
     Trigger {
         version: String,
         index: usize,
@@ -150,6 +164,7 @@ pub enum Query {
 
 #[derive(Serialize)]
 pub struct Summary {
+    windows: Windows,
     #[serde(skip_serializing_if = "Option::is_none")]
     original: Option<Original>,
     version: String,
@@ -172,6 +187,7 @@ pub struct Summary {
 #[derive(Default)]
 pub(super) struct Monitor {
     owner: String,
+    windows: Windows,
     groups: bool,
     saved: Vec<Saved>,
     found: Vec<Saved>,
@@ -190,6 +206,24 @@ fn fingerprint(bytes: &[u8]) -> String {
 
 fn path(dir: &Path, owner: &str) -> PathBuf {
     dir.join(format!("sources-{}.json", fingerprint(owner.as_bytes())))
+}
+
+fn windows_path(dir: &Path, owner: &str) -> PathBuf {
+    dir.join(format!("windows-{}.json", fingerprint(owner.as_bytes())))
+}
+
+fn load_windows(dir: &Path, owner: &str) -> Result<Windows> {
+    let file = windows_path(dir, owner);
+    if !file.try_exists().map_err(|_| Error::Storage)? {
+        return Ok(Windows::default());
+    }
+    let meta = fs::symlink_metadata(&file).map_err(|_| Error::Storage)?;
+    if !meta.is_file() || meta.len() > 1024 {
+        return Err(Error::Storage);
+    }
+    let windows: Windows = serde_json::from_slice(&fs::read(file).map_err(|_| Error::Storage)?)
+        .map_err(|_| Error::Storage)?;
+    windows.valid().then_some(windows).ok_or(Error::Storage)
 }
 
 fn valid_selection(rows: &[Saved]) -> bool {
@@ -272,8 +306,14 @@ impl Monitor {
         *self = Self::default();
     }
     fn version(&self) -> Result<String> {
-        let bytes = serde_json::to_vec(&(&self.owner, &self.saved, &self.found, &self.connection))
-            .map_err(|_| Error::Format)?;
+        let bytes = serde_json::to_vec(&(
+            &self.owner,
+            &self.saved,
+            &self.found,
+            &self.connection,
+            self.windows,
+        ))
+        .map_err(|_| Error::Format)?;
         Ok(fingerprint(&bytes))
     }
     fn check(&self, version: &str) -> Result<()> {
@@ -312,6 +352,7 @@ impl Monitor {
 
     async fn view(&mut self, bridge: &Sidecar) -> Result<Summary> {
         let mut result = Summary {
+            windows: self.windows,
             original: None,
             version: self.version()?,
             groups: self.groups,
@@ -452,6 +493,18 @@ impl Monitor {
     fn update(&mut self, dir: &Path, query: Query) -> Result<()> {
         let mut next = self.saved.clone();
         match query {
+            Query::Windows { version, windows } => {
+                self.check(&version)?;
+                if !windows.valid() {
+                    return Err(Error::Invalid);
+                }
+                write_atomic(
+                    &windows_path(dir, &self.owner),
+                    &serde_json::to_vec(&windows).map_err(|_| Error::Storage)?,
+                )?;
+                self.windows = windows;
+                return Ok(());
+            }
             Query::Add {
                 version,
                 index,
@@ -463,6 +516,18 @@ impl Monitor {
                 row.route.project_ids = project_ids;
                 row.route.trigger = trigger;
                 next.push(row);
+            }
+            Query::FollowThread {
+                version,
+                index,
+                enabled,
+            } => {
+                self.check(&version)?;
+                let route = &mut next.get_mut(index).ok_or(Error::Expired)?.route;
+                if route.peer.is_some() {
+                    return Err(Error::Invalid);
+                }
+                route.follow_thread = enabled;
             }
             Query::Trigger {
                 version,
@@ -604,6 +669,7 @@ impl Personal {
                         peer: None,
                         project_ids: vec![],
                         trigger: GroupTrigger::default(),
+                        follow_thread: false,
                     },
                 })
                 .collect()
@@ -623,6 +689,7 @@ impl Personal {
                         peer: Some(c.open_id),
                         project_ids: vec![],
                         trigger: GroupTrigger::default(),
+                        follow_thread: false,
                     },
                 })
                 .collect()
@@ -670,6 +737,7 @@ pub async fn personal_sources(
         monitor.stop(&bridge).await?;
         monitor.reset();
         monitor.saved = load(&path(&state.cli.home, &user.open_id))?;
+        monitor.windows = load_windows(&state.cli.home, &user.open_id)?;
         monitor.owner = user.open_id.clone();
     }
     monitor.groups = user.groups();
@@ -783,6 +851,7 @@ pub async fn personal_sources(
                     peer: Some(user.open_id),
                     project_ids: Vec::new(),
                     trigger: GroupTrigger::default(),
+                    follow_thread: false,
                 },
             });
             monitor.commit_selection(&state.cli.home, next)?;
@@ -835,6 +904,7 @@ pub async fn personal_sources(
             }
             let scope = Scope {
                 owner: user.open_id,
+                windows: monitor.windows,
                 include_self,
                 routes,
                 projects,
@@ -1184,12 +1254,14 @@ mod tests {
         assert!(Resume::load(&home).unwrap().is_none());
         let scope = Scope {
             owner: "ou_user".into(),
+            windows: Windows::default(),
             include_self: true,
             projects: vec![],
             routes: vec![Route {
                 chat_id: "oc_dm".into(),
                 peer: Some("ou_peer".into()),
                 trigger: GroupTrigger::default(),
+                follow_thread: false,
                 project_ids: vec![],
             }],
         };
@@ -1262,6 +1334,7 @@ cat sample.json
             chat_id: "oc_chat".into(),
             peer: Some("ou_peer".into()),
             trigger: Default::default(),
+            follow_thread: false,
             project_ids: vec![],
         };
         let event = &fingerprint(b"ou_me:oc_chat:om_second")[..32];
@@ -1331,6 +1404,55 @@ cat sample.json
     }
 
     #[test]
+    fn timing_is_validated_versioned_and_restored_per_account() {
+        let home = std::env::temp_dir().join(format!(
+            "alder-timing-{}-{}",
+            std::process::id(),
+            now().unwrap()
+        ));
+        fs::create_dir(&home).unwrap();
+        let mut m = Monitor {
+            owner: "ou_one".into(),
+            ..Default::default()
+        };
+        let windows = Windows {
+            context_minutes: 5,
+            follow_minutes: 15,
+            max_minutes: 60,
+        };
+        let version = m.version().unwrap();
+        let set = |windows| Query::Windows {
+            version: version.clone(),
+            windows,
+        };
+        for bad in [
+            Windows {
+                context_minutes: 0,
+                ..windows
+            },
+            Windows {
+                follow_minutes: 120,
+                ..windows
+            },
+            Windows {
+                max_minutes: 90,
+                ..windows
+            },
+        ] {
+            assert_eq!(m.update(&home, set(bad)), Err(Error::Invalid));
+        }
+        m.update(&home, set(windows)).unwrap();
+        assert_eq!(m.check(&version), Err(Error::Expired));
+        assert_eq!(load_windows(&home, &m.owner).unwrap(), windows);
+        assert_eq!(load_windows(&home, "ou_two").unwrap(), Windows::default());
+        m.connection = Some("live".into());
+        assert_eq!(m.update(&home, set(windows)), Err(Error::Busy));
+        fs::write(windows_path(&home, &m.owner), b"{}").unwrap();
+        assert_eq!(load_windows(&home, &m.owner), Err(Error::Storage));
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn selection_is_account_local_versioned_and_locked_while_running() {
         let dir = std::env::temp_dir().join(format!(
             "alder-feishu-routes-{}-{}",
@@ -1346,6 +1468,7 @@ cat sample.json
                 peer: Some("ou_peer".into()),
                 project_ids: vec![],
                 trigger: GroupTrigger::default(),
+                follow_thread: false,
             },
         };
         let mut m = Monitor {
@@ -1451,6 +1574,19 @@ cat sample.json
         assert_eq!(rows[0].route.trigger, GroupTrigger::Smart);
         assert_eq!(rows[1].route.trigger, GroupTrigger::Mention);
         assert!(!rows[0].drive && rows[1].drive && !rows[2].drive);
+        assert!(rows.iter().all(|row| !row.route.follow_thread));
+        let version = m.version().unwrap();
+        let follow = |index| Query::FollowThread {
+            version: version.clone(),
+            index,
+            enabled: true,
+        };
+        assert_eq!(m.update(&dir, follow(2)), Err(Error::Invalid));
+        m.update(&dir, follow(1)).unwrap();
+        assert_eq!(m.update(&dir, follow(0)), Err(Error::Expired));
+        let rows = load(&file).unwrap();
+        assert!(Item::from(&rows[1]).follow_thread);
+        assert!(!rows[0].route.follow_thread && !rows[2].route.follow_thread);
         fs::remove_file(file).unwrap();
         fs::remove_dir(dir).unwrap();
     }
@@ -1481,6 +1617,8 @@ cat sample.json
     fn webview_cannot_deliver_messages_or_select_arbitrary_chat_ids() {
         for input in [
             r#"{"op":"drive","version":"x","index":0,"enabled":1}"#,
+            r#"{"op":"follow_thread","version":"x","index":0}"#,
+            r#"{"op":"follow_thread","version":"x","index":0,"enabled":"true"}"#,
             r#"{"op":"messages","chat_id":"oc_injected"}"#,
             r#"{"op":"create_workflow","version":"v","index":0,"project_id":"id","event":"e","text":"untrusted"}"#,
             r#"{"op":"trigger","version":"x","index":0}"#,

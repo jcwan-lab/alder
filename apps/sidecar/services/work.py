@@ -12,7 +12,7 @@ from uuid import uuid4
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from alder.contracts.feishu import TaskKind
-from alder.contracts.model_options import output_reserve
+from alder.contracts.model_options import ModelReceipt, OutputLimit, Selection, output_reserve
 from alder.contracts.projects import ProjectRef
 from alder.contracts.work import (
     Cancel,
@@ -21,6 +21,8 @@ from alder.contracts.work import (
     CopyContext,
     Delivery,
     Dependency,
+    Discussion,
+    DiscussionView,
     Inspect,
     ListWork,
     Origin,
@@ -86,15 +88,15 @@ class Context:
         if result.draft and len(used) != len(self.dependencies):
             raise ValueError("Missing dependency evidence")
 
-    def prompt(self, record: Record) -> str:
+    def prompt(self, goal: str, constraints: str | None, acceptance: str) -> str:
         redactor = LocalRedactor()
         return json.dumps(
             {
-                "goal": redactor.redact(record.goal, limit=180).text,
-                "constraints": redactor.redact(record.constraints, limit=500).text
-                if record.constraints
+                "goal": redactor.redact(goal, limit=180).text,
+                "constraints": redactor.redact(constraints, limit=500).text
+                if constraints
                 else None,
-                "acceptance": redactor.redact(record.acceptance, limit=500).text,
+                "acceptance": redactor.redact(acceptance, limit=500).text,
                 "instruction": self.instruction,
                 "decision": self.decision,
                 "previous": self.previous,
@@ -115,6 +117,66 @@ _RULES = (
     "Omit index for all other sources. "
     "No other fields. No chain of thought."
 )
+
+
+REQUEST_LIMIT = 49152
+_PREVIEW_SUFFIX = " Respect the latest deadline. No execution."
+
+
+def request_reserve(rules: str, prompt: str, limit: OutputLimit) -> int:
+    """Conservative UTF-8 bound, message framing and room for the answer."""
+    return len((rules + prompt).encode()) + 128 + output_reserve(limit)
+
+
+def _rules(chinese: bool) -> str:
+    if not chinese:
+        return _RULES
+    return _RULES + (
+        "\n用户原始消息为中文。draft 或 question 必须使用简体中文，"
+        "即使目标、模板或引用中有英文。可保留项目名、代码及技术术语。"
+        "JSON 字段名保持不变，quote 逐字引用，不翻译。"
+    )
+
+
+def preview_overhead(chinese: bool, limit: OutputLimit) -> int:
+    """Allow for the largest template and an 80-character deadline with a time zone."""
+    empty = Context("", None, None, ())
+    deadline_bytes = 80 * 3  # Resolved dates use ASCII and en dashes.
+    return deadline_bytes + max(
+        request_reserve(
+            _rules(chinese),
+            empty.prompt(t.goal, "", t.instructions + _PREVIEW_SUFFIX),
+            limit,
+        )
+        for t in TEMPLATES.values()
+    )
+
+
+def generate(
+    model: LocalChat,
+    selection: Selection,
+    limit: OutputLimit,
+    stop: Event,
+    context: Context,
+    rules: str,
+    prompt: str,
+    chinese: bool,
+) -> tuple[Delivery, ModelReceipt]:
+    raw, receipt = model.stream_complete(
+        [SystemMessage(content=rules), HumanMessage(content=prompt)],
+        selection,
+        output_limit=limit,
+        on_delta=lambda _: None,
+        stop=stop,
+        allow_thought_retry=False,
+    )
+    check_receipt(receipt, selection)
+    result = Delivery.model_validate_json(raw)
+    context.check(result)
+    if chinese and not chinese_message(result.draft or result.question or ""):
+        # Never save an untranslated answer as a completed draft or retry a paid call.
+        raise ValueError("Expected a Chinese response")
+    return result, receipt
 
 
 class WorkManager:
@@ -210,7 +272,18 @@ class WorkManager:
                 )
             if isinstance(q, Inspect):
                 detail = self.store.get(q.project.project_id, q.work_session_id, q.run_id)
-                return self.store.page(q.project, detail=detail)
+                page = self.store.page(q.project, detail=detail)
+                discussion = self.store.discussion(detail) if detail.project == q.project else None
+                if not discussion:
+                    return page
+                scope, _, inbox = self.tasks.feishu.inbox()
+                live = {m.locator(scope.owner) for m in inbox} if scope else set()
+                points = tuple(
+                    DiscussionView(**p.model_dump(), available=p.source in live)
+                    for p in discussion.points
+                )
+                update = self.tasks.routing.refresh.view(detail, discussion)
+                return page.model_copy(update={"discussion": points, "draft_update": update})
             if isinstance(q, Cancel):
                 self.cancel(q)
             else:
@@ -312,6 +385,7 @@ class WorkManager:
         deadline: str | None = None,
         task: TaskKind = "general",
         source: SourceLocator | None = None,
+        discussion: Discussion | None = None,
     ) -> Record:
         """The source body stays in the live grant. Unknown calls never replay on launch."""
         model = self._resolve(auth)
@@ -326,10 +400,11 @@ class WorkManager:
         acceptance = "Identify what changed, the impact and the next decision. Draft only."
         if previous:
             goal, acceptance = previous.goal, previous.acceptance
+            discussion = self.store.discussion(previous)
         elif auth.policy:
             template = TEMPLATES[task]
             goal = template.goal
-            acceptance = template.instructions + " Respect the latest deadline. No execution."
+            acceptance = template.instructions + _PREVIEW_SUFFIX
         record = Record(
             project=ref,
             created_at_ms=previous.created_at_ms if previous else time_ns() // 1_000_000,
@@ -358,6 +433,8 @@ class WorkManager:
             if previous and previous.phase in ACTIVE:
                 self.store.change(previous, Phase.CANCELLED)
             self.store.insert(record)
+            if discussion is not None:
+                self.store.save_discussion(record, discussion)
         if previous:
             self.stop_preview(previous.run_id)
         self.auth[record.run_id] = auth
@@ -475,7 +552,12 @@ class WorkManager:
             results.append(dep.delivery.draft)
         redactor = LocalRedactor()
         return Context(
-            redactor.redact(auth.event_text or r.instruction or "", limit=4000).text,
+            # Feishu assembles individually redacted excerpts under the request budget.
+            # Never cut a selected excerpt (or its enclosing JSON) midway.
+            redactor.redact(
+                auth.event_text or r.instruction or "",
+                limit=REQUEST_LIMIT if r.origin == Origin.FEISHU else 4000,
+            ).text,
             redactor.redact(r.decision, limit=500).text if r.decision else None,
             redactor.redact(previous, limit=6000).text if previous else None,
             tuple(redactor.redact(item, limit=6000).text for item in results),
@@ -489,35 +571,25 @@ class WorkManager:
                     return
                 model = self._check(r, auth)
                 context = self._context(r, auth)
-                prompt = context.prompt(r)
-                rules = _RULES
-                if auth.chinese:
-                    rules += (
-                        "\n用户原始消息为中文。draft 或 question 必须使用简体中文，"
-                        "即使目标、模板或引用中有英文。可保留项目名、代码及技术术语。"
-                        "JSON 字段名保持不变，quote 逐字引用，不翻译。"
-                    )
-                size = len((rules + prompt).encode()) + 128 + output_reserve(r.max_tokens)
-                if size > 49152:
+                prompt = context.prompt(r.goal, r.constraints, r.acceptance)
+                rules = _rules(auth.chinese)
+                size = request_reserve(rules, prompt, r.max_tokens)
+                if size > REQUEST_LIMIT:
                     raise PlanConflict
                 if auth.grant:
                     self.coordinator.reserve_preview(auth.pool, r.run_id, size)
             if stop.is_set():
                 return
-            raw, receipt = model.stream_complete(
-                [SystemMessage(content=rules), HumanMessage(content=prompt)],
+            result, receipt = generate(
+                model,
                 auth.target.selection,
-                output_limit=r.max_tokens,
-                on_delta=lambda _: None,
-                stop=stop,
-                allow_thought_retry=False,
+                r.max_tokens,
+                stop,
+                context,
+                rules,
+                prompt,
+                auth.chinese,
             )
-            check_receipt(receipt, auth.target.selection)
-            result = Delivery.model_validate_json(raw)
-            context.check(result)
-            if auth.chinese and not chinese_message(result.draft or result.question or ""):
-                # Never save an untranslated answer as a completed draft or retry a paid call.
-                raise ValueError("Expected a Chinese response")
             with self.lock:
                 self._check(r, auth)
                 if stop.is_set():
@@ -539,6 +611,7 @@ class WorkManager:
                 self.auth.pop(r.run_id, None)
                 self.running.pop(r.run_id, None)
                 self._pump()
+                self.tasks.feishu.changed.set()
 
     def _fail(self, r: Record, phase: Phase, stop: Event) -> None:
         with self.lock:

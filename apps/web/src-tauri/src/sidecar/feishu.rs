@@ -19,17 +19,50 @@ pub struct Route {
     pub project_ids: Vec<String>,
     #[serde(default)]
     pub trigger: GroupTrigger,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follow_thread: bool,
 }
 
 impl Route {
     pub(crate) fn valid_projects(&self) -> bool {
-        (self.peer.is_none() || self.trigger == GroupTrigger::default())
+        (self.peer.is_none() || (!self.follow_thread && self.trigger == GroupTrigger::default()))
             && self.project_ids.len() <= 12
             && self
                 .project_ids
                 .iter()
                 .enumerate()
                 .all(|(index, id)| key(id) && !self.project_ids[..index].contains(id))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Windows {
+    pub context_minutes: u16,
+    pub follow_minutes: u16,
+    pub max_minutes: u16,
+}
+
+impl Default for Windows {
+    fn default() -> Self {
+        Self {
+            context_minutes: 30,
+            follow_minutes: 30,
+            max_minutes: 120,
+        }
+    }
+}
+
+impl Windows {
+    pub fn valid(&self) -> bool {
+        matches!(self.context_minutes, 5 | 10 | 15 | 30 | 60 | 120)
+            && matches!(self.follow_minutes, 5 | 10 | 15 | 30 | 60 | 120)
+            && matches!(self.max_minutes, 30 | 60 | 120 | 240 | 480)
+            && self.follow_minutes <= self.max_minutes
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
     }
 }
 
@@ -41,6 +74,9 @@ pub struct Scope {
     pub include_self: bool,
     pub routes: Vec<Route>,
     pub projects: Vec<Project>,
+    // Keep the previous checkpoint fingerprint for accounts without custom windows.
+    #[serde(default, skip_serializing_if = "Windows::is_default")]
+    pub windows: Windows,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -155,6 +191,9 @@ enum ValidationIssue {
     Time,
     TimeQuote,
     Task,
+    Topic,
+    Background,
+    Notes,
     Project,
     Explanation,
     Extra,
@@ -238,6 +277,7 @@ impl State {
                             "chatter"
                                 | "notice"
                                 | "work"
+                                | "supplement"
                                 | "change"
                                 | "cancel"
                                 | "other"
@@ -362,10 +402,23 @@ mod tests {
         let parse = |v: &serde_json::Value| serde_json::from_value::<State>(v.clone()).unwrap();
         assert!(parse(&response).matches(&request));
         assert!(!parse(&response).matches(&Request::Read {}));
+        let mut linked = response.clone();
+        linked["scope"]["routes"][0]["peer"] = "ou_peer".into();
+        linked["analysis"]["findings"] = serde_json::json!([{
+            "event":id, "created":1000, "category":"supplement", "owner":"unknown",
+            "result":"noted", "project":id, "session":second, "assignable":false
+        }]);
+        linked["messages"]["rows"][0]["category"] = "supplement".into();
+        linked["messages"]["rows"][0]["reason"] = "linked".into();
+        linked["messages"]["rows"][0]["session"] = second.clone().into();
+        linked["messages"]["rows"][0]["manual"] = false.into();
+        assert!(parse(&linked).matches(&request));
         let mut invalid = response.clone();
         invalid["messages"]["rows"][0]["validation"] = "quote".into();
         assert!(!parse(&invalid).matches(&request));
         invalid["messages"]["rows"][0]["reason"] = "invalid".into();
+        assert!(parse(&invalid).matches(&request));
+        invalid["messages"]["rows"][0]["validation"] = "background".into();
         assert!(parse(&invalid).matches(&request));
         invalid["messages"]["rows"][0]["validation"] = "untrusted raw output".into();
         assert!(serde_json::from_value::<State>(invalid).is_err());
@@ -438,9 +491,10 @@ async fn packaged_sidecar_roundtrips_personal_scope_without_model_access() {
     let scope: Scope = serde_json::from_value(json!({
         "owner":"ou_self",
         "include_self":true,
+        "windows":{"context_minutes":5,"follow_minutes":60,"max_minutes":240},
         "routes":[
             {"chat_id":"oc_dm","peer":"ou_peer","project_ids":[second,first]},
-            {"chat_id":"oc_team","peer":null,"project_ids":[first],"trigger":"mention"},
+            {"chat_id":"oc_team","peer":null,"project_ids":[first],"trigger":"mention","follow_thread":true},
             {"chat_id":"oc_smart","peer":null,"project_ids":[],"trigger":"smart"},
             {"chat_id":"oc_all","peer":null,"project_ids":[]}
         ],

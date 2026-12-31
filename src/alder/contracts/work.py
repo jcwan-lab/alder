@@ -160,6 +160,7 @@ class WorkReference(Contract):
 
 
 class Material(Contract):
+    discussion: str | None = Field(default=None, min_length=1, max_length=1800)
     revision: Positive
     origin: Origin
     goal: Goal
@@ -222,6 +223,53 @@ class SourceLocator(Contract):
     created: Positive
 
 
+type PointKind = Literal[
+    "goal",
+    "fact",
+    "constraint",
+    "option",
+    "hypothesis",
+    "decision",
+    "question",
+    "conflict",
+    "withdrawn",
+]
+type ShortPoint = Annotated[str, Field(min_length=1, max_length=72, pattern=r"^[^\r\n]+$")]
+
+
+class DiscussionPoint(Contract):
+    kind: PointKind
+    text: ShortPoint = Field(repr=False)
+    source: SourceLocator
+    from_self: StrictBool
+
+
+class Discussion(Contract):
+    draft_pending: StrictBool = False
+    updated_at_ms: Positive | None = None
+    changed_events: tuple[Key, ...] = Field(default=(), max_length=16)
+    through: SourceLocator
+    points: tuple[DiscussionPoint, ...] = Field(min_length=1, max_length=16)
+
+    @model_validator(mode="after")
+    def consistent(self) -> Self:
+        if self.draft_pending and not self.changed_events:
+            raise ValueError("Pending draft requires a source")
+        if len(set(self.changed_events)) != len(self.changed_events) or not set(
+            self.changed_events
+        ).issubset(p.source.event for p in self.points):
+            raise ValueError("Invalid update sources")
+        if any(p.source.chat != self.through.chat for p in self.points):
+            raise ValueError("Mixed conversations")
+        if sum(p.kind == "goal" for p in self.points) != 1:
+            raise ValueError("Expected a single goal")
+        return self
+
+
+class DiscussionView(DiscussionPoint):
+    available: StrictBool
+
+
 class Summary(Dependency):
     created_at_ms: Positive | None = Field(default=None, le=8_640_000_000_000_000)
     source: SourceLocator | None = None
@@ -256,7 +304,15 @@ class Record(Summary):
     receipt: ModelReceipt | None = None
 
 
+class DraftUpdate(Contract):
+    state: Literal["queued", "updating", "stale", "synced"]
+    events: tuple[Key, ...] = Field(min_length=1, max_length=16)
+    updated_at_ms: Positive | None = None
+
+
 class Page(Scoped):
+    draft_update: DraftUpdate | None = None
+    discussion: tuple[DiscussionView, ...] = Field(default=(), max_length=16)
     handoff: Handoff | None = None
     preview: Preview | None = None
     head: Pin | None = None

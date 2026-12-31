@@ -12,6 +12,8 @@ import {
   work,
   type Target,
   type WorkDetail,
+  type DiscussionPoint,
+  type DraftUpdate,
   type WorkPin,
   pinOf,
   type WorkItem,
@@ -180,6 +182,47 @@ export function WorkProposal({
   );
 }
 
+const discussionLabels: Record<DiscussionPoint["kind"], [string, string]> = {
+  goal: ["Goal", "目标"], fact: ["Reported", "已知线索"], constraint: ["Constraint", "约束"],
+  option: ["Option", "备选方案"], hypothesis: ["Hypothesis", "待验证假设"],
+  decision: ["Decision", "已确认决定"], question: ["Open question", "待核实"],
+  conflict: ["Disputed", "存在分歧"], withdrawn: ["Withdrawn", "已撤回"],
+};
+
+const updateLabels: Record<DraftUpdate["state"], [string, string]> = {
+  queued: ["Waiting to update draft", "草稿待更新"],
+  updating: ["Updating draft…", "正在更新草稿…"],
+  stale: ["Draft not updated. See the latest discussion.", "草稿尚未更新，请以最新讨论为准。"],
+  synced: ["Draft updated", "草稿已更新"],
+};
+
+function Discussion({ points, update }: { points: DiscussionPoint[]; update?: DraftUpdate | null }) {
+  const { say, locale } = useDesk();
+  if (!points.length) return null;
+  return <section className="work-discussion">
+    <h2>{say("Discussion summary", "讨论摘要")}</h2>
+    {update && <small role="status">
+      {say(...updateLabels[update.state])}
+      {update.updated_at_ms && " · " + say("Last update ", "上次更新 ") + new Date(update.updated_at_ms).toLocaleString(locale, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+      })}
+    </small>}
+    {points.map(({kind, source, text, from_self, available}, index) => {
+      const time = new Date(source.created).toLocaleString(locale, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+      });
+      const caption = (from_self ? say("Me · ", "我 · ") : "") + time;
+      return <div className="discussion-line" key={source.event + index}>
+        <strong data-kind={kind}>{say(...discussionLabels[kind])}</strong>
+        <span>{update?.events.includes(source.event) && <small>{say("Changed · ", "变更 · ")}</small>}{text}</span>
+        {available
+          ? <Link to={paths.messages} state={{locator: source}} title={say("View source", "查看来源消息")}>{caption} ↗</Link>
+          : <small>{caption} · {say("Not in inbox", "原文已不在收件箱")}</small>}
+      </div>;
+    })}
+  </section>;
+}
+
 export function WorkDetailView({
   project,
   item,
@@ -196,6 +239,8 @@ export function WorkDetailView({
   const recipient = useTarget(project);
   const run = item.run_id;
   const [record, setRecord] = useState<WorkDetail>();
+  const [update, setUpdate] = useState<DraftUpdate | null>();
+  const [discussion, setDiscussion] = useState<DiscussionPoint[]>([]);
   const [decision, setDecision] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -211,17 +256,22 @@ export function WorkDetailView({
       (page) => {
         if (active) {
           setRecord(page.detail ?? undefined);
+          setDiscussion(page.discussion ?? []);
+          setUpdate(page.draft_update);
           setError(false);
         }
       },
       () => {
-        if (active) setError(true);
+        if (active) {
+          setDiscussion([]);
+          setError(true);
+        }
       },
     );
     return () => {
       active = false;
     };
-  }, [run, item.version, item.work_session_id, project]);
+  }, [run, item, project]);
   async function change(cancel: boolean) {
     if (busy) return;
     const ref = {
@@ -291,6 +341,7 @@ export function WorkDetailView({
             </p>
           )}
           {record.question && <strong>{record.question}</strong>}
+          {item.phase !== "cancelled" && <Discussion points={discussion} update={update} />}
           {record.delivery?.draft && (
             <section className="work-draft">
               <h2>{say("Draft", "草稿")}</h2>

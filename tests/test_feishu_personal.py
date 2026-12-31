@@ -22,6 +22,7 @@ from alder.contracts.feishu import (
     PersonalScope,
     Stop,
     TaskKind,
+    Windows,
 )
 from alder.contracts.projects import ProjectProfile, ProjectRef, ProjectSave
 from alder.contracts.work import Phase
@@ -29,15 +30,28 @@ from alder.storage.history import PlanConflict
 from apps.sidecar.services.tasks import TaskService
 
 
-def follow(replay: Replay, *, preview: bool = False, include_self: bool = False) -> Analyze:
+def follow(
+    replay: Replay,
+    *,
+    preview: bool = False,
+    include_self: bool = False,
+    follow_thread: bool = False,
+    windows: Windows | None = None,
+) -> Analyze:
     replay.control(Stop(op="disconnect", connection=replay.allow.connection))
     scope = PersonalScope(
         owner="ou_me",
+        windows=windows or Windows(),
         include_self=include_self,
         projects=(replay.ref, replay.alt),
         routes=(
             PersonalRoute(chat_id="oc_dm", peer="ou_alice", project_ids=(replay.ref.project_id,)),
-            PersonalRoute(chat_id="oc_team", peer=None, project_ids=(replay.alt.project_id,)),
+            PersonalRoute(
+                chat_id="oc_team",
+                peer=None,
+                project_ids=(replay.alt.project_id,),
+                follow_thread=follow_thread,
+            ),
             PersonalRoute(chat_id="oc_auto", peer=None, project_ids=()),
             PersonalRoute(
                 chat_id="oc_strict", peer=None, project_ids=(), trigger=GroupTrigger.MENTION

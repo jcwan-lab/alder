@@ -2,7 +2,7 @@
 
 import re
 
-from alder.contracts.work import Origin, Phase, Record
+from alder.contracts.work import Discussion, Origin, Phase, PointKind, Record
 from alder.tools.redactor import LocalRedactor
 
 from .feishu_tasks import template_for
@@ -78,7 +78,39 @@ _EVIDENCE = {
 }
 
 
-def handoff_text(record: Record, project: str, *, chinese: bool) -> str:
+_LABELS: dict[PointKind, tuple[str, str]] = {
+    "goal": ("Goal", "目标"),
+    "constraint": ("Constraint", "约束"),
+    "fact": ("Reported", "线索"),
+    "decision": ("Decision", "决定"),
+    "hypothesis": ("Hypothesis", "假设"),
+    "conflict": ("Disputed", "分歧"),
+    "option": ("Option", "方案"),
+    "question": ("Open question", "待核实"),
+    "withdrawn": ("Withdrawn", "已撤回"),
+}
+
+
+def discussion_text(summary: Discussion | None, *, chinese: bool) -> str | None:
+    if not summary:
+        return None
+    redact = LocalRedactor()
+    lines = []
+    if summary.draft_pending:
+        lines.append(
+            "草稿尚未更新，以最新讨论为准。"
+            if chinese
+            else "Draft not yet updated. Prefer the latest discussion."
+        )
+    for point in summary.points:
+        label = _LABELS[point.kind][int(chinese)]
+        lines.append(f"- {label} · {_clean(point.text, redact)[:72]}")
+    return "\n".join(lines)
+
+
+def handoff_text(
+    record: Record, project: str, *, chinese: bool, summary: Discussion | None = None
+) -> str:
     """Extract only selected fields. Never paraphrase a decision or supply an inferred result."""
     redactor = LocalRedactor()
 
@@ -121,7 +153,11 @@ def handoff_text(record: Record, project: str, *, chinese: bool) -> str:
         if value and value.strip():
             lines.append(f"- {label} · {short(value, limit, draft=draft)}")
 
-    if record.origin == Origin.HUMAN:
+    notes = discussion_text(summary, chinese=chinese)
+    if notes:
+        lines.append(tr("Latest discussion", "最新讨论"))
+        lines.append(notes)
+    elif record.origin == Origin.HUMAN:
         add(tr("Goal", "目标"), record.goal, 180)
         if record.instruction != record.goal:
             add(tr("Request", "需求"), record.instruction, 160)
@@ -142,13 +178,19 @@ def handoff_text(record: Record, project: str, *, chinese: bool) -> str:
     add(tr("Decision", "补充决定"), record.decision, 200)
     add(tr("Open question", "待确认"), record.question, 180)
     if record.phase == Phase.COMPLETED and record.delivery:
-        add(tr("Draft", "草稿"), record.delivery.draft, 460, draft=True)
+        # Keep all verified points, then fit the draft and optional older quotations.
+        remaining = 2400 - len("\n".join(lines)) - 12
+        add(tr("Draft", "草稿"), record.delivery.draft, min(460, remaining), draft=True)
         for evidence in record.delivery.evidence[:2]:
+            if notes and (evidence.quote in notes or summary and summary.draft_pending):
+                continue
+            if len("\n".join(lines)) + 160 > 2400:
+                break
             label = tr(*_EVIDENCE[evidence.source])
             if evidence.index:
                 label += f" {evidence.index}"
             add(label + tr(" excerpt", "引文"), evidence.quote, 120)
-        if len(record.delivery.evidence) > 2:
+        if len(record.delivery.evidence) > 2 and len("\n".join(lines)) < 2360:
             lines.append(tr("Additional evidence in ALDER.", "其余依据见 ALDER。"))
     else:
         lines.append(tr("No verified result yet.", "暂无已核验结果。"))

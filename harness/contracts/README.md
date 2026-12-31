@@ -8,10 +8,15 @@
 | --- | --- |
 | 重启与消息来源 | `restore_connection` 只重连已保存的服务商，`background.restore` 核验项目快照。[接收器](../../apps/web/src-tauri/src/feishu_personal/sources.rs)从本机读取检查点，`personal_sources.restore` 不接受前端自定起点。工作流 `source` 为可选定位信息，`original` 仅返回当前接收范围内匹配的消息。 |
 | 常驻设置 | [轮询命令](../../apps/web/src-tauri/src/feishu_personal/polling.rs) `feishu_polling` 支持 `read` 和 `set`，秒数限 5、10、20、30、60。设置不会授予接收权限。[日预算](../../src/alder/contracts/coordinator.py) 的 `calls` 和 `tokens` 分别接受原范围内的整数或显式 `"unlimited"`，后者仍记账。 |
+| 1.0.2 M2 群聊跟进 | [关注设置](../../apps/web/src-tauri/src/feishu_personal/sources.rs)通过 `follow_thread` 操作按版本与群索引保存布尔值。旧配置和新群默认关闭，私聊拒绝开启。仅靠回复链获准的消息必须匹配同群唯一有效工作流，只有核实后的 `supplement` 允许关联。额外授权不支持的动作显示 `reason=thread_only`。[回放](../../tests/test_feishu_group_threads.py) |
+| 1.0.2 M1 时间窗口 | [接收设置](../../apps/web/src-tauri/src/feishu_personal/sources.rs)的 `windows` 操作校验版本和停收状态，按账号保存。桌面端通过 [Scope](../../apps/web/src-tauri/src/sidecar/feishu.rs) 传给 [PersonalScope](../../src/alder/contracts/feishu.py)。`context_minutes` 和 `follow_minutes` 可选 5、10、15、30、60、120，`max_minutes` 可选 30、60、120、240、480 且不小于跟进窗口。旧配置省略整个字段时采用 30、30、120。 |
+| 1.0.2 M1 创建前背景 | [背景筛选与核验](../../apps/sidecar/services/feishu_background.py) · [私聊回放](../../tests/test_feishu_topics.py)。私聊和群聊新任务可返回 `background`，可省略、传空数组，或引用本次预算内任意数量的候选。编号须为不重复的整数，从 1 开始，最大值为本次实际发送的候选数。本机按时间顺序还原引文。已采用的前文显示 `reason=background`，编号格式错误显示 `validation=background`。 |
+| 1.0.2 M1 私聊关联 | [临时话题编号](../../apps/sidecar/services/feishu_topics.py) · [模型判断](../../apps/sidecar/services/feishu_intent.py) · [消息状态](../../apps/web/src/features/messages/decision.ts)。模型用 `supplement` 和本次 `topic` 编号标记补充。关联成功返回 `reason=linked` 与原项目、工作流键。编号缺失或格式错误显示 `validation=topic`，无法唯一匹配时待核对。 |
 | 1.0.1 M6 消息分析 | [项目绑定](../../apps/web/src/features/settings/FeishuSources.tsx) · [关注范围与轮询](../../apps/web/src-tauri/src/feishu_personal/sources.rs) · [授权与回执](../../src/alder/contracts/feishu.py) · [证据校验](../../apps/sidecar/services/feishu_intent.py) · [分配与修订](../../apps/sidecar/services/feishu_routing.py) |
 | 1.0.1 M6 常驻消息 | [消息页](../../apps/web/src/features/messages/MessagesView.tsx) · [前端请求](../../apps/web/src/core/ipc/feishuPersonal.ts) · [桌面校验](../../apps/web/src-tauri/src/sidecar/feishu.rs) · [路由](../../apps/sidecar/services/feishu_routing.py)。只有 `personal_sources.messages` 可按当前授权读取原文，内部 `inbox` 每页最多六条。每个关注项 `drive` 默认关闭，可按版本与索引实时切换。`create_workflow` 仅接收版本、索引、事件键与项目键，回查内存原文并核权 |
 | 1.0.1 M5 飞书接收范围 | [设置页](../../apps/web/src/features/settings/FeishuSources.tsx) · [接收命令](../../apps/web/src-tauri/src/feishu_personal/sources.rs) · [个人范围](../../src/alder/contracts/feishu.py) · [收件箱](../../apps/sidecar/services/feishu.py)。每群保存 `trigger`，取值 `mention`、`mention_or_name`（默认）或 `smart`。修改按关注列表版本与索引校验，接收中拒绝修改。`follow_self` 只接收关注列表版本，桌面端用当前账号解析自聊，向界面返回位置 `self_index`。启动时的 `include_self` 默认关闭，不持久化。仅开启时允许一条本人私聊进入接收范围 |
 | 1.0.1 M5 飞书个人账号 | [连接页](../../apps/web/src/features/settings/PersonalFeishu.tsx) · [前端契约](../../apps/web/src/core/ipc/feishuPersonal.ts) · [桌面命令](../../apps/web/src-tauri/src/feishu_personal/mod.rs) · [响应校验](../../apps/web/src-tauri/src/feishu_personal/wire.rs) |
+| 1.0.2 M3 讨论摘要 | [模型变更](../../apps/sidecar/services/feishu_intent.py) · [来源核对与合并](../../apps/sidecar/services/feishu_discussion.py) · [本机存储](../../src/alder/storage/work.py) · [详情校验](../../apps/web/src-tauri/src/sidecar/work.rs) |
 | 1.0.1 M4 工作流引用 | [预览与删除请求](../../src/alder/contracts/work.py) · [Review.work](../../src/alder/contracts/desk.py) · [发送校验](../../apps/sidecar/services/work_context.py) · [引用卡](../../apps/web/src/features/workbench/WorkReference.tsx) |
 | 1.0.1 M3 项目事项 | [Python 请求与记录](../../src/alder/contracts/work.py) · [Rust 校验](../../apps/web/src-tauri/src/sidecar/work.rs) · [前端请求](../../apps/web/src/core/ipc/work.ts) · [任务调度](../../apps/sidecar/services/work.py) |
 | 1.0.1 M2 管家 | [Python 请求与回执](../../src/alder/contracts/coordinator.py) · [Rust 校验](../../apps/web/src-tauri/src/sidecar/coordinator.rs) · [前端请求](../../apps/web/src/core/ipc/coordinator.ts) · [使用范围](../plan/model-defaults.md) |
@@ -47,6 +52,16 @@ React 通过 `invoke("health")` 调用 Rust，不接收程序路径、脚本或�
 **会话与工作站删除**　桌面已接入 `delete_conversation`（[filing.ts](../../apps/web/src/core/ipc/filing.ts)）与 `delete_workspace`（[workspaces.ts](../../apps/web/src/core/ipc/workspaces.ts)），均需用户弹窗确认并校验返回 ID 一致。`delete_conversation` 拒绝删除存在活动文件任务的会话，否则清除本机 SQLite 消息与标题记录。`delete_workspace` 在同一 SQLite 事务中级联清理工作站、下属 `local_projects`、`deleted_project_requests`、`memory_confirmations`、`workspace` 与子 `project` 范围的 `preferences` 及 `workspace_search_access`，撤销内存令牌并递增 `context_epoch`。所有删除仅清理 ALDER 本机私有记录，**永不修改或删除用户磁盘文件**。详见[工作站契约](workspace.md)。
 
 **桌面记录**　[前端](../../apps/web/src/core/ipc/desktop.ts)调用 [Tauri](../../apps/web/src-tauri/src/desktop_store.rs) 的 `load_desktop` 和 `save_desktop`，不经过模型或 Agent 工具。前者仅在无记录时返回空值。后者接收版本、上次修订号及[界面数据](../architecture/desktop-storage.md)，成功返回新修订号。固定文件上限 64 MiB。损坏、过大、版本未知或并发冲突时中止写入并显示告警，不接受路径参数。
+
+## 1.0.2 工作流讨论摘要
+
+分类结果的 `notes` 使用本次请求内的编号。`source=0` 指当前消息，正数指首稿选中的背景编号。`replace` 从 1 起，指向变更前的要点。缺少初始摘要时沿用普通关联。已有摘要时，补充必须明确给出变更，空数组只更新处理进度。
+
+本机表 `work_discussions` 按工作流保存 `Discussion`，包含 `through` 来源定位和最多 16 个要点，每项最多 72 字且有独立来源。只能有一个目标。取消或删除对应记录会清除摘要。仅当前工作流的 `inspect` 返回非空 `discussion`，其中 `available` 按当前收件箱实时计算。列表不返回讨论原文。详情可附带 `draft_update`，包括排队、改稿中、未同步或已同步的状态、本批变更来源和上次成功更新时间。
+
+[改稿队列](../../apps/sidecar/services/feishu_refresh.py)只在当前接收授权内运行。`Discussion.draft_pending` 和 `changed_events` 随摘要落库，仅保留仍有要点的来源。旧记录默认无待改稿项。核验成功后在同一事务更新当前草稿和摘要，失败或进程退出时保留原稿和未同步标记。
+
+[复制与会话引用](../../apps/sidecar/services/work_context.py)共用脱敏讨论文本。复制限制为 2400 字，会话预览的 `material.discussion` 最多 1800 字，均不带飞书标识。发送前核对预览与当前内容，变更时返回 `work_changed`。已发送的请求使用核对过的快照，仍逐段核对授权。
 
 ## M3 文本会话与 M4 模型配置
 

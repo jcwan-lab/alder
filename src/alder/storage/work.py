@@ -4,7 +4,7 @@ import sqlite3
 from collections.abc import Callable, Iterator
 
 from alder.contracts.projects import ProjectRef
-from alder.contracts.work import ListEntry, Page, Phase, Pin, Record, Summary
+from alder.contracts.work import Discussion, ListEntry, Origin, Page, Phase, Pin, Record, Summary
 
 from .history import PlanConflict
 
@@ -23,6 +23,14 @@ class WorkStore:
                 payload TEXT NOT NULL, UNIQUE(session,revision))""")
             db.execute("""CREATE TABLE IF NOT EXISTS work_requests(
                 id TEXT PRIMARY KEY, project TEXT NOT NULL, fingerprint TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS work_discussions(
+                session TEXT PRIMARY KEY, payload TEXT NOT NULL)""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS delete_work_discussion
+                AFTER DELETE ON work_sessions BEGIN
+                DELETE FROM work_discussions WHERE session=OLD.id; END""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS cancel_work_discussion
+                AFTER UPDATE OF phase ON work_sessions WHEN NEW.phase='cancelled' BEGIN
+                DELETE FROM work_discussions WHERE session=NEW.id; END""")
             db.execute("""CREATE TRIGGER IF NOT EXISTS delete_project_work AFTER DELETE ON local_projects
                 BEGIN
                   DELETE FROM work_runs WHERE session IN (SELECT id FROM work_sessions WHERE project=OLD.id);
@@ -38,6 +46,42 @@ class WorkStore:
             # A request that crossed the provider boundary might already have been billed.
             for record in list(self.active()):
                 self.change(record, Phase.PAUSED)
+
+    def discussion(self, record: Record) -> Discussion | None:
+        if record.origin != Origin.FEISHU or not record.source:
+            return None
+        row = self.db.execute(
+            """SELECT d.payload FROM work_discussions d JOIN work_sessions s ON s.id=d.session
+               WHERE s.project=? AND s.id=? AND s.head=? AND s.phase!='cancelled'""",
+            (record.project.project_id, record.work_session_id, record.run_id),
+        ).fetchone()
+        if row is None:
+            return None
+        result = Discussion.model_validate_json(row[0])
+        if result.through.chat != record.source.chat:
+            raise PlanConflict
+        return result
+
+    def save_discussion(self, record: Record, value: Discussion) -> None:
+        if (
+            record.origin != Origin.FEISHU
+            or not record.source
+            or record.source.chat != value.through.chat
+        ):
+            raise PlanConflict
+        changed = self.db.execute(
+            """INSERT INTO work_discussions(session,payload)
+               SELECT id,? FROM work_sessions WHERE project=? AND id=? AND head=? AND phase!='cancelled'
+               ON CONFLICT(session) DO UPDATE SET payload=excluded.payload""",
+            (
+                value.model_dump_json(),
+                record.project.project_id,
+                record.work_session_id,
+                record.run_id,
+            ),
+        )
+        if changed.rowcount != 1:
+            raise PlanConflict
 
     def active(self) -> Iterator[Record]:
         rows = self.db.execute(

@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, StrictBool, field_validator, model_validator
 
 from .base import Contract, Count
 from .projects import ProjectRef
@@ -36,21 +36,48 @@ class PersonalRoute(Contract):
     chat_id: ChatId
     peer: OpenId | None
     trigger: GroupTrigger = GroupTrigger.MENTION_OR_NAME
+    follow_thread: StrictBool = False
     # Empty means all authorized projects. A single explicit choice fixes the destination.
     project_ids: tuple[Key, ...] = Field(max_length=12)
 
     @model_validator(mode="after")
     def validate_route(self) -> Self:
-        if self.peer is not None and self.trigger != GroupTrigger.MENTION_OR_NAME:
+        if self.peer is not None and (
+            self.follow_thread or self.trigger != GroupTrigger.MENTION_OR_NAME
+        ):
             raise ValueError("Only groups have a trigger policy")
         if len(set(self.project_ids)) != len(self.project_ids):
             raise ValueError("Duplicate candidate project")
         return self
 
 
+class Windows(Contract):
+    context_minutes: Literal[5, 10, 15, 30, 60, 120] = 30
+    follow_minutes: Literal[5, 10, 15, 30, 60, 120] = 30
+    max_minutes: Literal[30, 60, 120, 240, 480] = 120
+
+    @field_validator("context_minutes", "follow_minutes", "max_minutes", mode="before")
+    @classmethod
+    def integer_minutes(cls, value: object) -> int:
+        if type(value) is not int:
+            raise ValueError("Expected whole minutes")
+        return value
+
+    @model_validator(mode="after")
+    def validate_limit(self) -> Self:
+        if self.follow_minutes > self.max_minutes:
+            raise ValueError("Follow-up interval exceeds maximum duration")
+        return self
+
+    @property
+    def retention_ms(self) -> int:
+        return self.context_minutes * 60_000
+
+
 class PersonalScope(Contract):
     owner: OpenId
     include_self: StrictBool = False
+    windows: Windows = Windows()
     routes: tuple[PersonalRoute, ...] = Field(min_length=1, max_length=12)
     projects: tuple[ProjectRef, ...] = Field(min_length=1, max_length=12)
 
@@ -170,7 +197,16 @@ type Explanation = Annotated[str, Field(min_length=1, max_length=120, pattern=r"
 
 
 type Category = Literal[
-    "chatter", "notice", "other", "schedule", "work", "change", "cancel", "unclear", "blocked"
+    "chatter",
+    "notice",
+    "other",
+    "schedule",
+    "work",
+    "supplement",
+    "change",
+    "cancel",
+    "unclear",
+    "blocked",
 ]
 type Result = Literal[
     "noted",
@@ -190,6 +226,7 @@ class Reason(StrEnum):
     QUEUED = "queued"
     ANALYZING = "analyzing"
     LOCAL_FILTER = "local_filter"
+    THREAD_ONLY = "thread_only"
     FILTERED = "filtered"
     BLOCKED = "blocked"
     FAILED = "failed"
@@ -201,6 +238,7 @@ class Reason(StrEnum):
     NOT_PERSONAL = "not_personal"
     SCHEDULE = "schedule"
     LINKED = "linked"
+    BACKGROUND = "background"
     DISABLED = "disabled"
     AUTOMATIC = "automatic"
     MANUAL = "manual"
@@ -224,6 +262,9 @@ class ValidationIssue(StrEnum):
     TIME = "time"
     TIME_QUOTE = "time_quote"
     TASK = "task"
+    TOPIC = "topic"
+    BACKGROUND = "background"
+    NOTES = "notes"
     PROJECT = "project"
     EXPLANATION = "explanation"
     EXTRA = "extra"

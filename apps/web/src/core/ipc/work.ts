@@ -23,6 +23,13 @@ export type WorkPhase =
   | "completed"
   | "cancelled";
 export type SourceLocator = { chat: string; event: string; created: number };
+export type DiscussionPoint = {
+  kind: "goal" | "fact" | "constraint" | "option" | "hypothesis" | "decision" | "question" | "conflict" | "withdrawn";
+  text: string;
+  source: SourceLocator;
+  from_self: boolean;
+  available: boolean;
+};
 export type WorkSummary = Reference & {
   created_at_ms?: number | null;
   source?: SourceLocator | null;
@@ -59,6 +66,7 @@ export type WorkReference = { pin: WorkPin; token: string };
 export type WorkPreview = {
   reference: WorkReference;
   material: {
+    discussion?: string | null;
     revision: number;
     origin: "human" | "synthetic" | "feishu";
     goal: string;
@@ -74,7 +82,14 @@ export type WorkPreview = {
 export function pinOf({ work_session_id, run_id, revision }: WorkPin): WorkPin {
   return { work_session_id, run_id, revision };
 }
+export type DraftUpdate = {
+  state: "queued" | "updating" | "stale" | "synced";
+  events: string[];
+  updated_at_ms?: number | null;
+};
 export type WorkPage = {
+  draft_update?: DraftUpdate | null;
+  discussion?: DiscussionPoint[];
   handoff?: {pin: WorkPin; version: number; text: string} | null;
   head?: WorkPin | null;
   preview?: WorkPreview | null;

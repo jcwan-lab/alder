@@ -2,10 +2,42 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { decision, destinations, messageText } from "../src/features/messages/decision.ts";
 import { paths, viewMode } from "../src/app/navigation/paths.ts";
-import { defaultGroupTrigger, feishuPolling, personalFeishu, personalSources } from "../src/core/ipc/feishuPersonal.ts";
+import { defaultGroupTrigger, feishuPolling, personalFeishu, personalSources, windowOptions, followExample } from "../src/core/ipc/feishuPersonal.ts";
 import { hasDailyBudget } from "../src/core/ipc/coordinator.ts";
 import { feishuSelection } from "../src/core/preview/feishuSelection.ts";
 import { backgroundProjects } from "../src/core/preview/backgroundProjects.ts";
+
+test("Feishu timing examples and controls respect the absolute follow-up limit", () => {
+  const defaults = { context_minutes: 30, follow_minutes: 30, max_minutes: 120 };
+  assert.deepEqual(followExample(defaults), { initial: "10:30", reply: "10:20", renewed: "10:50", end: "12:00" });
+  assert.deepEqual(windowOptions("follow_minutes", { ...defaults, max_minutes: 30 }), [5,10,15,30]);
+  assert.deepEqual(windowOptions("max_minutes", { ...defaults, follow_minutes: 120 }), [120,240,480]);
+  assert.equal(followExample({ ...defaults, max_minutes: 30 }).renewed, "10:30");
+  assert.equal(followExample({ ...defaults, follow_minutes: 60 }).renewed, "11:40");
+});
+
+test("DM follow-ups show the existing workflow and distinguish review from creation", () => {
+  const row = { text: "先查重试", category: "supplement", evidence: "先查重试", reason: "linked", session: "one" };
+  const result = decision(row, {}, en => en);
+  assert.equal(result.status, "已关联");
+  assert.equal(result.tone, "done");
+  assert.match(result.basis, /任务补充.*先查重试/);
+  assert.match(result.detail, /展开可查看最新草稿/);
+  assert.match(decision({ ...row, text: "Check retries" }, {}, (_, zh) => zh).detail, /latest draft/);
+  const unclear = decision({ ...row, reason: "review", session: null }, {}, en => en);
+  assert.equal(unclear.status, "待核对");
+  assert.equal(decision({ ...row, text: "Check retries" }, {}, (_, zh) => zh).status, "Linked");
+});
+
+test("earlier DM context is distinguished from the message that started the workflow", () => {
+  const row = { text: "数据库耗时正常", reason: "background", category: "notice",
+    session: "one", evidence: "数据库耗时正常" };
+  const result = decision(row, {}, en => en);
+  assert.equal(result.status, "已作背景");
+  assert.equal(result.tone, "done");
+  assert.equal(result.basis, null);
+  assert.match(decision({ ...row, reason: "invalid", validation: "background" }, {}, en => en).detail, /背景消息编号/);
+});
 
 test("re-enabling Feishu respects each remaining daily limit", () => {
   const canEnable = (calls, tokens) => hasDailyBudget({
@@ -105,6 +137,7 @@ test("source selection uses a versioned row and supports clearing a binding", as
     else globalThis.window = original;
   });
   const actions = [
+    { op: "windows", version: "v0", windows: { context_minutes: 5, follow_minutes: 60, max_minutes: 240 } },
     { op: "messages" },
     { op: "drive", version: "v0", index: 0, enabled: true },
     { op: "create_workflow", version: "v1", index: 1, event: "e".repeat(32), project_id: "a".repeat(32) },
@@ -113,6 +146,7 @@ test("source selection uses a versioned row and supports clearing a binding", as
     { op: "add", version: "v0", index: 0, project_ids: [], trigger: defaultGroupTrigger },
     { op: "trigger", version: "v1", index: 0, trigger: "mention" },
     { op: "trigger", version: "v2", index: 0, trigger: "smart" },
+    { op: "follow_thread", version: "v3", index: 0, enabled: true },
     { op: "add", version: "v1", index: 0, project_ids: ["a".repeat(32)] },
     { op: "bind", version: "v2", index: 0, project_ids: ["b".repeat(32), "a".repeat(32)] },
     { op: "bind", version: "v3", index: 0, project_ids: [] },
@@ -137,6 +171,9 @@ test("show only verified mentions, separate local filtering from model evidence 
   assert.equal(local.status, "已过滤");
   assert.match(local.detail, /未调用模型/);
   assert.equal(local.basis, null);
+  const restricted = decision({ reason: "thread_only", category: "work", text: "另开任务" }, source, zh);
+  assert.equal(restricted.status, "未触发");
+  assert.match(restricted.detail, /仅允许补充原工作流/);
   const row = { reason: "disabled", category: "work", task: "review", owner: "me",
     explanation: "点名要求评审。", evidence: "请评审", mention: "@_user_1", text: "@_user_10 @_user_1 请评审" };
   assert.equal(messageText(row, zh), "@_user_10 @我 请评审");
@@ -166,7 +203,7 @@ test("a rejected model answer reports the specific cause in the language of the 
     kind_missing: "未返回消息类别", kind: "无法识别", owner_missing: "未返回任务负责人",
     owner: "负责人标记无效", evidence_missing: "没有提供原文引用", evidence: "180",
     quote: "与消息原文不符", time: "日期无效", time_quote: "不在引用原文中",
-    task: "任务类型", project: "项目编号", explanation: "120", extra: "未约定的字段",
+    task: "任务类型", project: "项目编号", explanation: "120", extra: "未约定的字段", notes: "摘要变更",
   };
   for (const [validation, hint] of Object.entries(descriptions)) {
     const row = { reason: "invalid", validation, text: "请评审 Cedar 的 MR" };

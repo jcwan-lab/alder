@@ -20,7 +20,7 @@ from alder.contracts.feishu import (
 )
 from alder.contracts.projects import ProjectProfile, ProjectRef, ProjectSave
 from alder.storage.history import PlanConflict
-from apps.sidecar.services.feishu import LIMIT, TTL_MS, Feishu
+from apps.sidecar.services.feishu import LIMIT, Feishu
 from apps.sidecar.services.tasks import TaskService
 
 READ = Read(op="read")
@@ -76,7 +76,7 @@ def test_expiry_capacity_and_no_plaintext(inbox: Inbox) -> None:
     state = source.control(inbox.delivery(0))
     assert state.accepted == state.pending == LIMIT and state.gaps == state.duplicates == 1
     assert "private sample" not in state.model_dump_json() + repr(source.inbox())
-    inbox.clock.now += TTL_MS // 1000
+    inbox.clock.now += inbox.start.scope.windows.context_minutes * 60
     assert not source.inbox()[2]
     assert source.control(inbox.delivery(LIMIT + 1)).pending == 1
 

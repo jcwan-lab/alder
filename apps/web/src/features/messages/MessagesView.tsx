@@ -128,7 +128,8 @@ export function MessagesView() {
           <span>{say("Authorized projects", "已授权项目")}{projectOptions[index].length > 0 &&
             " · " + projectOptions[index].map(p => p.label).join("、")}</span>
           <button type="button" role="switch" aria-checked={source.drive} disabled={busy || (data.running && !active)}
-            title={say("Applies to new messages only", "只影响后续新消息")}
+            title={say("For new messages, the model can use excerpts and summaries from this chat. Short redacted quotes stay with the workflow.",
+              "只影响新消息。模型可参考本聊天的讨论片段和摘要，脱敏短引文会随工作流保留。")}
             onClick={() => void load({ op: "drive", index, version: data.version, enabled: !source.drive })}>
             {say("Auto-create workflows", "自动创建工作流")}<i/>
           </button>
@@ -142,30 +143,30 @@ export function MessagesView() {
             : data.interrupted ? say("Reception was interrupted.", "接收已中断，请检查授权。")
             : say("Reception is off. Auto-create only applies while receiving.", "尚未开启接收。自动驱动仅在接收期间生效。")}
           <Link to={paths.connections}>{say("Feishu settings", "前往飞书设置")}</Link>
-        </div> : locator && !matched ? <OriginalMessage key={locator.event} locator={locator} />
+        </div> : locator && !matched ? <OriginalMessage key={locator.event} locator={locator} minutes={data.windows.context_minutes} />
         : !rows.length ? <div className="msg-empty">{say("Waiting for new text messages…", "等待新的文字消息…")}</div>
         : rows.map(message => <MessageItem highlighted={locator?.event === message.event} key={message.event} message={message} source={sources[message.route]}
           options={projectOptions[message.route]} showChat={!source} busy={busy}
           create={project_id => void load({ op: "create_workflow", version: data.version,
             index: message.route, event: message.event, project_id })}/>)}
       </div>
-      <footer>{say("Kept for 10 minutes · up to 100 messages · cleared when stopped", "原文保留 10 分钟 · 最多 100 条 · 停止接收后清空")}
+      <footer>{say("Kept for " + data.windows.context_minutes + " min · up to 100 messages · cleared when stopped", "原文保留 " + data.windows.context_minutes + " 分钟 · 最多 100 条 · 停止接收后清空")}
         {data.gaps > 0 && " · " + say("Missed ", "遗漏 ") + data.gaps}</footer>
     </div>
   </section>;
 }
 
-function OriginalMessage({ locator }: { locator: SourceLocator }) {
+function OriginalMessage({ locator, minutes }: { locator: SourceLocator; minutes: number }) {
   const { say, locale } = useDesk();
   const [message, show] = useState<SourceState["original"] | null>();
   useEffect(() => {
     let active = true;
-    const timeout = window.setTimeout(() => { if (active) show(null); }, 600000);
+    const timeout = window.setTimeout(() => { if (active) show(null); }, minutes * 60_000);
     void personalSources({ op: "original", chat: locator.chat, event: locator.event, created: locator.created })
       .then(view => { if (active) show(view.original ?? null); })
       .catch(() => { if (active) show(null); });
     return () => { active = false; clearTimeout(timeout); };
-  }, [locator]);
+  }, [locator, minutes]);
   if (!message) return <p className="msg-empty" role="status">{message === null
     ? say("Original unavailable. Check access or whether the message was recalled.", "无法查看原消息，请核对权限或确认消息是否已撤回。")
     : say("Opening source message…", "正在定位原消息…")}</p>;

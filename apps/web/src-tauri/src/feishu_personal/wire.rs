@@ -383,6 +383,7 @@ mod tests {
             peer: Some("ou_peer".into()),
             project_ids: vec![],
             trigger: Default::default(),
+            follow_thread: false,
         };
         let msg = |sender: &str, time: &str| json!({"chat_id":"oc_t","message_id":"om_msg","sender":{"sender_type":"user","id":sender},"create_time":time,"msg_type":"text","body":{"content":json!({"text":" sample "}).to_string()}});
         let mut body = json!({"ok":true,"identity":"user","data":{"items":[msg("ou_me","1200"),msg("ou_peer","1200"),msg("ou_other","1200"),msg("ou_peer","2000")],"has_more":true,"page_token":"next"}});

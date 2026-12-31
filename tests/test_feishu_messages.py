@@ -105,6 +105,13 @@ def test_diagnostics_are_fixed_codes_only_on_rejected_inbox_rows(
             (json.dumps(base | {"when": "明天"}), ValidationIssue.TIME_QUOTE),
             (json.dumps(base | {"when": "2026-02-31"}), ValidationIssue.TIME),
             (json.dumps(base | {"task": "execute"}), ValidationIssue.TASK),
+            (json.dumps(base | {"kind": "supplement", "topic": True}), ValidationIssue.TOPIC),
+            (json.dumps(base | {"background": [1, 1]}), ValidationIssue.BACKGROUND),
+            (json.dumps(base | {"notes": [{"kind": "goal"}]}), ValidationIssue.NOTES),
+            (
+                json.dumps(base | {"notes": [{"kind": "goal", "text": "核对", "source": True}]}),
+                ValidationIssue.NOTES,
+            ),
             (json.dumps(base | {"project": 3}), ValidationIssue.PROJECT),
             (json.dumps(base | {"explanation": "x" * 121}), ValidationIssue.EXPLANATION),
             (json.dumps(base | {"untrusted": "raw"}), ValidationIssue.EXTRA),
@@ -297,7 +304,7 @@ def test_ambiguous_task_can_be_created_once_until_expiry(
         r.read(2)
         later = inbox(r, grant).rows[0]
         assert later.manual and later.reason == Reason.UNCLEAR_PROJECT
-        r.link.now += 601
+        r.link.now += grant.scope.windows.context_minutes * 60 + 1
         assert inbox(r, grant).rows == ()
         with pytest.raises(PlanConflict):
             r.control(request.model_copy(update={"event": later.event}))

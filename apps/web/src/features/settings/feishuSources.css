@@ -16,6 +16,11 @@
 .followed-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .followed-toggle:hover svg { color: var(--violet); }
 .feishu-sources .followed-chats .source-line { border: 0; padding: 7px 0; }
+.settings .source-line .follow-thread {
+  display: flex; align-items: center; gap: 7px; margin: 0 0 2px 23px;
+  flex: 1 0 calc(100% - 23px); color: var(--secondary); font-size: 12px;
+}
+.follow-thread input { accent-color: var(--violet); margin: 0; }
 .source-line > span { flex: 1 1 120px; display: flex; gap: 8px; align-items: center; }
 .source-line svg { flex-shrink: 0; }
 .source-line .source-binding {
@@ -46,3 +51,8 @@
 .source-policy label:first-child { margin-top: 0; }
 .feishu-probe summary { cursor: pointer; font-size: 13px; color: var(--secondary); }
 .feishu-sources [role=alert] { margin-top: 10px; color: var(--secondary); font-size: 13px; }
+.feishu-windows { margin: 16px 0 20px; display: grid; gap: 13px; font-size: 13px; }
+.feishu-window { display: grid; grid-template-columns: minmax(0, 1fr) 108px; align-items: center; gap: 16px; }
+.feishu-window strong { font-weight: 550; }
+.settings .feishu-windows p { font-size: 12px; line-height: 1.55; margin: 2px 0 0; color: var(--muted); }
+.settings .feishu-windows .feishu-example { padding: 9px 12px; border-radius: 7px; background: var(--violet-soft); color: var(--secondary); font-variant-numeric: tabular-nums; }

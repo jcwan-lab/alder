@@ -23,7 +23,6 @@ from alder.contracts.projects import ProjectRecord, ProjectRef
 from alder.contracts.work import SourceLocator
 from alder.storage.history import PlanConflict
 
-TTL_MS = 600_000
 LIMIT = 100
 
 
@@ -46,6 +45,7 @@ class Pending:
     mention: str | None
     trigger: GroupTrigger
     sender_name: str | None
+    follow_thread: bool = False
     event: str = field(default_factory=lambda: uuid4().hex)
 
     def locator(self, owner: str) -> SourceLocator:
@@ -90,6 +90,9 @@ class Feishu:
         self._accepted = self._ignored = self._duplicates = self._gaps = 0
         self._revoked = False
 
+    def now_ms(self) -> int:
+        return int(self._clock() * 1000)
+
     def inbox(self) -> tuple[PersonalScope | None, int, tuple[Pending, ...]]:
         with self._lock:
             self._expire()
@@ -105,7 +108,7 @@ class Feishu:
                     raise PlanConflict
                 for project in request.scope.projects:
                     self._verify(project)
-                now = int(self._clock() * 1000)
+                now = self.now_ms()
                 if request.since is not None and not 0 < request.since <= now:
                     raise PlanConflict
                 self._scope = request.scope
@@ -163,9 +166,10 @@ class Feishu:
         if scope is None or self._phase != "receiving":
             raise PlanConflict
         self._expire()
-        now = int(self._clock() * 1000)
+        now = self.now_ms()
+        ttl = scope.windows.retention_ms
         self._seen = {k: until for k, until in self._seen.items() if until > now}
-        earliest = self._since if self._replay else max(self._since, now - TTL_MS)
+        earliest = self._since if self._replay else max(self._since, now - ttl)
         routes = {r.chat_id: r for r in scope.routes}
         projects = {p.project_id: p for p in scope.projects}
         for message in request.messages:
@@ -206,7 +210,7 @@ class Feishu:
                     message.message_id,
                     message.chat_id,
                     message.sender,
-                    now + TTL_MS,
+                    now + ttl,
                     message.text,
                     event=event,
                     candidates=candidates,
@@ -216,10 +220,11 @@ class Feishu:
                     self_chat=route.peer == scope.owner,
                     mention=message.mention,
                     trigger=route.trigger,
+                    follow_thread=route.follow_thread,
                     sender_name=message.sender_name,
                 )
             )
-            self._seen[receipt] = now + TTL_MS
+            self._seen[receipt] = now + ttl
             self.changed.set()
 
     def forget_project(self, key: str) -> None:
@@ -245,7 +250,7 @@ class Feishu:
             self._expiry = None
 
     def _expire(self) -> None:
-        now = int(self._clock() * 1000)
+        now = self.now_ms()
         while self._pending and self._pending[0].expires <= now:
             self._pending.popleft()
             self.changed.set()

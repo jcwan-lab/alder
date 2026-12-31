@@ -81,7 +81,40 @@ ALDER only writes to your local clipboard. You control what you share and what a
 
 ## Current capabilities
 
-ALDER can prepare work as requests arrive, so you can decide when to switch tasks.
+**The 1.0.2 development build can use the discussion that led to a request.** With auto-creation on in a direct chat, “Please investigate the Cedar checkout timeout” can start a draft immediately, even before you reply. If a colleague describes the Cedar issue first and asks “Could you look into it?” several messages later, the first draft can include relevant observations and questions from that exchange.
+
+ALDER fits recent excerpts from the same direct chat into the available token budget. The model can select any number of relevant excerpts, including none. ALDER verifies the sources and project, then passes the selected excerpts to the draft in chronological order.
+
+In Messages, **Background** marks earlier messages used for the draft. **Linked** marks later contributions. Select **View workflow** to return to the task. Enable your own messages to include your replies. Ambiguous matches need review. Manual creation uses only the selected message.
+
+For a followed group, **Follow replies in the same thread** is off by default. Turn it on to let ALDER send redacted replies from other participants to the background model while a workflow is active, even if they don't mention you again. Replies admitted only by this setting can add context to that workflow. Creating, rescheduling or cancelling work still requires the usual checks.
+
+**Expand a workflow to see its discussion summary.** Suppose you suspect slow queries. A teammate reports that query times stayed flat while retries doubled. The team decides to investigate retries first. ALDER can revise the hypothesis, keep earlier constraints and distinguish decisions from open disagreements. Select a timestamp to see the source while it is still in the inbox.
+
+With auto-creation enabled, the background model extracts key points in the same call that classifies the message. ALDER checks each short quote against its source. If the model omits the initial summary, the draft can still proceed. That workflow will not refresh its draft automatically.
+
+**Drafts follow the discussion.** When an automatic workflow has a summary, new evidence, constraints, decisions and corrections can trigger a revision. ALDER batches changes until 30 seconds of quiet or two minutes of continuous discussion. A hypothesis or repeated information alone does not trigger a rewrite. Expand the workflow to review what changed and check the sources.
+
+**New copies and chat references include the latest discussion.** If an update is pending or fails, ALDER labels the last successful draft as out of date. If the context changes after preview, review it again before sending. Sent messages and text already pasted into other agents stay unchanged.
+
+### Context lifecycle
+
+This example uses the **default time windows**. You can change all three in **Settings → Connections → Feishu account**. ALDER looks back 30 minutes for context. Each relevant update restarts the 30-minute follow-up window. Follow-up ends no later than two hours after workflow creation.
+
+```mermaid
+flowchart TD
+    A["09:40 · A colleague reports checkout timeouts"] --> B["10:00 · They ask you to investigate<br/>ALDER starts the draft immediately"]
+    B --> C["10:20 · New evidence updates the summary<br/>Follow-up extends from 10:30 to 10:50"]
+    C --> D["10:45 · The team confirms a decision<br/>Follow-up extends to 11:15"]
+    D --> H["10:45:30 · Start revising if the discussion is quiet and budget allows"]
+    D --> E{"More relevant updates before 11:15?"}
+    E -->|No| F["11:15 · Stop following"]
+    E -->|Yes| G["Restart the 30-minute timer for each update<br/>Stop by 12:00"]
+```
+
+Each inbox message expires on its own timer. Follow-up extensions keep the workflow open without extending the life of the original messages. The draft and summary remain available after follow-up ends.
+
+### Working in ALDER
 
 Use the sidebar to switch between Default and Resident. Both share one appearance setting with light, dark and system options. Changing views leaves authorized background work running.
 
@@ -128,7 +161,7 @@ Choose separate models for chats and resident workflows. Once you confirm a plan
 
 ## What’s next
 
-- **Keep drafts in sync with the discussion.** Starting from a single request, ALDER will link relevant follow-ups in direct and group chats, including your own replies when authorized. It will update a running summary of evidence, decisions and open questions, revising the same draft when something material changes. [See the roadmap](harness/plan/release_1.0.2/README.md)
+- **Resume interrupted follow-ups.** Saved drafts and summaries survive a restart. ALDER does not yet replay unfinished revisions. [See the roadmap](harness/plan/release_1.0.2/README.md)
 - **Make gaps visible.** Show which messages ALDER might have missed while offline and prevent duplicate workflows when reception resumes.
 - **Reduce interruptions.** Measure false triggers, missed tasks, chat switches and model cost per task. Give the active conversation priority.
 - **Hand off directly to other agents.** Starting with Codex, let you review the summary and confirm the destination thread before sending. Starting a task will require separate approval. Today you can copy the context manually.
@@ -136,8 +169,8 @@ Choose separate models for chats and resident workflows. Once you confirm a plan
 ## Data and permissions
 
 - **Reception** covers up to 12 followed direct chats and groups combined. Restarting preserves your choice about including your own messages. Stopping reception clears the checkpoint. Catch-up uses the normal routing rules and model budget.
-- **The local inbox** holds up to 100 messages in memory for up to 10 minutes. Stopping reception clears the inbox. Created workflows are stored separately.
-- **Model calls** can include redacted text, your name, the message time and, when needed, candidate project names. Analysis can call the selected background model even when auto-creation is off. The Smart group rule sends all eligible group texts to the model after redaction.
+- **The local inbox** holds up to 100 messages in memory for 30 minutes each by default. Stopping reception clears the inbox. Workflows are saved separately on this device. Summaries retain short redacted quotes, source identifiers and timestamps. Once the original expires, its entry reads “Not in inbox.”
+- **Model calls** can include redacted text, your name, the message time and, when needed, candidate project names. With auto-creation on, direct and group chats can also include redacted excerpts and existing workflow summaries from that same chat. Automatic revisions send the previous draft and the latest summary to the background model. Each batch counts toward its budget. Analysis can still send individual messages to the selected background model when auto-creation is off. The Smart group rule sends all eligible group texts to the model after redaction.
 - **Feishu workflows** prepare drafts within the authorized scope. ALDER stores model settings and credentials separately. They cannot send replies, change your calendar or write project files. [Account access and data handling](harness/plan/guides/personal.md)
 
 ## Build the macOS desktop app

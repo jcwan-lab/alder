@@ -5,6 +5,7 @@ import { useDesk } from "../../app/Workspace";
 import { paths } from "../../app/navigation/paths";
 import { defaultGroupTrigger, personalSources, type GroupTrigger, type SourceAction, type SourceState } from "../../core/ipc/feishuPersonal";
 import { hasDailyBudget } from "../../core/ipc/coordinator";
+import { FeishuWindowSettings } from "./FeishuWindowSettings";
 import { useFeishuPolling } from "./FeishuPolling";
 import { Select } from "../../components/Select";
 import { feishuSelection } from "../../core/preview/feishuSelection";
@@ -96,7 +97,7 @@ export function FeishuSources({account, authorizeGroups}:Props) {
       fail("");
       if(action.op==="search") setSearched(true);
       if(action.op==="search") setNewTrigger(defaultGroupTrigger);
-      if(action.op==="add"||action.op==="follow_self"||action.op==="bind"||action.op==="remove"||action.op==="start"||action.op==="trigger"){
+      if(action.op==="add"||action.op==="follow_self"||action.op==="bind"||action.op==="remove"||action.op==="start"||action.op==="trigger"||action.op==="follow_thread"){
         setName(""); setTarget([]); setSearched(false);
       }
     } catch(err) {
@@ -212,7 +213,8 @@ export function FeishuSources({account, authorizeGroups}:Props) {
     {ownEnabled ? <p>{say("Your own messages in followed chats are redacted and sent to the background model. This selection also applies when reception resumes.",
       "已关注聊天中的本人消息会脱敏后发给常驻模型。重启恢复接收时沿用此选择。")}</p>
       : data.self_index != null && <p>{say("Enable your own messages to receive texts sent to yourself.", "勾选「允许本人消息触发」后才能接收自聊消息。")}</p>}
-    {running && <p>{say("Stop receiving to change this setting.", "停止接收后可修改此设置。")}</p>}
+    <FeishuWindowSettings value={data.windows} running={running} disabled={locked}
+      onChange={windows => void request({op:"windows", version, windows})} />
     <div className="row">
       <button
         type="button"
@@ -238,13 +240,19 @@ export function FeishuSources({account, authorizeGroups}:Props) {
             picker(i,row.project_ids,say("Projects for ","绑定项目 · ")+row.label)}
           {!running && <button className="subtle" disabled={locked} aria-label={say("Remove ","取消关注 · ")+row.label}
             onClick={()=>void request({op:"remove",index:i,version})}><X size={15}/></button>}
+          {row.group && <label className="follow-thread">
+            <input type="checkbox" checked={row.follow_thread} disabled={locked || running}
+              aria-label={say("Follow replies in ","跟进同一回复链 · ")+row.label}
+              onChange={event=>void request({op:"follow_thread",version,index:i,enabled:event.currentTarget.checked})}/>
+            {say("Follow replies in the same thread","跟进同一回复链")}
+          </label>}
           {choices(i)}
         </div>;
       })}
     </div>
     {((expanded && data.sources.some(row=>row.group)) || (group && searched && data.found.length>0)) &&
-      <p>{say("Each group filters colleagues’ messages locally by @ mention or name. Smart sends all eligible group texts to the model after redaction.",
-        "每个群可单独设置触发策略。默认在本机筛选同事 @ 你或点名的消息。选「智能判断」后，该群符合接收条件的文字都会脱敏后交给模型。")}</p>}
+      <p>{say("By default, new requests must mention you or name you. Smart sends all eligible group texts to the model after redaction. Following a thread also sends redacted replies from other participants during follow-up, even without a mention. These extra replies can only supplement that workflow.",
+        "默认只分析 @ 你或点名的消息。智能判断会将符合接收条件的群消息脱敏后交给模型。开启「跟进同一回复链」后，跟进期内其他成员没有点名的同链回复也会脱敏后交给模型，仅用于补充原工作流。")}</p>}
     {!running && data.sources.length<12 && <div className="source-add">
       <div className="source-types" role="group" aria-label={say("Chat type","会话类型")}>
         {[false,true].map(value=><button key={String(value)} className="subtle" aria-pressed={group===value}
@@ -277,8 +285,8 @@ export function FeishuSources({account, authorizeGroups}:Props) {
     {alert}
     {data.sources.length > 0 && <p>
       <Link to={paths.messages}>{say("View messages and set workflow triggers", "查看消息与设置工作流驱动")}</Link>
-      {" · "}{say("Automatic workflows are off by default for each chat. Enabled chats create local drafts without sending replies.",
-        "每个聊天默认关闭自动驱动。开启后只生成本机草稿，不自动回复。")}
+      {" · "}{say("Off by default per chat. Revisions send the draft and summary to the background model and use its budget. ALDER never replies automatically.",
+        "每个聊天默认关闭自动驱动。开启后，自动改稿会将草稿和摘要发给常驻模型，计入常驻预算。不会自动回复飞书。")}
     </p>}
     {modes.restoreIssue === "feishu" && !running && <p role="alert">
       {say("Could not restore reception. Check your Feishu account, permissions and followed chats.",
@@ -306,8 +314,11 @@ export function FeishuSources({account, authorizeGroups}:Props) {
         <label>{say("How colleagues address you (defaults to your Feishu name)","同事对你的称呼（默认使用飞书名）")}<input value={me} maxLength={64} disabled={busy} onChange={e=>setMe(e.target.value)}/></label>
         <p>{seconds && say(`Checks new text about every ${seconds} seconds. `, `约每 ${seconds} 秒检查新文字。`)}
           {say("Shares redacted text, your name, message time","将脱敏正文、称呼、消息时间")}
+          {say(", redacted excerpts and workflow summaries from the same chat when auto-create is on", "、开启自动创建时同一聊天的脱敏片段和工作流摘要")}
           {infer && say(" and, when routing, only that chat’s candidate project names","，以及需要判断归属时该聊天的候选项目名")}
           {say(" with ","发给 ")}{model.model} · {model.endpoint}{say(". Model use is tracked daily. With a saved connection, relaunching resumes reception and catches up on missed text.", "。模型用量按日统计。使用已保存的连接时，重启会自动恢复接收并补拉离线消息。")}</p>
+        <p>{say("Workflow summaries keep short redacted quotes locally after inbox messages expire.",
+          "消息过期后，工作流摘要中的脱敏短引文仍保存在本机。")}</p>
         {auto && <p>{say("Default project scope","默认项目范围")} · {authorized.map(label).join("、")}</p>}
         <button className="primary accent-action" disabled={locked || !me.trim() || !active.length} onClick={()=>void request({
           op:"start", version, projects:mode.projects,revision:mode.background_revision,model:model.model,

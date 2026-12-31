@@ -183,6 +183,10 @@ export function WorkCard({
               {say("Decision", "决定")} · {material?.decision ?? row.decision}
             </p>
           )}
+          {material?.discussion && <>
+            <strong>{say("Latest discussion", "最新讨论")}</strong>
+            <p style={{whiteSpace: "pre-wrap"}}>{material.discussion}</p>
+          </>}
           <p>{material?.draft ?? row.delivery?.draft ?? row.question}</p>
           {(material?.citations ?? row.delivery?.evidence.map((e) => e.quote))?.map((s, i) => (
             <p key={i}>
@@ -201,7 +205,7 @@ export function WorkCard({
           {current.issue ? say(...current.issue) : preview
             ? say("The model endpoint changed. Check the reference again.", "当前模型端点与预览不一致，请重新核对。")
             : say("The local service returned no reference.", "本机服务没有返回有效的引用凭证。")}
-          <button className="subtle" onClick={refresh}>
+          <button className="subtle" onClick={() => page?.head && page.head.run_id !== selection.pin.run_id ? pick(page.head) : refresh()}>
             {say("Check again", "重新核对")}
           </button>
         </p>

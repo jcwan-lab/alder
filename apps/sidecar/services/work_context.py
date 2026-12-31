@@ -22,7 +22,8 @@ from alder.storage.history import PlanConflict
 from alder.tools.redactor import LocalRedactor
 from apps.sidecar.schemas.conversations import SendMessage
 
-from .work_brief import handoff_text
+from .feishu_intent import chinese_message
+from .work_brief import discussion_text, handoff_text
 
 if TYPE_CHECKING:
     from .model_sessions import ModelSessions
@@ -40,6 +41,7 @@ class Approval:
     pool: "ModelSessions"
     request: Prepare
     expires: float
+    material: Material
 
 
 class WorkContext:
@@ -136,7 +138,12 @@ class WorkContext:
         if record.version != q.version:
             raise ReferenceConflict(Code.CHANGED)
         self._check_source(pool, record)
-        text = handoff_text(record, name, chinese=q.language == "zh-CN")
+        text = handoff_text(
+            record,
+            name,
+            chinese=q.language == "zh-CN",
+            summary=self.manager.store.discussion(record),
+        )
         return Page(
             project=q.project,
             handoff=Handoff(pin=q.pin, version=q.version, text=text),
@@ -144,13 +151,26 @@ class WorkContext:
             waiting=0,
         )
 
-    @staticmethod
-    def _material(record: Record) -> Material:
+    def _material(self, record: Record) -> Material:
+        discussion = None
+        if record.origin == Origin.FEISHU:
+            store = self.manager.store
+            if store.get(record.project.project_id, record.work_session_id).run_id != record.run_id:
+                raise ReferenceConflict(Code.CHANGED)
+            summary = store.discussion(record)
+            if summary:
+                discussion = discussion_text(
+                    summary,
+                    chinese=any(
+                        chinese_message(p.text) for p in summary.points if p.kind == "goal"
+                    ),
+                )
         delivery = record.delivery
         if not delivery or not delivery.draft:
             raise PlanConflict
         redact = LocalRedactor().redact
         return Material(
+            discussion=discussion,
             revision=record.revision,
             origin=record.origin,
             goal=redact(record.goal, limit=180).text,
@@ -180,7 +200,7 @@ class WorkContext:
         }
         if len(self.pending) >= 64:
             self.pending.pop(next(iter(self.pending)))
-        self.pending[reference.token] = Approval(pool, q, monotonic() + 300)
+        self.pending[reference.token] = Approval(pool, q, monotonic() + 300, preview.material)
         return store.page(q.project, detail=record).model_copy(update={"preview": preview})
 
     def take(self, message: SendMessage) -> Approval:
@@ -203,6 +223,9 @@ class WorkContext:
                 or q.target.chat_revision != message.chat_revision
             ):
                 raise ReferenceConflict(Code.TARGET)
+            # A new summary may arrive before the draft changes. Do not send unseen text.
+            if self._material(self._resolve(approval.pool, q)) != approval.material:
+                raise ReferenceConflict(Code.CHANGED)
             return approval
 
     def check_live(self, approval: Approval) -> Record:
@@ -213,4 +236,5 @@ class WorkContext:
             return self._resolve(approval.pool, q)
 
     def verify(self, approval: Approval) -> Material:
-        return self._material(self.check_live(approval))
+        self.check_live(approval)
+        return approval.material
